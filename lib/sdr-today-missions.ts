@@ -14,6 +14,19 @@ export const SDR_ALL_MISSIONS_PERMISSION = 'features.sdr_all_missions';
 const APP_TIMEZONE = 'Europe/Paris';
 
 /**
+ * Prisma filter for "the mission is running today". Mission dates are calendar
+ * days stored at 00:00 UTC (`new Date("2026-11-30")`), so comparing them to the
+ * current instant drops a mission on the morning of its own last day — and an
+ * SDR planned on it loses access. Comparing against today's Paris calendar day
+ * (as the same 00:00 UTC key) makes both the first and the last day inclusive.
+ */
+export function missionRunningTodayWhere(): { startDate: { lte: Date }; endDate: { gte: Date } } {
+    const todayStr = DateTime.now().setZone(APP_TIMEZONE).toFormat('yyyy-MM-dd');
+    const today = new Date(`${todayStr}T00:00:00.000Z`);
+    return { startDate: { lte: today }, endDate: { gte: today } };
+}
+
+/**
  * Missions an SDR is actually scheduled on today, per their ScheduleBlock planning.
  * This is the single source of truth for "today's planning" scoping — an SDR must
  * never see or act on leads from a mission that isn't in this set, regardless of
@@ -55,12 +68,10 @@ export async function getSdrMissionScope(sdrId: string, role = 'SDR'): Promise<s
         userHasPermission(SDR_ALL_MISSIONS_PERMISSION, sdrId, role),
     ]);
     if (!free) return planned;
-    const now = new Date();
     const running = await prisma.mission.findMany({
         where: {
             status: { in: SDR_VISIBLE_MISSION_STATUSES },
-            startDate: { lte: now },
-            endDate: { gte: now },
+            ...missionRunningTodayWhere(),
         },
         select: { id: true },
     });

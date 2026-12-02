@@ -122,14 +122,14 @@ export function TicketValidationModal({
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Select label="Priorité" options={PRIORITY_OPTIONS} value={priority} onChange={setPriority} />
                     <Select
-                        label="Développeur assigné"
+                        label="Assigné à"
                         options={[
-                            { value: "", label: "Non assigné" },
+                            { value: "", label: "Support plateforme" },
                             ...developers.map((dev) => ({ value: dev.id, label: dev.name })),
                         ]}
                         value={assigneeId}
                         onChange={setAssigneeId}
-                        placeholder="Non assigné"
+                        placeholder="Support plateforme"
                     />
                 </div>
 

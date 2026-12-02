@@ -20,11 +20,11 @@ export const createTicketSchema = z
         scope: ticketScope.default("INTERNAL"),
         affectedRoles: z.array(affectedRole).min(1, "Au moins un rôle impacté"),
         priority: ticketPriority.default("MEDIUM"),
-        clientId: z.string().cuid().nullish(),
-        missionId: z.string().cuid().nullish(),
-        assigneeId: z.string().cuid().nullish(),
+        clientId: z.string().min(1).nullish(),
+        missionId: z.string().min(1).nullish(),
+        assigneeId: z.string().min(1).nullish(),
         dueDate: nullableDate,
-        sourceSupportMessageId: z.string().cuid().nullish(),
+        sourceSupportMessageId: z.string().min(1).nullish(),
     })
     .superRefine((value, ctx) => {
         if (value.scope === "CLIENT_FACING" && !value.clientId) {
@@ -69,7 +69,7 @@ export const validateTicketSchema = z
         /** Applied on acceptance only — the triage the requester could not set. */
         priority: ticketPriority.optional(),
         affectedRoles: z.array(affectedRole).min(1).optional(),
-        assigneeId: z.string().cuid().nullish(),
+        assigneeId: z.string().min(1).nullish(),
         dueDate: nullableDate,
         rejectionReason: z.string().trim().max(2000).nullish(),
     })
@@ -98,9 +98,9 @@ export const updateTicketSchema = z.object({
     scope: ticketScope.optional(),
     affectedRoles: z.array(affectedRole).min(1).optional(),
     priority: ticketPriority.optional(),
-    clientId: z.string().cuid().nullish(),
-    missionId: z.string().cuid().nullish(),
-    assigneeId: z.string().cuid().nullish(),
+    clientId: z.string().min(1).nullish(),
+    missionId: z.string().min(1).nullish(),
+    assigneeId: z.string().min(1).nullish(),
     dueDate: nullableDate,
 });
 

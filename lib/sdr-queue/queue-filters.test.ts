@@ -31,6 +31,15 @@ const match = (r: QueueRowLike, over: Partial<QueueFilters> = {}) => {
     return matchesQueueFilters(r, filters, prepareSearch(filters.search));
 };
 
+test("excludeResults hides rows whose last status is excluded, keeps the rest", () => {
+    const excl = { excludeResults: ["REFUS_CATEGORIQUE", "FAUX_NUMERO"] };
+    assert.ok(!match(row({ lastAction: { result: "FAUX_NUMERO" } }), excl));
+    assert.ok(!match(row({ lastAction: { result: "REFUS_CATEGORIQUE" } }), excl));
+    assert.ok(match(row({ lastAction: { result: "NO_RESPONSE" } }), excl));
+    assert.ok(match(row({ lastAction: null }), excl), "never contacted rows are not excluded");
+    assert.ok(match(row({ lastAction: { result: "FAUX_NUMERO" } }), { excludeResults: [] }));
+});
+
 test("nationalDigits folds +33 / 0033 / leading 0", () => {
     assert.equal(nationalDigits("06 19 45 69 24"), "619456924");
     assert.equal(nationalDigits("+33 6 19 45 69 24"), "619456924");

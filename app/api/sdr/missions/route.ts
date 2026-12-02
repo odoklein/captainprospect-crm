@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SDR_VISIBLE_MISSION_STATUSES } from "@/lib/constants/missionStatus";
-import { getSdrMissionScope } from "@/lib/sdr-today-missions";
+import { getSdrMissionScope, missionRunningTodayWhere } from "@/lib/sdr-today-missions";
 
 // ============================================
 // GET /api/sdr/missions
@@ -56,8 +56,7 @@ export async function GET() {
         const missionsRaw = await prisma.mission.findMany({
             where: {
                 status: { in: SDR_VISIBLE_MISSION_STATUSES },
-                startDate: { lte: new Date() },
-                endDate: { gte: new Date() },
+                ...missionRunningTodayWhere(),
                 ...(todayMissionIds ? { id: { in: todayMissionIds } } : {}),
             },
             include: baseMissionInclude,

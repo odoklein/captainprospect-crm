@@ -202,11 +202,11 @@ export function TicketFormDrawer({ isOpen, onClose, onSaved, ticket, developers,
                     <Select label="Priorité" options={PRIORITY_OPTIONS} value={priority} onChange={setPriority} />
                     <Select label="Portée" options={SCOPE_OPTIONS} value={scope} onChange={handleScopeChange} />
                     <Select
-                        label="Développeur assigné"
-                        options={[{ value: "", label: "Non assigné" }, ...developers.map((dev) => ({ value: dev.id, label: dev.name }))]}
+                        label="Assigné à"
+                        options={[{ value: "", label: "Support plateforme" }, ...developers.map((dev) => ({ value: dev.id, label: dev.name }))]}
                         value={assigneeId}
                         onChange={setAssigneeId}
-                        placeholder="Non assigné"
+                        placeholder="Support plateforme"
                     />
                 </div>
 

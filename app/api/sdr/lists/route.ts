@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSdrMissionScope } from "@/lib/sdr-today-missions";
+import { getSdrMissionScope, missionRunningTodayWhere } from "@/lib/sdr-today-missions";
 
 // ============================================
 // GET /api/sdr/lists
@@ -41,8 +41,7 @@ export async function GET(request: NextRequest) {
                 isActive: true,
                 mission: {
                     isActive: true,
-                    startDate: { lte: new Date() },
-                    endDate: { gte: new Date() },
+                    ...missionRunningTodayWhere(),
                     ...(missionId ? { id: missionId } : {}),
                     ...(todayMissionIds ? { id: { in: todayMissionIds } } : {}),
                 },

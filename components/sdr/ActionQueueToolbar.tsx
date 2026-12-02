@@ -176,6 +176,15 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
             clear: { result: "" },
         });
     }
+    const excludedResults = filters.excludeResults ?? [];
+    if (excludedResults.length > 0) {
+        const names = excludedResults.map((code) => statusLabels[code] ?? code);
+        activeChips.push({
+            key: "excludeResults",
+            label: `Sans : ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`,
+            clear: { excludeResults: [] },
+        });
+    }
     if (filters.channel) {
         activeChips.push({ key: "channel", label: `Canal : ${channelLabels[filters.channel] ?? filters.channel}`, clear: { channel: "" } });
     }
@@ -369,6 +378,15 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                                 { value: "UNTOUCHED", label: "Contact et société jamais contactés" },
                                 ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
                             ]}
+                        />
+                    </FilterField>
+
+                    <FilterField label="Exclure ces statuts" hint="Masque les fiches dont le dernier statut est l'un de ceux choisis (refus, faux numéro…).">
+                        <MultiSelect
+                            value={filters.excludeResults ?? []}
+                            onChange={(v) => onChange({ excludeResults: v })}
+                            placeholder="Aucun statut exclu"
+                            options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))}
                         />
                     </FilterField>
 

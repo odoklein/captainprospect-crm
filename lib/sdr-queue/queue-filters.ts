@@ -15,6 +15,8 @@ export interface QueueFilters {
     priority: string;
     /** "" | ActionResult code | "NONE" (this row) | "UNTOUCHED" (row and company). */
     result: string;
+    /** Last-status codes to leave out (e.g. refus catégorique, faux numéro). Empty = nothing excluded. */
+    excludeResults: string[];
     channel: string;
     /** Digits typed in the advanced "Numéro" field. */
     phone: string;
@@ -33,6 +35,7 @@ export const DEFAULT_QUEUE_FILTERS: QueueFilters = {
     type: "contact",
     priority: "",
     result: "",
+    excludeResults: [],
     channel: "",
     phone: "",
     phoneScope: "any",
@@ -177,6 +180,9 @@ export function matchesQueueFilters(
             if (row.lastAction) return false;
         } else if (row.lastAction?.result !== f.result) return false;
     }
+    // Older saved filters predate the exclusion list, hence the "?? []".
+    const excluded = f.excludeResults ?? [];
+    if (excluded.length > 0 && row.lastAction && excluded.includes(row.lastAction.result)) return false;
     if (f.channel && row.channel !== f.channel) return false;
 
     if (f.phoneAvailability) {
@@ -220,6 +226,7 @@ export function matchesQueueFilters(
 export function countAdvancedFilters(f: QueueFilters): number {
     return [
         f.result,
+        (f.excludeResults ?? []).length > 0 ? "excludeResults" : "",
         f.channel,
         phoneNeedle(f.phone) ? "phone" : "",
         f.phoneAvailability,
