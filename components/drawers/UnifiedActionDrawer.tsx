@@ -102,6 +102,7 @@ import { ProspectCallStrip } from "./ProspectCallStrip";
 import { ProspectFiche, HistoryFold, phoneFact, type FicheFact } from "./ProspectFiche";
 import { PaneTabs } from "./PaneTabs";
 import type { ScriptVars } from "@/lib/sdr-queue/script-fill";
+import { labelPhones, phoneKeyOf, standardHint, type LabelledPhone } from "@/lib/sdr-queue/phone-labels";
 import { Kbd } from "@/components/ui/Kbd";
 
 /** Latest actions loaded in the drawer history (the Fil d’activité says "N+" when capped). */
@@ -1120,11 +1121,28 @@ export function UnifiedActionDrawer({
     }
     /** Shown in the current tab (always true for the classic drawer). */
     const inPane = (tab: "appel" | "script" | "sms") => !docked || paneTab === tab;
+    // Every number of the fiche — the contact's, their colleagues', the company's — labelled
+    // with whose line it is and ordered mobile-first (lib/sdr-queue/phone-labels.ts).
+    const labelledPhones = useMemo(
+        () =>
+            labelPhones({
+                contact: contact
+                    ? { id: contact.id, firstName: contact.firstName, lastName: contact.lastName, phone: contact.phone, additionalPhones: contact.additionalPhones }
+                    : null,
+                company: company ? { phone: company.phone, additionalPhones: companyAdditionalPhones } : null,
+                siblings: (company?.contacts ?? []).filter((c) => c.id !== contact?.id),
+            }),
+        [contact, company, companyAdditionalPhones],
+    );
     const primaryPhone = useMemo(() => {
         if (contact?.phone) return { number: contact.phone, label: "Contact" };
+        // No main number on the contact: their own other number comes before the switchboard.
+        const ownOther = labelledPhones.find((p) => p.owner === "contact");
+        if (ownOther) return { number: ownOther.number, label: "Contact" };
         if (company?.phone) return { number: company.phone, label: "Société" };
         return null;
-    }, [contact, company]);
+    }, [contact, company, labelledPhones]);
+    const primaryLabelled = primaryPhone ? labelledPhones.find((p) => p.key === phoneKeyOf(primaryPhone.number)) : undefined;
 
     const primaryEmail = useMemo(() => {
         if (contact?.email) return contact.email;
@@ -1855,13 +1873,22 @@ export function UnifiedActionDrawer({
     if (contact?.title) ficheFacts.push({ label: "Poste", value: contact.title });
     if (company) ficheFacts.push({ label: "Société", value: [company.name, company.industry].filter(Boolean).join(" · ") });
     // The dialled number is in the call strip; the others are listed here once.
-    const dialled = primaryPhone?.number ?? null;
-    const morePhones = [
-        ...(company?.phone ? [{ label: "Standard", n: company.phone }] : []),
-        ...(contact?.additionalPhones ?? []).filter(Boolean).map((n) => ({ label: "Autre n°", n })),
-        ...companyAdditionalPhones.map((n) => ({ label: "Autre n°", n })),
-    ].filter((p, i, all) => p.n !== dialled && all.findIndex((q) => q.n === p.n) === i);
-    for (const p of morePhones) ficheFacts.push(phoneFact(p.label, p.n));
+    const dialledKey = phoneKeyOf(primaryPhone?.number);
+    // A fiche row dials through the softphone like the main button: the call is linked to
+    // the fiche and reaches the daily count (a bare tel: link did neither).
+    const dialFromFiche = (p: LabelledPhone) => {
+        const handled = softphoneDial({
+            phone: p.number,
+            contactId: p.owner === "company" ? null : contactId,
+            companyId,
+            campaignId: campaigns[0]?.id ?? null,
+            label: p.ownerName ?? displayName,
+            sublabel: company?.name && company.name !== (p.ownerName ?? displayName) ? company.name : null,
+        });
+        if (!handled) window.open(`tel:${p.number}`, "_self");
+    };
+    const morePhones = labelledPhones.filter((p) => p.key !== dialledKey);
+    for (const p of morePhones) ficheFacts.push(phoneFact(p.label, p.number, { note: p.note, onCall: () => dialFromFiche(p) }));
     for (const em of (contact?.additionalEmails ?? []).filter((e) => e && e !== primaryEmail)) {
         ficheFacts.push({ label: "Autre email", value: em, copy: em, href: `mailto:${em}` });
     }
@@ -1894,6 +1921,8 @@ export function UnifiedActionDrawer({
                         embedded={!isEditingContact && !isEditingCompany}
                         phone={primaryPhone?.number ?? null}
                         phoneKind={primaryPhone?.label === "Société" ? "Standard" : "Direct"}
+                        who={primaryLabelled?.owner === "colleague" ? primaryLabelled.ownerName : null}
+                        hint={standardHint(primaryLabelled, labelledPhones)}
                         live={callHere === "live"}
                         onHangup={softphoneHangup}
                         onCall={() => {

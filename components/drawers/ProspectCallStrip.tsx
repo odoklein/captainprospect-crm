@@ -23,6 +23,8 @@ export function ProspectCallStrip({
     linkedin,
     website,
     embedded = false,
+    who = null,
+    hint = null,
 }: {
     phone: string | null;
     phoneKind: "Direct" | "Standard";
@@ -34,6 +36,10 @@ export function ProspectCallStrip({
     website: string | null;
     /** Inside a card that already draws the border (the docked fiche). */
     embedded?: boolean;
+    /** Whose line is about to ring ("Marie Durand"): shown next to the kind of line. */
+    who?: string | null;
+    /** Under the number: what else to try (e.g. mobiles behind a switchboard). */
+    hint?: string | null;
 }) {
     const [copied, setCopied] = useState(false);
     const url = (u: string) => (u.startsWith("http") ? u : `https://${u}`);
@@ -65,7 +71,10 @@ export function ProspectCallStrip({
                                         <span className="text-success-ink">En appel</span>
                                     </>
                                 ) : (
-                                    kind
+                                    <>
+                                        {kind}
+                                        {who && <span className="truncate text-ink-4"> · {who}</span>}
+                                    </>
                                 )}
                             </p>
                             <div className="mt-0.5 flex items-center gap-1">
@@ -84,6 +93,7 @@ export function ProspectCallStrip({
                                     {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
                                 </button>
                             </div>
+                            {hint && !live && <p className="mt-0.5 text-[11.5px] text-ink-3">{hint}</p>}
                         </>
                     ) : (
                         <p className="text-[13px] text-ink-3">Aucun numéro sur la fiche</p>

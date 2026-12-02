@@ -11,7 +11,7 @@
 // ============================================
 
 import { useState, type ReactNode } from "react";
-import { Ban, Building2, Check, ChevronDown, Copy, Pencil, Plus, UserX, Users } from "lucide-react";
+import { Ban, Building2, Check, ChevronDown, Copy, Pencil, Phone, Plus, UserX, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { displayPhone } from "@/lib/sdr-queue/display";
 
@@ -21,6 +21,8 @@ export interface FicheFact {
     /** Copied to the clipboard by the row's copy button. */
     copy?: string;
     href?: string;
+    /** A phone row: dials through the CRM's softphone (so the call is linked to the fiche and counted), not a bare tel: link. */
+    onCall?: () => void;
 }
 
 function CopyInline({ text, label }: { text: string; label: string }) {
@@ -60,8 +62,17 @@ function IconAction({ label, onClick, tone = "neutral", children }: { label: str
 }
 
 /** A phone number written the French way, keeping the raw value for copy. */
-export function phoneFact(label: string, raw: string): FicheFact {
-    return { label, value: <span className="tabular-nums">{displayPhone(raw)?.text ?? raw}</span>, copy: raw, href: `tel:${raw}` };
+export function phoneFact(label: string, raw: string, opts: { note?: string | null; onCall?: () => void } = {}): FicheFact {
+    const value = (
+        <>
+            <span className="tabular-nums">{displayPhone(raw)?.text ?? raw}</span>
+            {opts.note && <span className="ml-1.5 text-ink-4">· {opts.note}</span>}
+        </>
+    );
+    // With a dial handler the row is a button; the tel: link stays the fallback of that handler.
+    return opts.onCall
+        ? { label, value, copy: raw, onCall: opts.onCall }
+        : { label, value, copy: raw, href: `tel:${raw}` };
 }
 
 export function ProspectFiche({
@@ -153,7 +164,18 @@ export function ProspectFiche({
                             <div key={`${r.label}-${i}`} className="group contents">
                                 <dt className="truncate py-0.5 text-ink-4">{r.label}</dt>
                                 <dd className="flex min-w-0 items-center gap-1 py-0.5 text-ink">
-                                    {r.href ? (
+                                    {r.onCall ? (
+                                        <button
+                                            type="button"
+                                            onClick={r.onCall}
+                                            title="Appeler depuis le CRM"
+                                            aria-label={`Appeler ${r.copy ?? r.label}`}
+                                            className="inline-flex min-w-0 items-center gap-1 truncate text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                        >
+                                            <Phone className="size-3 shrink-0 text-ink-4" aria-hidden />
+                                            <span className="min-w-0 truncate">{r.value}</span>
+                                        </button>
+                                    ) : r.href ? (
                                         <a href={r.href} className="min-w-0 truncate hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
                                             {r.value}
                                         </a>
