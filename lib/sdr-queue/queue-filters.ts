@@ -55,8 +55,18 @@ export interface QueueRowLike {
         title?: string | null;
         email?: string | null;
         phone?: string | null;
+        /** Secondary numbers (Contact.additionalPhones). */
+        additionalPhones?: string[] | null;
     } | null;
-    company: { name: string; industry?: string | null; phone?: string | null; size?: string | null; revenue?: string | null };
+    company: {
+        name: string;
+        industry?: string | null;
+        phone?: string | null;
+        /** Secondary numbers (Company.customData.additionalPhones). */
+        additionalPhones?: string[] | null;
+        size?: string | null;
+        revenue?: string | null;
+    };
     priority: string;
     channel: string;
     missionName?: string;
@@ -118,12 +128,13 @@ export function phoneNeedle(query: string): string | null {
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/** Every number the search and the "Numéro" filter look at, secondary ones included. */
 function phonesInScope(row: QueueRowLike, scope: PhoneScope): (string | null | undefined)[] {
-    const contactPhone = row.contact?.phone;
-    const companyPhone = row.company.phone;
-    if (scope === "contact") return [contactPhone];
-    if (scope === "company") return [companyPhone];
-    return [contactPhone, companyPhone];
+    const contactPhones = [row.contact?.phone, ...(row.contact?.additionalPhones ?? [])];
+    const companyPhones = [row.company.phone, ...(row.company.additionalPhones ?? [])];
+    if (scope === "contact") return contactPhones;
+    if (scope === "company") return companyPhones;
+    return [...contactPhones, ...companyPhones];
 }
 
 function phoneMatches(phones: (string | null | undefined)[], needle: string): boolean {
@@ -143,7 +154,7 @@ export function prepareSearch(query: string): PreparedSearch | null {
 }
 
 function rowMatchesSearch(row: QueueRowLike, s: PreparedSearch): boolean {
-    if (s.needle && phoneMatches([row.contact?.phone, row.company.phone], s.needle)) return true;
+    if (s.needle && phoneMatches(phonesInScope(row, "any"), s.needle)) return true;
     const haystack = fold([
         row.contact?.firstName,
         row.contact?.lastName,

@@ -22,6 +22,8 @@ export interface SdrPace extends PaceResult {
     isCallingTime: boolean;
     forgivenPauseMinutes: number;
     config: { dailyQuota: number; targetHours: number };
+    /** Where callsDone comes from (the larger of Allo and the CRM). allo = null: no Allo line read. */
+    sources?: { allo: number | null; crm: number; crmQualified: number; crmDialled: number };
 }
 
 interface SdrPaceContextValue {

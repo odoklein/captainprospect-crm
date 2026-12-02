@@ -41,6 +41,24 @@ test("computeSdrPaceFor: Allo count wins when higher, the CRM count is the floor
     assert.equal(c.pace.callsDone, 10);
 });
 
+test("computeSdrPaceFor: dials without an Action count as calls, qualified ones are not counted twice", async () => {
+    const dial = (min: number) => new Date(new Date("2026-10-29T00:00:00.000Z").getTime() + min * 60_000);
+    // 10 qualified calls + 7 numbers dialled on the same fiches (the Pierre case) = 17, not 10.
+    const s = await computeSdrPaceFor("u1", now, {
+        deps: deps({ calls: 10, line: null, listDialTimes: async () => Array.from({ length: 7 }, (_, i) => dial(8 * 60 + i)) }),
+    });
+    assert.equal(s.actionCalls, 10);
+    assert.equal(s.dialedCalls, 7);
+    assert.equal(s.crmCalls, 17);
+    assert.equal(s.pace.callsDone, 17);
+    // Allo still wins when it is higher; the floor is now the larger CRM figure.
+    const withAllo = await computeSdrPaceFor("u1", now, {
+        deps: deps({ calls: 10, allo: 12, listDialTimes: async () => [dial(8 * 60)] }),
+    });
+    assert.equal(withAllo.pace.callsDone, 12);
+    assert.equal(withAllo.crmCalls, 11);
+});
+
 test("computeSdrPaceFor: with a timeout, a slow or failing Allo degrades to CRM calls and says so", async () => {
     const slow = await computeSdrPaceFor("u1", now, { deps: deps({ calls: 10, allo: "slow" }), alloTimeoutMs: 20 });
     assert.equal(slow.alloDegraded, true);

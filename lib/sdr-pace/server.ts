@@ -17,6 +17,16 @@ import { fetchAlloMetricsForLine } from "@/lib/call-enrichment/allo-metrics";
 
 export const APP_TIMEZONE = "Europe/Paris";
 
+/** TelephonyCall statuses where the prospect's phone was actually rung. */
+const DIALLED_STATUSES: Array<"RINGING" | "IN_PROGRESS" | "COMPLETED" | "BUSY" | "NO_ANSWER" | "CANCELED"> = [
+    "RINGING",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "BUSY",
+    "NO_ANSWER",
+    "CANCELED",
+];
+
 export function minuteOfDay(hhmm: string): number | null {
     const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
     if (!m) return null;
@@ -27,7 +37,12 @@ export interface SdrPaceSnapshot {
     pace: PaceResult;
     time: EffectiveTime;
     config: PaceConfig;
+    /** Everything the CRM knows of today's calls: qualified calls + dials not yet qualified. */
     crmCalls: number;
+    /** Of `crmCalls`: calls logged with a result (Action, channel CALL). */
+    actionCalls: number;
+    /** Of `crmCalls`: numbers dialled from the CRM that have no Action (yet). */
+    dialedCalls: number;
     alloCalls: number;
     /** The SDR has an Allo line and its metrics were read. */
     alloUsed: boolean;
@@ -39,6 +54,12 @@ export interface SdrPaceSnapshot {
 export interface SdrPaceDeps {
     getPaceConfig: () => Promise<PaceConfig>;
     listCallTimes: (sdrId: string, since: Date) => Promise<Date[]>;
+    /**
+     * Outbound dials placed from the CRM that carry no Action: a second number tried
+     * on the same fiche, a call hung up before it was qualified. They are real calls
+     * the quota is about, even though no result was logged for them.
+     */
+    listDialTimes?: (sdrId: string, since: Date) => Promise<Date[]>;
     listScheduleBlocks: (sdrId: string, dayStart: Date, dayEnd: Date) => Promise<Array<{ startTime: string; endTime: string }>>;
     alloPhoneNumber: (sdrId: string) => Promise<string | null>;
     alloCalls: (alloPhoneNumber: string, from: Date, to: Date) => Promise<number>;
@@ -53,6 +74,21 @@ export const prismaSdrPaceDeps: SdrPaceDeps = {
                 select: { createdAt: true },
             })
         ).map((c) => c.createdAt),
+    listDialTimes: async (sdrId, since) =>
+        (
+            await prisma.telephonyCall.findMany({
+                where: {
+                    sdrId,
+                    direction: "OUTBOUND",
+                    // Calls already qualified are counted through their Action.
+                    actionId: null,
+                    // INITIATED / FAILED never reached the prospect's phone.
+                    status: { in: DIALLED_STATUSES },
+                    startedAt: { gte: since },
+                },
+                select: { startedAt: true },
+            })
+        ).map((c) => c.startedAt),
     listScheduleBlocks: (sdrId, dayStart, dayEnd) =>
         prisma.scheduleBlock.findMany({
             where: {
@@ -83,9 +119,10 @@ export async function computeSdrPaceFor(
     const dayStart = new Date(`${todayKey}T00:00:00.000Z`);
     const dayEnd = new Date(`${tomorrowKey}T00:00:00.000Z`);
 
-    const [config, callTimes, scheduleBlocks, line] = await Promise.all([
+    const [config, actionTimes, dialTimes, scheduleBlocks, line] = await Promise.all([
         deps.getPaceConfig(),
         deps.listCallTimes(sdrId, startOfDay.toJSDate()),
+        deps.listDialTimes ? deps.listDialTimes(sdrId, startOfDay.toJSDate()) : Promise.resolve([] as Date[]),
         deps.listScheduleBlocks(sdrId, dayStart, dayEnd),
         deps.alloPhoneNumber(sdrId),
     ]);
@@ -126,6 +163,7 @@ export async function computeSdrPaceFor(
         if (start !== null && end !== null && end > start) blocks.push({ start, end });
     }
 
+    const callTimes = [...actionTimes, ...dialTimes];
     const callMinutes = callTimes.map((c) => {
         const t = DateTime.fromJSDate(c, { zone: APP_TIMEZONE });
         return t.hour * 60 + t.minute + t.second / 60;
@@ -141,5 +179,15 @@ export async function computeSdrPaceFor(
         time,
     });
 
-    return { pace, time, config, crmCalls: callTimes.length, alloCalls, alloUsed, alloDegraded };
+    return {
+        pace,
+        time,
+        config,
+        crmCalls: callTimes.length,
+        actionCalls: actionTimes.length,
+        dialedCalls: dialTimes.length,
+        alloCalls,
+        alloUsed,
+        alloDegraded,
+    };
 }

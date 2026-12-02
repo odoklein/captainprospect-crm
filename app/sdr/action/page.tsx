@@ -1235,6 +1235,23 @@ export default function SDRActionPage() {
         };
     }, [missions.length, selectableMissions.length, selectedMissionId, filteredLists.length, tableFilters, hasTableFiltersActive, queueItems, filteredQueueItems.length, queuePaused]);
 
+    // A full phone number that matches nothing in the queue: ask the CRM whether the
+    // prospect exists elsewhere (other mission, excluded, off-planning) and say so.
+    const searchedDigits = tableFilters.search.replace(/\D/g, "");
+    const { data: notInQueueHits = [] } = useQuery({
+        queryKey: ["sdr-not-in-queue", searchedDigits],
+        queryFn: async () => {
+            const res = await fetch(`/api/sdr/action-queue/lookup?phone=${encodeURIComponent(searchedDigits)}`);
+            const json = await res.json();
+            return (json.success ? json.data?.hits : []) as Array<{ message: string }>;
+        },
+        enabled: emptyTableReason.title === "Aucun résultat pour cette recherche" && searchedDigits.length >= 9,
+        staleTime: 60_000,
+    });
+    const emptyTableDescription = notInQueueHits.length > 0
+        ? `${emptyTableReason.description} ${notInQueueHits.map((hit) => hit.message).join(" ")}`
+        : emptyTableReason.description;
+
     // Load next action
     const loadNextAction = useCallback(async () => {
         nextActionAbortRef.current?.abort();
@@ -2463,7 +2480,7 @@ export default function SDRActionPage() {
                         <EmptyState
                             icon={emptyTableReason.icon}
                             title={emptyTableReason.title}
-                            description={emptyTableReason.description}
+                            description={emptyTableDescription}
                             action={
                                 emptyTableReason.switchToType ? (
                                     <Button variant="primary" onClick={() => patchTableFilters({ type: emptyTableReason.switchToType!.type })} className="gap-2">

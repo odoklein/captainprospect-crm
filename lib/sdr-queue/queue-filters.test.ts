@@ -31,6 +31,20 @@ const match = (r: QueueRowLike, over: Partial<QueueFilters> = {}) => {
     return matchesQueueFilters(r, filters, prepareSearch(filters.search));
 };
 
+test("search and the Numéro filter find a secondary number of the contact or the company", () => {
+    const withSecondary = row({
+        contact: { firstName: "Mikael", lastName: "Rajon", phone: "04 84 35 05 06", additionalPhones: ["06 61 18 25 44"] },
+        company: { name: "VALORITY", phone: "01 23 45 67 89", additionalPhones: ["+33 7 12 34 56 78"] },
+    });
+    // "+33661182544" typed in the search must reach a 06 stored as a secondary number.
+    assert.ok(match(withSecondary, { search: "+33661182544" }));
+    assert.ok(match(withSecondary, { search: "06 61 18 25 44" }));
+    assert.ok(match(withSecondary, { phone: "0712345678" }), "company secondary number");
+    assert.ok(match(withSecondary, { phone: "661182544", phoneScope: "contact" }));
+    assert.ok(!match(withSecondary, { phone: "661182544", phoneScope: "company" }), "scope still applies");
+    assert.ok(!match(withSecondary, { search: "+33699999999" }));
+});
+
 test("excludeResults hides rows whose last status is excluded, keeps the rest", () => {
     const excl = { excludeResults: ["REFUS_CATEGORIQUE", "FAUX_NUMERO"] };
     assert.ok(!match(row({ lastAction: { result: "FAUX_NUMERO" } }), excl));

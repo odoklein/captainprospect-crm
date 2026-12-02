@@ -16,12 +16,21 @@ export async function GET() {
         if (!session?.user?.id) {
             return NextResponse.json({ success: false, error: "Non autorisé" }, { status: 401 });
         }
-        const { pace, time, config } = await computeSdrPaceFor(session.user.id, new Date());
+        const snapshot = await computeSdrPaceFor(session.user.id, new Date());
+        const { pace, time, config } = snapshot;
 
         return NextResponse.json({
             success: true,
             data: {
                 ...pace,
+                // Where `callsDone` comes from, so a surprising number can be explained:
+                // it is the larger of the Allo count and the CRM count (qualified + dialled).
+                sources: {
+                    allo: snapshot.alloUsed ? snapshot.alloCalls : null,
+                    crm: snapshot.crmCalls,
+                    crmQualified: snapshot.actionCalls,
+                    crmDialled: snapshot.dialedCalls,
+                },
                 isCallingTime: time.isCallingTime,
                 forgivenPauseMinutes: Math.round(time.forgivenPauseMinutes),
                 config,

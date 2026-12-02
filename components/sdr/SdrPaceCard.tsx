@@ -99,6 +99,14 @@ export function SdrPaceCard() {
                 </div>
             </div>
 
+            {pace.sources && (
+                <p className="mt-2 text-[11px] text-ink-3">
+                    {pace.sources.allo !== null && pace.sources.allo > pace.sources.crm
+                        ? `Compté d'après Allo : ${pace.sources.allo} appels (CRM : ${pace.sources.crm}).`
+                        : `Compté d'après le CRM : ${pace.sources.crmQualified} qualifié${pace.sources.crmQualified > 1 ? "s" : ""} + ${pace.sources.crmDialled} numérotation${pace.sources.crmDialled > 1 ? "s" : ""} sans résultat${pace.sources.allo !== null ? ` (Allo : ${pace.sources.allo})` : ""}.`}
+                </p>
+            )}
+
             <div className="relative mt-4 h-2.5 rounded-full bg-surface-3">
                 <div
                     className={`h-full rounded-full transition-all duration-700 ease-out ${tone.bar}`}

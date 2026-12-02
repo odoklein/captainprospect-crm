@@ -10,6 +10,7 @@ import { callbackGate } from "@/lib/sdr-queue/callback-gate";
 import { getSdrMissionScope } from "@/lib/sdr-today-missions";
 import { COMPANY_PHONE_SQL, COMPANY_REVENUE_SQL, COMPANY_SIZE_SQL } from "@/lib/sdr-queue/company-sql";
 import { applySmartOrder, qualifyQueueRows, smartQueueMode } from "@/lib/qualification/queue";
+import { otherPhones } from "@/lib/sdr-queue/phones";
 
 // ============================================
 // SDR QUEUE — the File d'actions loader, moved out of GET /api/sdr/action-queue
@@ -123,6 +124,8 @@ export async function loadActionQueue(params: ActionQueueParams) {
             contact_title: string | null;
             contact_email: string | null;
             contact_phone: string | null;
+            contact_additional_phones: unknown;
+            company_additional_phones: unknown;
             contact_linkedin: string | null;
             contact_status: string;
             has_contact_info: boolean;
@@ -164,6 +167,8 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 c.title as contact_title,
                 c.email as contact_email,
                 c.phone as contact_phone,
+                c."additionalPhones" as contact_additional_phones,
+                co."customData"->'additionalPhones' as company_additional_phones,
                 c.linkedin as contact_linkedin,
                 c.status::text as contact_status,
                 (
@@ -234,6 +239,8 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 NULL::text as contact_title,
                 NULL::text as contact_email,
                 NULL::text as contact_phone,
+                NULL::jsonb as contact_additional_phones,
+                co."customData"->'additionalPhones' as company_additional_phones,
                 NULL::text as contact_linkedin,
                 'INCOMPLETE'::text as contact_status,
                 ('CALL' = ANY(m.channels) AND ${COMPANY_PHONE_SQL} IS NOT NULL) as has_contact_info,
@@ -293,7 +300,19 @@ export async function loadActionQueue(params: ActionQueueParams) {
             OR (company_name IS NOT NULL AND company_name ILIKE $${isBooker || shouldBypassAssignmentGate ? 2 : 3})
             ${hasPhoneSearch ? `
             OR regexp_replace(COALESCE(contact_phone, ''), '[^0-9]', '', 'g') LIKE $${isBooker || shouldBypassAssignmentGate ? 3 : 4}
-            OR regexp_replace(COALESCE(company_phone, ''), '[^0-9]', '', 'g') LIKE $${isBooker || shouldBypassAssignmentGate ? 3 : 4}` : ""}
+            OR regexp_replace(COALESCE(company_phone, ''), '[^0-9]', '', 'g') LIKE $${isBooker || shouldBypassAssignmentGate ? 3 : 4}
+            OR EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(contact_additional_phones) = 'array' THEN contact_additional_phones ELSE '[]'::jsonb END
+                ) AS p(v)
+                WHERE regexp_replace(p.v, '[^0-9]', '', 'g') LIKE $${isBooker || shouldBypassAssignmentGate ? 3 : 4}
+            )
+            OR EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(company_additional_phones) = 'array' THEN company_additional_phones ELSE '[]'::jsonb END
+                ) AS p(v)
+                WHERE regexp_replace(p.v, '[^0-9]', '', 'g') LIKE $${isBooker || shouldBypassAssignmentGate ? 3 : 4}
+            )` : ""}
         )` : ""}
     `,
         ...(isBooker || shouldBypassAssignmentGate
@@ -397,6 +416,7 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 title: row.contact_title,
                 email: row.contact_email,
                 phone: row.contact_phone,
+                additionalPhones: otherPhones(row.contact_additional_phones, row.contact_phone),
                 linkedin: row.contact_linkedin,
                 status: row.contact_status,
             }
@@ -410,6 +430,7 @@ export async function loadActionQueue(params: ActionQueueParams) {
             size: row.company_size,
             revenue: row.company_revenue,
             phone: row.company_phone || null,
+            additionalPhones: otherPhones(row.company_additional_phones, row.company_phone),
         },
         campaignId: row.campaign_id,
         channel: row.mission_channel,
