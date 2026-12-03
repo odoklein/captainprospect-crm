@@ -113,11 +113,21 @@ function TeamCallbacksCard({ counts }: { counts: CallbackCount[] }) {
     );
 }
 
-function QuickAdd({ clients, onCreated }: { clients: { id: string; name: string }[]; onCreated: () => void }) {
-    const { error: showError } = useToast();
+function QuickAdd({
+    clients,
+    people = [],
+    onCreated,
+}: {
+    clients: { id: string; name: string }[];
+    /** Managers only: who the task is for (SDRs, BDs). Empty = « Pour moi ». */
+    people?: { id: string; name: string }[];
+    onCreated: () => void;
+}) {
+    const { success, error: showError } = useToast();
     const [title, setTitle] = useState("");
     const [dueDay, setDueDay] = useState("");
     const [clientId, setClientId] = useState("");
+    const [assigneeId, setAssigneeId] = useState("");
     const [saving, setSaving] = useState(false);
 
     async function submit(e: FormEvent) {
@@ -131,6 +141,7 @@ function QuickAdd({ clients, onCreated }: { clients: { id: string; name: string 
                 title: title.trim(),
                 dueDate: dueDay ? `${dueDay}T12:00:00` : null,
                 clientId: clientId || null,
+                assigneeId: assigneeId || null,
             }),
         }).catch(() => null);
         setSaving(false);
@@ -141,6 +152,9 @@ function QuickAdd({ clients, onCreated }: { clients: { id: string; name: string 
         setTitle("");
         setDueDay("");
         setClientId("");
+        // Keep the person picked: managers often hand out several tasks in a row.
+        const person = people.find((p) => p.id === assigneeId);
+        if (person) success("Tâche envoyée", `${person.name} la voit dans « Mes tâches », sur sa page Appeler. Retrouvez-la dans la vue Équipe.`);
         onCreated();
     }
 
@@ -153,7 +167,17 @@ function QuickAdd({ clients, onCreated }: { clients: { id: string; name: string 
                 aria-label="Titre de la nouvelle tâche"
                 className={cn("h-11 w-full min-w-0 rounded-2xl border border-line bg-surface px-4 text-sm sm:flex-1 font-semibold text-ink placeholder:text-ink-4 shadow-2xs", FOCUS)}
             />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                {people.length > 0 && (
+                    <SelectField value={assigneeId} onChange={setAssigneeId} ariaLabel="Pour qui" className="min-w-0 flex-1 sm:w-44 sm:flex-none [&_select]:h-11 [&_select]:rounded-2xl">
+                        <option value="">Pour moi</option>
+                        {people.map((p) => (
+                            <option key={p.id} value={p.id}>
+                                Pour {p.name}
+                            </option>
+                        ))}
+                    </SelectField>
+                )}
                 <input
                     type="date"
                     value={dueDay}
@@ -310,6 +334,19 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
         staleTime: 10 * 60_000,
     });
 
+    // Managers hand tasks to their SDRs; the SDR sees them on « Appeler » (Mes tâches).
+    const { data: teamPeople = [] } = useQuery<{ id: string; name: string }[]>({
+        queryKey: ["tasks-feed-people"],
+        enabled: isManager,
+        queryFn: async () => {
+            const res = await fetch("/api/users?role=SDR,BUSINESS_DEVELOPER,BOOKER&status=active&limit=200");
+            const json = await res.json();
+            const users = (json.success ? json.data?.users : []) as { id: string; name: string }[];
+            return users.map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        },
+        staleTime: 10 * 60_000,
+    });
+
     const items = useMemo(
         () => (data?.items ?? []).map((i) => (flipped.has(i.id) ? { ...i, done: flipped.get(i.id)! } : i)),
         [data, flipped],
@@ -400,7 +437,7 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
             {data?.myCallbacks && <MyCallbacksCard count={data.myCallbacks} href={data.callbacksHref} />}
             {data?.teamCallbacks && <TeamCallbacksCard counts={data.teamCallbacks} />}
 
-            {status === "open" && <QuickAdd clients={quickAddClients} onCreated={refresh} />}
+            {status === "open" && <QuickAdd clients={quickAddClients} people={teamPeople} onCreated={refresh} />}
 
             <AccueilCard className="p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">

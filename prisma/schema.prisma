@@ -411,6 +411,7 @@ model User {
   confirmedMeetings                    Action[]             @relation("MeetingConfirmedBy")
   assignedMissions                     SDRAssignment[]
   missionsAsTeamLead                   Mission[]            @relation("MissionTeamLead")
+  missionBriefsUpdated                 Mission[]            @relation("MissionSdrBriefUpdatedBy")
   uploadedFiles                        File[]
   googleDriveSyncs                     GoogleDriveSync[]
 
@@ -996,6 +997,13 @@ model Mission {
   // Team lead: this SDR can see all rappels and notes of teammates in this mission
   teamLeadSdrId String?
   teamLeadSdr   User?   @relation("MissionTeamLead", fields: [teamLeadSdrId], references: [id], onDelete: SetNull)
+
+  // Brief written by managers for the SDRs of the mission (plain text; lines
+  // starting with "#" are headings, "-" bullets). Shown on the SDR calling page.
+  sdrBrief            String?   @db.Text
+  sdrBriefUpdatedAt   DateTime?
+  sdrBriefUpdatedById String?
+  sdrBriefUpdatedBy   User?     @relation("MissionSdrBriefUpdatedBy", fields: [sdrBriefUpdatedById], references: [id], onDelete: SetNull)
 
   // Email Hub relations
   emailThreads EmailThread[]

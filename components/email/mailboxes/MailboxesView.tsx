@@ -8,6 +8,7 @@
 // the Gmail / Outlook OAuth flow and are shown once, then removed from the URL.
 // ============================================
 
+import { MissionMailboxOverview } from "./MissionMailboxOverview";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Mail, Plus, RefreshCw, Settings2, Target } from "lucide-react";
@@ -169,6 +170,8 @@ export default function MailboxesView() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [syncing, setSyncing] = useState<Set<string>>(new Set());
     const [addOpen, setAddOpen] = useState(false);
+    // Team view (managers): also lists which mailbox each mission sends from.
+    const [isTeam, setIsTeam] = useState(false);
 
     const openId = searchParams.get("mailbox");
 
@@ -201,6 +204,7 @@ export default function MailboxesView() {
         try {
             // Managers see every mailbox of the team; others fall back to theirs + shared.
             let res = await fetch("/api/email/mailboxes?scope=team");
+            setIsTeam(res.ok);
             if (res.status === 403) res = await fetch("/api/email/mailboxes?includeShared=true");
             const json = await res.json();
             if (!res.ok || !json.success) throw new Error(json.error || "Chargement impossible");
@@ -317,6 +321,10 @@ export default function MailboxesView() {
                         />
                     ))}
                 </div>
+            )}
+
+            {isTeam && !isLoading && !loadError && mailboxes.length > 0 && (
+                <MissionMailboxOverview mailboxes={mailboxes.filter((m) => m.isActive)} onChanged={load} />
             )}
 
             <AddMailboxModal isOpen={addOpen} onClose={() => setAddOpen(false)} onAdded={load} />

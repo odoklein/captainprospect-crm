@@ -53,6 +53,7 @@ const TASK_SELECT = {
     assigneeLabel: true,
     audienceRole: true,
     assignee: { select: { id: true, name: true } },
+    createdBy: { select: { id: true, name: true } },
     client: { select: { id: true, name: true } },
     project: { select: { id: true, name: true, client: { select: { id: true, name: true } } } },
     parentTask: { select: { title: true } },
@@ -107,6 +108,8 @@ async function loadTasks(user: FeedUser, scope: FeedScope, status: FeedStatus, t
         context: t.parentTask?.title ?? null,
         href: null,
         taskId: t.id,
+        // Given by someone else (a manager to an SDR): say who, so it reads as an instruction.
+        assignedBy: t.assignee && t.createdBy.id !== t.assignee.id ? t.createdBy : null,
     }));
 }
 

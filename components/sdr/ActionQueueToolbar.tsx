@@ -69,9 +69,10 @@ interface ActionQueueToolbarProps<T extends QueueRowLike> {
     filters: QueueFilters;
     onChange: (patch: Partial<QueueFilters>) => void;
     onReset: () => void;
-    missions: Option[];
-    missionId: string | null;
-    onMissionChange: (id: string) => void;
+    /** Mission picker in the bar; leave out when the page shows it elsewhere (e.g. its header). */
+    missions?: Option[];
+    missionId?: string | null;
+    onMissionChange?: (id: string) => void;
     lists: Option[];
     listId: string | null;
     onListChange: (id: string | null) => void;
@@ -218,13 +219,15 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
         <section className="rounded-xl border border-line bg-surface">
             {/* Row 1 — context, search, type, advanced toggle, page actions */}
             <div className="flex flex-wrap items-center gap-2 p-2.5">
-                <ContextSelect
-                    icon={Briefcase}
-                    label="Mission"
-                    value={missionId ?? ""}
-                    onChange={onMissionChange}
-                    options={missions.map((m) => ({ value: m.id, label: m.name }))}
-                />
+                {missions && onMissionChange && (
+                    <ContextSelect
+                        icon={Briefcase}
+                        label="Mission"
+                        value={missionId ?? ""}
+                        onChange={onMissionChange}
+                        options={missions.map((m) => ({ value: m.id, label: m.name }))}
+                    />
+                )}
                 <ContextSelect
                     icon={ListChecks}
                     label="Liste"
@@ -247,7 +250,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                             }
                         }}
                         placeholder="Nom, société, numéro, email, note…"
-                        aria-label="Rechercher dans la file"
+                        aria-label="Rechercher un prospect"
                         className={cn(FIELD_BASE, "h-9 pl-9 pr-10 text-[13px] [&::-webkit-search-cancel-button]:hidden")}
                     />
                     {filters.search ? (
@@ -471,7 +474,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     {meta}
                     <span className="text-xs text-ink-3 tabular-nums" aria-live="polite">
                         <span className={cn("font-semibold", anyFilter ? "text-accent-600" : "text-ink")}>{nf.format(filteredCount)}</span>
-                        {anyFilter || filters.type ? <> sur {nf.format(items.length)}</> : null} dans la file
+                        {anyFilter || filters.type ? <> sur {nf.format(items.length)}</> : null} à appeler
                     </span>
                     {anyFilter && (
                         <button
@@ -488,28 +491,30 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
     );
 }
 
-function ContextSelect({
+export function ContextSelect({
     icon: Icon,
     label,
     value,
     onChange,
     options,
+    className,
 }: {
-    icon: LucideIcon;
+    icon?: LucideIcon;
     label: string;
     value: string;
     onChange: (value: string) => void;
     options: { value: string; label: string }[];
+    className?: string;
 }) {
     return (
-        <label className="relative inline-flex min-w-0 max-w-[240px] shrink">
+        <label className={cn("relative inline-flex min-w-0 max-w-[240px] shrink", className)}>
             <span className="sr-only">{label}</span>
-            <Icon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+            {Icon && <Icon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />}
             <select
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 title={label}
-                className={cn(SELECT, "truncate pl-8 font-semibold")}
+                className={cn(SELECT, "truncate font-semibold", Icon && "pl-8")}
             >
                 {options.map((o) => (
                     <option key={o.value} value={o.value}>

@@ -85,8 +85,6 @@ import {
     sdrUnifiedDrawerCampaignsKey,
     sdrUnifiedDrawerStatusConfigKey,
     sdrClientBookingKey,
-    sdrUnifiedDrawerMailboxesKey,
-    sdrUnifiedDrawerTemplatesKey,
 } from "@/lib/query-keys";
 import { trackLeadView, trackActionLogged, trackEmailSent } from "@/lib/openreplay/events";
 import { openReplayTracker } from "@/lib/openreplay/tracker";
@@ -101,6 +99,7 @@ import { ResultPicker } from "./ResultPicker";
 import { ProspectCallStrip } from "./ProspectCallStrip";
 import { ProspectFiche, HistoryFold, phoneFact, type FicheFact } from "./ProspectFiche";
 import { PaneTabs } from "./PaneTabs";
+import { EmailComposer, type EmailSent } from "./EmailComposer";
 import type { ScriptVars } from "@/lib/sdr-queue/script-fill";
 import { labelPhones, phoneKeyOf, standardHint, type LabelledPhone } from "@/lib/sdr-queue/phone-labels";
 import { Kbd } from "@/components/ui/Kbd";
@@ -820,11 +819,6 @@ export function UnifiedActionDrawer({
     const [editContactData, setEditContactData] = useState<Partial<Contact>>({});
     const [editCompanyData, setEditCompanyData] = useState<Partial<Company>>({});
 
-    // ── Inline email panel (ENVOIE_MAIL) ──────────────────────────────────────
-    const [emailSelectedMailboxId, setEmailSelectedMailboxId] = useState<string>("");
-    const [emailSelectedTemplateId, setEmailSelectedTemplateId] = useState<string>("");
-    const [emailPreviewTemplateId, setEmailPreviewTemplateId] = useState<string>("");
-
     // Auto-focus note textarea when result requiring note is selected
     useEffect(() => {
         if (newActionResult && getRequiresNote(newActionResult)) {
@@ -975,57 +969,8 @@ export function UnifiedActionDrawer({
         }
     };
 
-    // ── Email mailboxes (React Query) ──
-    type Mailbox = { id: string; email: string; displayName: string | null; isMissionDefault?: boolean };
+    // « Envoie mail » picked: the email composer replaces the note and the save button.
     const isEmailMode = newActionResult === "ENVOIE_MAIL";
-    const { data: emailMailboxes = [], isFetching: emailMailboxesLoading } = useQuery<Mailbox[]>({
-        queryKey: sdrUnifiedDrawerMailboxesKey(isOpen && isEmailMode && missionId ? missionId : null),
-        queryFn: async () => {
-            // Mailboxes the user may send from; the mission default comes first
-            // (an assigned SDR may use it without owning it).
-            const qs = missionId ? `&missionId=${encodeURIComponent(missionId)}` : "";
-            const res = await fetch(`/api/email/mailboxes?scope=sendable${qs}`);
-            const json = await res.json();
-            return json.success && Array.isArray(json.data) ? (json.data as Mailbox[]) : [];
-        },
-        enabled: isOpen && isEmailMode,
-        staleTime: 60_000,
-    });
-
-    // Auto-select preferred mailbox when list loads
-    useEffect(() => {
-        if (emailMailboxes.length > 0 && !emailSelectedMailboxId) {
-            setEmailSelectedMailboxId((emailMailboxes.find((m) => m.isMissionDefault) ?? emailMailboxes[0]).id);
-        }
-    }, [emailMailboxes, emailSelectedMailboxId]);
-
-    // ── Email templates (React Query) ──
-    type MissionTemplate = { id: string; templateId: string; order: number; template: { id: string; name: string; subject: string; bodyHtml: string; category: string } };
-    const { data: emailTemplates = [], isFetching: emailTemplatesLoading } = useQuery<MissionTemplate[]>({
-        queryKey: sdrUnifiedDrawerTemplatesKey(isOpen && isEmailMode && missionId ? missionId : null),
-        queryFn: async () => {
-            const tr = await fetch(`/api/missions/${missionId}/templates`);
-            const tj = await tr.json();
-            return tj.success ? (tj.data || []) : [];
-        },
-        enabled: isOpen && isEmailMode && !!missionId,
-        staleTime: 60_000,
-    });
-
-    // Auto-select first template when list loads
-    useEffect(() => {
-        if (emailTemplates.length > 0 && !emailSelectedTemplateId) {
-            setEmailSelectedTemplateId(emailTemplates[0].templateId);
-        }
-    }, [emailTemplates, emailSelectedTemplateId]);
-
-    // Reset email panel state when result changes away from ENVOIE_MAIL
-    useEffect(() => {
-        if (!isEmailMode) {
-            setEmailSelectedTemplateId("");
-            setEmailPreviewTemplateId("");
-        }
-    }, [isEmailMode]);
 
     // ── Derived state ──────────────────────────────────────────────────────────
 
@@ -1104,7 +1049,7 @@ export function UnifiedActionDrawer({
 
     // Docked pane tabs. A new prospect opens on « Appel »; a call to this
     // prospect brings up the script while talking, and the result once it ends.
-    const [paneTab, setPaneTab] = useState<"appel" | "script" | "sms">("appel");
+    const [paneTab, setPaneTab] = useState<"appel" | "script" | "email" | "sms">("appel");
     const paneProspectKey = `${contactId ?? ""}|${companyId}`;
     const [paneProspect, setPaneProspect] = useState(paneProspectKey);
     const callHere: "none" | "live" | "ended" =
@@ -1120,7 +1065,7 @@ export function UnifiedActionDrawer({
         else if (callHere === "ended") setPaneTab("appel");
     }
     /** Shown in the current tab (always true for the classic drawer). */
-    const inPane = (tab: "appel" | "script" | "sms") => !docked || paneTab === tab;
+    const inPane = (tab: "appel" | "script" | "email" | "sms") => !docked || paneTab === tab;
     // Every number of the fiche — the contact's, their colleagues', the company's — labelled
     // with whose line it is and ordered mobile-first (lib/sdr-queue/phone-labels.ts).
     const labelledPhones = useMemo(
@@ -1147,6 +1092,15 @@ export function UnifiedActionDrawer({
     const primaryEmail = useMemo(() => {
         if (contact?.email) return contact.email;
         return company?.contacts?.find((c) => c.email)?.email ?? null;
+    }, [contact, company]);
+
+    // Addresses the composer may write to: the contact's own, or — on a company
+    // without contact — those of its people.
+    const composerEmails = useMemo(() => {
+        const list = contact
+            ? [contact.email, ...(contact.additionalEmails ?? [])]
+            : (company?.contacts ?? []).map((c) => c.email);
+        return Array.from(new Set(list.filter((e): e is string => !!e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())).map((e) => e.trim())));
     }, [contact, company]);
 
     const displayName = useMemo(() => {
@@ -1332,73 +1286,32 @@ export function UnifiedActionDrawer({
         });
     };
 
-    // ── Send email from inline panel + record action ────────────────────────
-    const getChosenTemplateId = () => {
-        // Prefer explicit selection; otherwise fall back to first template if any
-        if (emailSelectedTemplateId) return emailSelectedTemplateId;
-        if (emailTemplates.length > 0) return emailTemplates[0].templateId;
-        return null;
-    };
-
-    const sendEmailMutation = useMutation({
-        mutationFn: async ({ andNext }: { andNext?: boolean }) => {
-            const recipientEmail = contact?.email;
-            if (!recipientEmail) throw new Error("Ce contact n'a pas d'adresse email");
-            if (!emailSelectedMailboxId) throw new Error("Sélectionnez une boîte d'envoi");
-            const chosenTemplateId = getChosenTemplateId();
-            if (!chosenTemplateId) throw new Error("Sélectionnez un template d'email");
-
-            const sendRes = await fetch("/api/email/quick-send", {
+    // ── Email sent from the composer (Email tab, or « Envoie mail ») ─────────
+    // The email has left; note it on the prospect as « Mail envoyé ».
+    const recordEmailSent = async ({ subject, to, andNext }: EmailSent) => {
+        const campaignId = campaigns[0]?.id;
+        if (campaignId) {
+            await fetch("/api/actions", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    mailboxId: emailSelectedMailboxId,
-                    templateId: chosenTemplateId,
-                    to: [{ email: recipientEmail }],
                     contactId: contactId || undefined,
                     companyId: contactId ? undefined : companyId,
-                    missionId: missionId || undefined,
+                    campaignId,
+                    channel: "EMAIL",
+                    result: "MAIL_ENVOYE",
+                    note: subject ? `Email envoyé : ${subject}` : "Email envoyé",
                 }),
-            });
-            const sendJson = await sendRes.json();
-            if (!sendJson.success) throw new Error(sendJson.error || "Impossible d'envoyer l'email");
-
-            const campaignId = campaigns[0]?.id;
-            if (campaignId) {
-                const template = emailTemplates.find(t => t.templateId === chosenTemplateId)?.template;
-                await fetch("/api/actions", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        contactId: contactId || undefined,
-                        companyId: contactId ? undefined : companyId,
-                        campaignId,
-                        channel: "EMAIL",
-                        result: "MAIL_ENVOYE",
-                        note: template ? `Email envoyé : ${template.subject}` : "Email envoyé",
-                    }),
-                });
-            }
-            return { recipientEmail, andNext };
-        },
-        onSuccess: ({ recipientEmail, andNext }) => {
-            trackEmailSent({
-                leadId: contactId || companyId,
-                recipientEmail: recipientEmail || undefined,
-                templateId: emailSelectedTemplateId || undefined,
-            });
-            success("Email envoyé", `Email envoyé avec succès à ${recipientEmail}`);
-            setNewActionResult("");
-            setEmailSelectedTemplateId("");
-            setEmailPreviewTemplateId("");
-            onActionRecorded?.();
-            queryClient.invalidateQueries({ queryKey: actionsQueryKey });
-            if (andNext && onValidateAndNext) onValidateAndNext();
-        },
-        onError: (err: Error) => showError("Erreur", err.message || "Erreur lors de l'envoi de l'email"),
-    });
-
-    const handleSendEmailAndRecord = (andNext?: boolean) => sendEmailMutation.mutate({ andNext });
+            }).catch(() => null);
+        }
+        trackEmailSent({ leadId: contactId || companyId, recipientEmail: to });
+        success("Email envoyé", `Envoyé à ${to}.`);
+        setNewActionResult("");
+        onActionRecorded?.();
+        queryClient.invalidateQueries({ queryKey: actionsQueryKey });
+        if (andNext && onValidateAndNext) onValidateAndNext();
+        else if (docked) setPaneTab("appel");
+    };
 
     /**
      * The Allo call the SDR picked by hand («  Lier un appel Allo ») goes onto the action
@@ -1763,7 +1676,7 @@ export function UnifiedActionDrawer({
     // Docked pane: Ctrl / ⌘ + Entrée saves from anywhere in the pane, the note included
     // (and moves on to the next prospect when the page offers it).
     useEffect(() => {
-        if (!isOpen || !docked || newActionResult === "ENVOIE_MAIL") return;
+        if (!isOpen || !docked || newActionResult === "ENVOIE_MAIL" || paneTab !== "appel") return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
             if (document.querySelector('[aria-modal="true"]')) return;
@@ -3084,6 +2997,7 @@ export function UnifiedActionDrawer({
                         tabs={[
                             { id: "appel", label: "Appel", icon: PhoneCall, live: callHere === "live" },
                             ...(script ? [{ id: "script" as const, label: "Script", icon: ScrollText }] : []),
+                            { id: "email", label: "Email", icon: Mail },
                             { id: "sms", label: "SMS", icon: MessageSquareText },
                         ]}
                     />
@@ -3128,7 +3042,7 @@ export function UnifiedActionDrawer({
                     {/* An excluded prospect stays open and readable — only the
                         queue drops it. The banner is the first thing read, so
                         nobody calls anyway or files a ticket about a "bug". */}
-                    <div className={cn("contents", docked && (paneTab === "script" || paneTab === "sms") && "hidden")}>
+                    <div className={cn("contents", docked && paneTab !== "appel" && "hidden")}>
                     {activeExclusion && (
                         <ExclusionBanner
                             info={{
@@ -3672,160 +3586,16 @@ export function UnifiedActionDrawer({
                                         </fieldset>
                                     )}
 
-                                    {/* ── Inline email panel: mailbox + template picker ── */}
-                                    {newActionResult === "ENVOIE_MAIL" && (
-                                        <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-3.5 space-y-3">
-                                            <div className="flex items-center gap-2 mb-0.5">
-                                                <Mail className="w-4 h-4 text-blue-600" aria-hidden="true" />
-                                                <span className="text-sm font-semibold text-blue-800">Envoyer un email</span>
-                                            </div>
-
-                                            {/* Recipient display */}
-                                            {contact?.email ? (
-                                                <div className="flex items-center gap-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2">
-                                                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                    <span className="font-medium text-slate-700">À :</span>
-                                                    <span className="truncate">{contact.email}</span>
-                                                </div>
-                                            ) : (
-                                                <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                                    Ce contact n&apos;a pas d&apos;adresse email enregistrée
-                                                </div>
-                                            )}
-
-                                            {/* Mailbox selector */}
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-600 mb-1">Boîte d&apos;envoi <span className="text-red-500">*</span></label>
-                                                {emailMailboxesLoading ? (
-                                                    <div className="flex items-center gap-2 text-xs text-slate-500 py-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Chargement...</div>
-                                                ) : emailMailboxes.length === 0 ? (
-                                                    <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-center gap-1.5">
-                                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                                        Aucune boîte mail configurée
-                                                    </div>
-                                                ) : (
-                                                    <select
-                                                        value={emailSelectedMailboxId}
-                                                        onChange={e => setEmailSelectedMailboxId(e.target.value)}
-                                                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400"
-                                                    >
-                                                        {emailMailboxes.map(mb => (
-                                                            <option key={mb.id} value={mb.id}>
-                                                                {mb.displayName ? `${mb.displayName} <${mb.email}>` : mb.email}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                )}
-                                            </div>
-
-                                            {/* Template selector */}
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-600 mb-1">Template <span className="text-red-500">*</span></label>
-                                                {emailTemplatesLoading ? (
-                                                    <div className="flex items-center gap-2 text-xs text-slate-500 py-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Chargement des templates...</div>
-                                                ) : emailTemplates.length === 0 ? (
-                                                    <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center gap-1.5">
-                                                        <FileText className="w-3.5 h-3.5 shrink-0" />
-                                                        Aucun template assigné à cette mission
-                                                    </div>
-                                                ) : (
-                                                    <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
-                                                        {emailTemplates.map(mt => {
-                                                            const isSelected = emailSelectedTemplateId === mt.templateId;
-                                                            const isPreviewing = emailPreviewTemplateId === mt.templateId;
-                                                            const catColors: Record<string, string> = {
-                                                                OUTREACH: "bg-blue-100 text-blue-700",
-                                                                FOLLOW_UP: "bg-amber-100 text-amber-700",
-                                                                NURTURE: "bg-accent-100 text-accent-700",
-                                                                CLOSING: "bg-emerald-100 text-emerald-700",
-                                                                OTHER: "bg-slate-100 text-slate-600",
-                                                            };
-                                                            return (
-                                                                <div key={mt.id}>
-                                                                    <div
-                                                                        role="button"
-                                                                        tabIndex={0}
-                                                                        onClick={() => {
-                                                                            setEmailSelectedTemplateId(mt.templateId);
-                                                                            setEmailPreviewTemplateId("");
-                                                                        }}
-                                                                        onKeyDown={e => e.key === "Enter" && setEmailSelectedTemplateId(mt.templateId)}
-                                                                        className={cn(
-                                                                            "flex items-start gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer transition-all",
-                                                                            isSelected
-                                                                                ? "border-blue-400 bg-blue-50 ring-1 ring-blue-300"
-                                                                                : "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40"
-                                                                        )}
-                                                                    >
-                                                                        <div className={cn("mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-all", isSelected ? "border-blue-500 bg-blue-500" : "border-slate-300")}>
-                                                                            {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                        </div>
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <div className="flex items-center gap-2 flex-wrap">
-                                                                                <span className="text-sm font-medium text-slate-800 truncate">{mt.template.name}</span>
-                                                                                <span className={cn("text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0", catColors[mt.template.category] ?? catColors.OTHER)}>
-                                                                                    {mt.template.category}
-                                                                                </span>
-                                                                            </div>
-                                                                            <p className="text-xs text-slate-500 truncate mt-0.5">Objet : {mt.template.subject}</p>
-                                                                        </div>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={e => { e.stopPropagation(); setEmailPreviewTemplateId(isPreviewing ? "" : mt.templateId); }}
-                                                                            className="shrink-0 p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-                                                                            title={isPreviewing ? "Masquer l'aperçu" : "Voir l'aperçu"}
-                                                                        >
-                                                                            {isPreviewing ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                                                                        </button>
-                                                                    </div>
-                                                                    {isPreviewing && (
-                                                                        <div className="mt-1 border border-blue-200 rounded-lg overflow-hidden">
-                                                                            <div className="bg-slate-50 border-b border-slate-200 px-3 py-1.5 flex items-center gap-1.5">
-                                                                                <div className="w-2 h-2 rounded-full bg-red-400" /><div className="w-2 h-2 rounded-full bg-amber-400" /><div className="w-2 h-2 rounded-full bg-emerald-400" />
-                                                                                <span className="text-[11px] text-slate-500 ml-1">Aperçu</span>
-                                                                            </div>
-                                                                            <div
-                                                                                className="bg-white p-3 max-h-48 overflow-y-auto text-sm prose prose-sm max-w-none"
-                                                                                style={{ fontFamily: "Arial, sans-serif", fontSize: "13px", lineHeight: "1.5" }}
-                                                                                dangerouslySetInnerHTML={{ __html: mt.template.bodyHtml }}
-                                                                            />
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            {/* Send button */}
-                                            <div className="flex gap-2 pt-1 border-t border-blue-200">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSendEmailAndRecord(false)}
-                                                    disabled={sendEmailMutation.isPending || !contact?.email || !emailSelectedMailboxId || !getChosenTemplateId()}
-                                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all"
-                                                >
-                                                    {sendEmailMutation.isPending ? (
-                                                        <><Loader2 className="w-4 h-4 animate-spin" /> Envoi...</>
-                                                    ) : (
-                                                        <><Send className="w-4 h-4" /> Envoyer l&apos;email</>
-                                                    )}
-                                                </button>
-                                                {onValidateAndNext && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleSendEmailAndRecord(true)}
-                                                        disabled={sendEmailMutation.isPending || !contact?.email || !emailSelectedMailboxId || !getChosenTemplateId()}
-                                                        className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-blue-700 bg-blue-100 hover:bg-blue-200 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all"
-                                                    >
-                                                        {sendEmailMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChevronRight className="w-4 h-4" />}
-                                                        Envoyer &amp; Suivant
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
+                                    {/* ── « Envoie mail »: write and send right here ── */}
+                                    {isEmailMode && (
+                                        <EmailComposer
+                                            missionId={missionId}
+                                            contactId={contactId}
+                                            companyId={companyId}
+                                            emails={composerEmails}
+                                            onSent={recordEmailSent}
+                                            canSendAndNext={!!onValidateAndNext}
+                                        />
                                     )}
 
                                     {/* Contextual: callback date */}
@@ -4180,6 +3950,23 @@ export function UnifiedActionDrawer({
                                       me: session?.user?.name?.trim().split(/\s+/)[0] ?? null,
                                   })
                                 : script}
+                        </div>
+                    )}
+                    {/* Email: write freely or from a mission template; sent from the mission's mailbox. */}
+                    {docked && paneTab === "email" && (
+                        <div className="space-y-3">
+                            <div>
+                                <p className="text-[15px] font-semibold text-ink">Écrire à {contact ? displayName : company?.name}</p>
+                                <p className="text-[13px] text-ink-3">L&apos;email part de la boîte de la mission et s&apos;ajoute à l&apos;historique du prospect.</p>
+                            </div>
+                            <EmailComposer
+                                missionId={missionId}
+                                contactId={contactId}
+                                companyId={companyId}
+                                emails={composerEmails}
+                                onSent={recordEmailSent}
+                                canSendAndNext={!!onValidateAndNext}
+                            />
                         </div>
                     )}
                     {/* SMS: mounted only while open (it polls for replies), full height under the tabs. */}

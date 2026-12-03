@@ -36,6 +36,8 @@ export interface WorkItem {
     href: string | null;
     /** Task id, for kind "task". */
     taskId: string | null;
+    /** Who gave the task, when it is not the person it is assigned to. */
+    assignedBy?: { id: string; name: string } | null;
 }
 
 export interface CallbackCount {
