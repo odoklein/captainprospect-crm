@@ -287,6 +287,7 @@ export const PATCH = withErrorHandler(async (
 // ============================================
 
 const MEETING_RESULTS_FOR_DELETE = ['MEETING_BOOKED', 'MEETING_CANCELLED'] as const;
+const UNDO_WINDOW_MS = 2 * 60 * 1000;
 
 export const DELETE = withErrorHandler(async (
     request: NextRequest,
@@ -307,7 +308,10 @@ export const DELETE = withErrorHandler(async (
     }
 
     const isMeeting = MEETING_RESULTS_FOR_DELETE.includes(action.result as (typeof MEETING_RESULTS_FOR_DELETE)[number]);
-    if (!isMeeting && session.user.role !== 'MANAGER') {
+    // « Annuler » right after a save on the calling page: the SDR who logged it
+    // may take it back for a short while.
+    const isOwnUndo = action.sdrId === session.user.id && Date.now() - action.createdAt.getTime() <= UNDO_WINDOW_MS;
+    if (!isMeeting && !isOwnUndo && session.user.role !== 'MANAGER') {
         return errorResponse('Seuls les managers peuvent supprimer cette action', 403);
     }
 

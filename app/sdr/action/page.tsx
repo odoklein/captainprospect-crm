@@ -44,7 +44,7 @@ import type { QualificationView } from "@/lib/qualification/types";
 import { AppelerGuide, AppelerShortcutsSheet, useAppelerGuide, useQuestionMarkKey } from "@/components/sdr/queue/AppelerHelp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/shadcn";
 import { AbsentsToTreatButton, ABSENTS_TO_TREAT_QUERY_KEY, type AbsentToTreat } from "@/components/sdr/AbsentsToTreat";
-import { BriefBanner, BriefButton, BriefSheet, useMissionBrief } from "@/components/sdr/MissionBrief";
+import { BriefBanner, BriefButton, BriefSheet, HEADER_CONTROL, useMissionBrief } from "@/components/sdr/MissionBrief";
 import { MyTasksButton } from "@/components/sdr/MyTasksButton";
 import { briefUpdatedLabel } from "@/components/missions/brief/BriefText";
 import { DEFAULT_QUEUE_FILTERS, hasAnyQueueFilter, matchesQueueFilters, prepareSearch, type QueueFilters } from "@/lib/sdr-queue/queue-filters";
@@ -933,7 +933,7 @@ export default function SDRActionPage() {
                 } else if (total === 0) {
                     success("Déjà à jour", "Aucun appel récent à synchroniser.");
                 } else {
-                    success("Synchronisation terminée", `${total} appel${total > 1 ? 's' : ''} analysé${total > 1 ? 's' : ''} — aucune correspondance Allo trouvée.`);
+                    success("Synchronisation terminée", `${total} appel${total > 1 ? 's' : ''} analysé${total > 1 ? 's' : ''}, aucune correspondance Allo trouvée.`);
                 }
                 refreshQueue();
             } else {
@@ -1288,37 +1288,38 @@ export default function SDRActionPage() {
                   } satisfies Column<QueueItem>,
               ]),
         {
-            key: "lastAction",
-            header: "Dernier échange",
+            // One hint per row — what matters next: a missed meeting, a callback,
+            // else how the last exchange ended, else « Jamais appelé ».
+            key: "next",
+            header: "Où en est-on",
             render: (_, row) => {
                 const last = row.lastAction;
-                const byOther = row.lastActionBy?.id && row.lastActionBy.id !== session?.user?.id ? row.lastActionBy.name : null;
-                return (
-                    <LastExchangeCell
-                        result={last?.result ?? null}
-                        label={last ? statusLabels[last.result] ?? last.result : null}
-                        color={last ? statusColor.get(last.result) ?? null : null}
-                        at={last?.createdAt ?? null}
-                        note={last?.note ?? null}
-                        byOther={byOther ?? null}
-                    />
-                );
-            },
-        },
-        {
-            key: "priority",
-            header: "Priorité",
-            width: "220px",
-            render: (_, row) => (
-                row.qualification ? (
+                const callbackAt = last && isCallbackResult(last.result) ? last.callbackDate ?? null : null;
+                if (row.priority === "ABSENT_RDV" || callbackAt) {
+                    return <NextStepCell absent={row.priority === "ABSENT_RDV"} callbackAt={callbackAt} />;
+                }
+                if (last) {
+                    const byOther = row.lastActionBy?.id && row.lastActionBy.id !== session?.user?.id ? row.lastActionBy.name : null;
+                    return (
+                        <LastExchangeCell
+                            result={last.result}
+                            label={statusLabels[last.result] ?? last.result}
+                            color={statusColor.get(last.result) ?? null}
+                            at={last.createdAt}
+                            note={last.note ?? null}
+                            byOther={byOther ?? null}
+                        />
+                    );
+                }
+                return row.qualification ? (
                     <QualificationExplain q={row.qualification} compact />
                 ) : (
-                    <NextStepCell
-                        absent={row.priority === "ABSENT_RDV"}
-                        callbackAt={row.lastAction && isCallbackResult(row.lastAction.result) ? row.lastAction.callbackDate ?? null : null}
-                    />
-                )
-            ),
+                    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-3">
+                        <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+                        Jamais appelé
+                    </span>
+                );
+            },
         },
         {
             key: "_open",
@@ -1340,20 +1341,20 @@ export default function SDRActionPage() {
     return (
         <div className="space-y-3">
             {/* Header — where I am (mission) and what I need around the list: brief, tasks, auto mode */}
-            <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <h1 className="text-[20px] font-semibold tracking-tight text-ink">Appeler</h1>
+            <header className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-1">
+                <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">Appeler</h1>
                 {selectableMissions.length > 0 && (
                     <ContextSelect
                         label="Mission"
                         value={selectedMissionId ?? ""}
                         onChange={changeMission}
-                        options={selectableMissions.map((m) => ({ value: m.id, label: m.client?.name && m.client.name !== m.name ? `${m.name} · ${m.client.name}` : m.name }))}
+                        options={selectableMissions.map((m) => ({ value: m.id, label: m.client?.name && m.client.name !== m.name ? `${m.name} (${m.client.name})` : m.name }))}
                         className="max-w-[340px]"
                     />
                 )}
                 {actionsCompleted > 0 && (
-                    <span className="text-[13px] text-ink-3 tabular-nums" title="Prospects traités depuis l'ouverture de la page">
-                        <span className="font-semibold text-success-ink">{actionsCompleted}</span> traité{actionsCompleted > 1 ? "s" : ""}
+                    <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-success-soft px-2.5 text-[13px] text-success-ink tabular-nums" title="Prospects traités depuis l'ouverture de la page">
+                        <span className="font-semibold">{actionsCompleted}</span> traité{actionsCompleted > 1 ? "s" : ""}
                     </span>
                 )}
                 <div className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -1370,11 +1371,12 @@ export default function SDRActionPage() {
                                 : "Disponible avec le téléphone intégré au CRM"
                         }
                         className={cn(
-                            "cp-press inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                            autoMode ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                            HEADER_CONTROL,
+                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100",
+                            autoMode ? "bg-primary text-primary-fg hover:bg-primary-hover" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
                         )}
                     >
-                        {autoMode ? <Pause className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+                        {autoMode ? <Pause size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden /> : <Play size={16} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />}
                         {autoMode ? "Arrêter l'auto" : "Mode auto"}
                     </button>
                     <DropdownMenu>
@@ -1383,9 +1385,9 @@ export default function SDRActionPage() {
                                 type="button"
                                 aria-label="Plus d'actions"
                                 title="Plus d'actions"
-                                className="grid size-9 place-items-center rounded-control border border-line bg-surface text-ink-3 transition-colors hover:border-line-strong hover:text-ink data-[state=open]:border-line-strong data-[state=open]:text-ink"
+                                className={cn(HEADER_CONTROL, "w-9 justify-center ps-0 pe-0 bg-surface text-ink-3 hover:bg-surface-2 hover:text-ink data-[state=open]:bg-surface-2 data-[state=open]:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2")}
                             >
-                                {isSyncingCalls ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Ellipsis className="size-4" aria-hidden />}
+                                {isSyncingCalls ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Ellipsis size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />}
                             </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-64">
@@ -1528,11 +1530,11 @@ export default function SDRActionPage() {
                 ) : (
                     <DataTable
                         data={filteredQueueItems}
-                        className="min-w-0 max-w-full overflow-hidden [&_table]:min-w-[860px]"
+                        className="min-w-0 max-w-full overflow-hidden [&_table]:min-w-[640px]"
                         columns={queueColumns}
                         keyField={(row) => queueRowKey(row)}
                         resetPageKey={tableFiltersKey}
-                        density="compact"
+                        density="normal"
                         layout="fixed"
                         pagination
                         pageSize={25}
@@ -1599,6 +1601,14 @@ export default function SDRActionPage() {
                             queryClient.invalidateQueries({ queryKey: queueQueryKey });
                             refreshQueue();
                         }}
+                        onReopen={(companyId, contactId) => {
+                            const row = queueItems.find((r) => r.companyId === companyId && (r.contactId ?? null) === contactId);
+                            if (row) openDrawerForRow(row);
+                            else {
+                                setUnifiedDrawerCompanyId(companyId);
+                                setUnifiedDrawerContactId(contactId);
+                            }
+                        }}
                         onOpenCompany={(companyId, contactId) => {
                             setUnifiedDrawerCompanyId(companyId);
                             setUnifiedDrawerContactId(contactId ?? null);
@@ -1628,7 +1638,7 @@ export default function SDRActionPage() {
                 isOpen={showStatsModal}
                 onClose={() => setShowStatsModal(false)}
                 title="Statistiques"
-                description={selectedMissionId ? (missions.find((m) => m.id === selectedMissionId)?.name ?? "") + (selectedListId ? ` · ${filteredLists.find((l) => l.id === selectedListId)?.name ?? ""}` : "") : "Sélectionnez une mission"}
+                description={selectedMissionId ? (missions.find((m) => m.id === selectedMissionId)?.name ?? "") + (selectedListId ? `, ${filteredLists.find((l) => l.id === selectedListId)?.name ?? ""}` : "") : "Sélectionnez une mission"}
                 size="xl"
             >
                 <ActionStatsModalBody

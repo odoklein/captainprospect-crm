@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn"
 import { useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
+import { HEADER_CONTROL } from "@/components/sdr/MissionBrief";
 import type { TaskFeedPayload, WorkItem } from "@/lib/tasks/feed-types";
 
 // ============================================
@@ -80,18 +81,19 @@ export function MyTasksButton({ href = "/sdr/tasks" }: { href?: string }) {
             <PopoverTrigger asChild>
                 <button
                     type="button"
+                    aria-label={remaining.length ? `Mes tâches, ${remaining.length} à faire${urgent ? `, dont ${urgent} pour aujourd'hui ou en retard` : ""}` : "Mes tâches"}
                     className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-[13px] font-medium transition-colors",
+                        HEADER_CONTROL,
                         FOCUS_RING,
-                        urgent > 0 ? "border-warning/40 bg-warning-soft text-warning-ink hover:border-warning/60" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                        urgent > 0 ? "bg-warning-soft text-warning-ink hover:bg-warning-soft/70" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink data-[state=open]:bg-surface-2 data-[state=open]:text-ink",
                     )}
                 >
-                    <ListTodo className="size-3.5" aria-hidden />
+                    <ListTodo size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
                     Mes tâches
                     {remaining.length > 0 && (
                         <span
                             className={cn(
-                                "grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] font-semibold tabular-nums",
+                                "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-semibold leading-none tabular-nums",
                                 urgent > 0 ? "bg-warning text-white" : "bg-surface-3 text-ink-2",
                             )}
                         >
@@ -100,47 +102,55 @@ export function MyTasksButton({ href = "/sdr/tasks" }: { href?: string }) {
                     )}
                 </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-[360px] p-0">
-                <div className="flex items-baseline justify-between border-b border-line-subtle px-4 py-3">
-                    <p className="text-sm font-semibold text-ink">Mes tâches</p>
-                    <p className="text-xs text-ink-3 tabular-nums">
+            <PopoverContent align="end" className="w-[380px] overflow-hidden p-0">
+                <div className="flex items-baseline justify-between border-b border-line-subtle px-4 py-3.5">
+                    <p className="text-[15px] font-semibold text-ink">Mes tâches</p>
+                    <p className="text-[13px] text-ink-3 tabular-nums">
                         {remaining.length === 0 ? "Rien à faire" : `${remaining.length} à faire`}
                     </p>
                 </div>
                 {tasks.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-sm text-ink-3">
+                    <p className="mx-auto max-w-[32ch] px-4 py-8 text-center text-[14px] text-ink-3 text-pretty">
                         Aucune tâche pour l&apos;instant. Celles que votre manager vous confie apparaîtront ici.
                     </p>
                 ) : (
-                    <ul className="max-h-[360px] divide-y divide-line-subtle overflow-y-auto">
+                    <ul className="max-h-[360px] overflow-y-auto overscroll-contain py-1">
                         {tasks.map((t) => {
                             const done = ticked.has(t.id);
                             const due = dueLabel(t.dueDay, today);
                             return (
-                                <li key={t.id} className="flex items-start gap-3 px-4 py-3">
+                                <li key={t.id} className="flex items-start gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-surface-2/70">
                                     <button
                                         type="button"
                                         onClick={() => !done && tick(t)}
                                         aria-label={done ? "Faite" : `Marquer « ${t.title} » comme faite`}
                                         className={cn(
-                                            "mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border transition-colors",
+                                            // 20 px circle inside a 32 px hit area.
+                                            "-m-1.5 grid size-8 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-[0.96] [-webkit-tap-highlight-color:transparent]",
                                             FOCUS_RING,
-                                            done ? "border-success bg-success text-white" : "border-line-strong hover:border-success hover:bg-success-soft",
+                                            !done && "hover:bg-success-soft",
                                         )}
                                     >
-                                        {done && <Check className="size-3" strokeWidth={3} aria-hidden />}
+                                        <span
+                                            className={cn(
+                                                "grid size-5 place-items-center rounded-full border-[1.5px] transition-[background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                                done ? "border-success bg-success text-white" : "border-line-strong",
+                                            )}
+                                        >
+                                            {done && <Check size={12} strokeWidth={2.5} absoluteStrokeWidth className="motion-safe:animate-in motion-safe:zoom-in-95" aria-hidden />}
+                                        </span>
                                     </button>
                                     <div className="min-w-0 flex-1">
-                                        <p className={cn("text-[13px] leading-snug text-ink", done && "text-ink-4 line-through")}>{t.title}</p>
+                                        <p className={cn("pt-0.5 text-[14px] leading-snug text-ink text-pretty transition-colors duration-200", done && "text-ink-4 line-through")}>{t.title}</p>
                                         {(t.assignedBy || due || t.client) && (
-                                            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-3">
+                                            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-ink-3">
                                                 {due && (
-                                                    <span className={cn(due.tone === "late" && "font-medium text-danger", due.tone === "today" && "font-medium text-warning-ink")}>
+                                                    <span className={cn(due.tone === "late" && "font-semibold text-danger", due.tone === "today" && "font-semibold text-warning-ink")}>
                                                         {due.text}
                                                     </span>
                                                 )}
-                                                {t.assignedBy && <span>{due ? "· " : ""}de {t.assignedBy.name}</span>}
-                                                {t.client && <span>{due || t.assignedBy ? "· " : ""}{t.client.name}</span>}
+                                                {t.assignedBy && <span>De {t.assignedBy.name}</span>}
+                                                {t.client && <span className="truncate">{t.client.name}</span>}
                                             </p>
                                         )}
                                     </div>
@@ -149,8 +159,8 @@ export function MyTasksButton({ href = "/sdr/tasks" }: { href?: string }) {
                         })}
                     </ul>
                 )}
-                <div className="border-t border-line-subtle px-4 py-2.5">
-                    <Link href={href} onClick={() => setOpen(false)} className={cn("text-[13px] font-medium text-link hover:underline", FOCUS_RING)}>
+                <div className="border-t border-line-subtle px-4 py-3">
+                    <Link href={href} onClick={() => setOpen(false)} className={cn("rounded-sm text-[13px] font-semibold text-link underline-offset-4 transition-colors duration-150 hover:underline", FOCUS_RING)}>
                         Toutes mes tâches
                     </Link>
                 </div>

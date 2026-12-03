@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, Loader2, Mail, Plus } from "lucide-react";
+import { Check, ExternalLink, Loader2, Plus } from "lucide-react";
 import { useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { MailboxManagerDialog } from "@/components/email/inbox/MailboxManagerDialog";
@@ -98,16 +98,13 @@ export function MissionMailboxCard({
     };
 
     return (
-        <section className={cn("rounded-2xl border border-line bg-surface", className)} aria-labelledby="mission-mailbox-title">
-            <header className="flex items-start gap-3 border-b border-line-subtle px-5 py-4">
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-700">
-                    <Mail className="size-[18px]" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                    <h3 id="mission-mailbox-title" className="text-[15px] font-semibold text-ink">
+        <section className={cn("rounded-card border border-transparent bg-surface shadow-edge", className)} aria-labelledby="mission-mailbox-title">
+            <header className="border-b border-line-subtle px-5 py-4">
+                <div className="min-w-0">
+                    <h3 id="mission-mailbox-title" className="text-[16px] font-semibold tracking-[-0.01em] text-ink">
                         Emails de la mission
                     </h3>
-                    <p className="text-xs leading-relaxed text-ink-3">
+                    <p className="mt-1 text-[13px] leading-relaxed text-ink-3 text-pretty">
                         {current
                             ? `${sdrCount > 0 ? `Les ${sdrCount} SDR` : "Les SDR"} de la mission écrivent depuis ${current.email}. Les réponses arrivent dans cette boîte.`
                             : "Choisissez la boîte depuis laquelle les SDR écrivent aux prospects. Ils n'ont pas besoin d'y avoir accès eux-mêmes."}
@@ -127,7 +124,7 @@ export function MissionMailboxCard({
                         <p className="mt-0.5 text-xs text-ink-3">Connectez Gmail, Outlook ou une boîte IMAP, puis choisissez-la ici.</p>
                     </div>
                 ) : (
-                    <ul className="max-h-[300px] space-y-0.5 overflow-y-auto" role="radiogroup" aria-label="Boîte d'envoi de la mission">
+                    <ul className="max-h-[300px] space-y-0.5 overflow-y-auto overscroll-contain" role="radiogroup" aria-label="Boîte d'envoi de la mission">
                         {mailboxes.map((m) => {
                             const selected = m.id === mailboxId;
                             const health = mailboxHealth(m);
@@ -139,9 +136,10 @@ export function MissionMailboxCard({
                                         aria-checked={selected}
                                         onClick={() => pick(m.id)}
                                         className={cn(
-                                            "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
+                                            // 8 px inset in a 16 px-radius list: rows take 8 px.
+                                            "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.99] [-webkit-tap-highlight-color:transparent]",
                                             FOCUS_RING,
-                                            selected ? "bg-primary-50" : "hover:bg-surface-2",
+                                            selected ? "bg-primary-50" : "hover:bg-surface-2/80",
                                         )}
                                     >
                                         <span
@@ -151,19 +149,20 @@ export function MissionMailboxCard({
                                             )}
                                             aria-hidden
                                         >
-                                            {saving === m.id ? <Loader2 className="size-3 animate-spin" /> : selected ? <Check className="size-3" strokeWidth={3} /> : null}
+                                            {saving === m.id ? <Loader2 size={12} className="animate-spin" /> : selected ? <Check size={12} strokeWidth={2.5} absoluteStrokeWidth /> : null}
                                         </span>
                                         <span className="min-w-0 flex-1">
-                                            <span className={cn("block truncate text-[13px]", selected ? "font-semibold text-ink" : "font-medium text-ink-2")}>
-                                                {m.displayName ? `${m.displayName} · ${m.email}` : m.email}
+                                            <span className={cn("block truncate text-[14px]", selected ? "font-semibold text-ink" : "font-medium text-ink-2")}>
+                                                {m.email}
                                             </span>
-                                            <span className="block truncate text-xs text-ink-4">
-                                                {PROVIDER_LABELS[m.provider] ?? m.provider}
-                                                {m.owner?.name ? ` · ${m.isOwn ? "votre boîte" : `boîte de ${m.owner.name}`}` : ""}
+                                            <span className="mt-0.5 flex min-w-0 gap-3 text-[12px] text-ink-3">
+                                                {m.displayName && <span className="truncate">{m.displayName}</span>}
+                                                <span className="shrink-0">{PROVIDER_LABELS[m.provider] ?? m.provider}</span>
+                                                {m.owner?.name && <span className="truncate">{m.isOwn ? "Votre boîte" : `Boîte de ${m.owner.name}`}</span>}
                                             </span>
                                         </span>
                                         {health.tone === "warn" && (
-                                            <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning-ink">{health.label}</span>
+                                            <span className="shrink-0 rounded-full bg-warning-soft px-2.5 py-0.5 text-[12px] font-semibold text-warning-ink">{health.label}</span>
                                         )}
                                     </button>
                                 </li>
@@ -174,7 +173,7 @@ export function MissionMailboxCard({
                                 <button
                                     type="button"
                                     onClick={() => pick(null)}
-                                    className={cn("w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-danger", FOCUS_RING)}
+                                    className={cn("w-full rounded-lg px-3 py-2 text-left text-[13px] font-medium text-ink-3 transition-colors duration-150 hover:bg-danger-soft hover:text-danger-ink", FOCUS_RING)}
                                 >
                                     {saving === "none" ? "Retrait…" : "Ne plus utiliser de boîte commune"}
                                 </button>
@@ -188,17 +187,17 @@ export function MissionMailboxCard({
                 <button
                     type="button"
                     onClick={() => setConnectOpen(true)}
-                    className={cn("inline-flex items-center gap-1.5 text-[13px] font-medium text-primary-700 hover:text-primary-800", FOCUS_RING)}
+                    className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg ps-2 pe-2.5 -ms-2 text-[13px] font-semibold text-primary-700 transition-colors duration-150 hover:bg-primary-50 hover:text-primary-800", FOCUS_RING)}
                 >
-                    <Plus className="size-3.5" aria-hidden />
+                    <Plus size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                     Connecter une boîte
                 </button>
                 <Link
                     href="/manager/emails/mailboxes"
-                    className={cn("inline-flex items-center gap-1 text-[13px] font-medium text-ink-3 hover:text-ink", FOCUS_RING)}
+                    className={cn("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink", FOCUS_RING)}
                 >
                     Toutes les boîtes
-                    <ExternalLink className="size-3" aria-hidden />
+                    <ExternalLink size={12} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                 </Link>
             </footer>
 

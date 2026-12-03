@@ -182,14 +182,14 @@ export function EmailComposer({
         );
     }
 
-    const row = "grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2 border-b border-line-subtle px-3.5 py-2";
+    const row = "grid min-h-11 grid-cols-[56px_minmax(0,1fr)] items-center gap-2 border-b border-line-subtle px-4 py-2";
     const label = "text-[13px] text-ink-3";
 
     return (
         <div className={cn("space-y-3", className)} onKeyDown={onKeyDown}>
             {templates.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Partir d'un modèle">
-                    <span className="mr-1 text-xs font-medium text-ink-3">Modèle</span>
+                    <span className="mr-1 text-[13px] font-medium text-ink-3">Partir d&apos;un modèle</span>
                     {[{ templateId: "", template: { name: "Aucun" } }, ...templates].map((t) => {
                         const active = templateId === t.templateId;
                         return (
@@ -199,9 +199,9 @@ export function EmailComposer({
                                 onClick={() => pickTemplate(t.templateId)}
                                 aria-pressed={active}
                                 className={cn(
-                                    "h-7 max-w-[220px] truncate rounded-full border px-2.5 text-xs font-medium transition-colors",
+                                    "h-8 max-w-[220px] truncate rounded-full border px-3 text-[13px] font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] motion-reduce:transition-none",
                                     FOCUS_RING,
-                                    active ? "border-primary bg-primary text-primary-fg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                                    active ? "border-ink bg-ink text-surface" : "border-transparent bg-surface text-ink-2 shadow-edge hover:bg-surface-2 hover:text-ink",
                                 )}
                             >
                                 {t.template.name}
@@ -211,7 +211,7 @@ export function EmailComposer({
                 </div>
             )}
 
-            <div className="overflow-hidden rounded-xl border border-line bg-surface focus-within:border-primary-400 focus-within:ring-4 focus-within:ring-primary-500/12">
+            <div className="overflow-hidden rounded-panel border border-line bg-surface transition-[border-color,box-shadow] duration-150 focus-within:border-primary-400 focus-within:ring-4 focus-within:ring-primary-500/12">
                 <div className={row}>
                     <span className={label}>De</span>
                     {mailboxesLoading ? (
@@ -230,7 +230,7 @@ export function EmailComposer({
                             {mailboxes.map((m) => (
                                 <option key={m.id} value={m.id}>
                                     {mailboxLabel(m)}
-                                    {m.isMissionDefault ? " — boîte de la mission" : ""}
+                                    {m.isMissionDefault ? " (boîte de la mission)" : ""}
                                 </option>
                             ))}
                         </select>
@@ -259,7 +259,7 @@ export function EmailComposer({
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         placeholder="Objet de l'email"
-                        className="min-w-0 bg-transparent text-[13px] font-medium text-ink placeholder:font-normal placeholder:text-ink-4 focus:outline-none"
+                        className="min-w-0 bg-transparent text-[14px] font-medium text-ink placeholder:font-normal placeholder:text-ink-4 focus:outline-none"
                     />
                 </div>
                 <textarea
@@ -269,12 +269,14 @@ export function EmailComposer({
                     placeholder={"Bonjour,\n\n…"}
                     aria-label="Message"
                     rows={11}
-                    className="block w-full resize-y bg-transparent px-3.5 py-3 text-[13px] leading-relaxed text-ink placeholder:text-ink-4 focus:outline-none"
+                    className="block w-full resize-y bg-transparent px-4 py-3 text-[14px] leading-relaxed text-ink placeholder:text-ink-4 focus:outline-none"
                 />
             </div>
 
             <div className="flex items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-ink-4">Ctrl+Entrée pour envoyer · noté « Mail envoyé » sur la fiche</p>
+                <p className="min-w-0 flex-1 text-[12px] leading-snug text-ink-3">
+                    <kbd className="font-sans font-semibold text-ink-2">Ctrl+Entrée</kbd> pour envoyer. Noté « Mail envoyé » sur la fiche.
+                </p>
                 {canSendAndNext && (
                     <button
                         type="button"
@@ -282,10 +284,10 @@ export function EmailComposer({
                         disabled={!ready || !!sending}
                         className={cn(
                             FIELD_BASE,
-                            "inline-flex h-9 w-auto items-center gap-1.5 px-3 text-[13px] font-medium text-ink-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50",
+                            "inline-flex h-10 w-auto items-center gap-1.5 ps-3 pe-3.5 text-[14px] font-medium text-ink-2 transition-[background-color,color] duration-150 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50",
                         )}
                     >
-                        {sending === "next" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}
+                        {sending === "next" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ChevronRight size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />}
                         Envoyer et suivant
                     </button>
                 )}
@@ -294,11 +296,11 @@ export function EmailComposer({
                     onClick={() => void send(false)}
                     disabled={!ready || !!sending}
                     className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-fg shadow-sm transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50",
+                        "inline-flex h-10 items-center gap-2 rounded-control bg-primary ps-3.5 pe-4 text-[14px] font-semibold text-primary-fg shadow-[var(--shadow-primary)] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary-hover active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none",
                         FOCUS_RING,
                     )}
                 >
-                    {sending === "send" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
+                    {sending === "send" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Send size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />}
                     Envoyer
                 </button>
             </div>

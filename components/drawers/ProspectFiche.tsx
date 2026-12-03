@@ -117,7 +117,7 @@ export function ProspectFiche({
         <section aria-label="Contact et société" className="overflow-hidden rounded-xl border border-line bg-surface">
             {callStrip}
 
-            <div className="border-t border-line-subtle">
+            <div className={cn(callStrip ? "border-t border-line-subtle" : undefined)}>
                 <div className="flex items-center gap-1 py-1 pl-3.5 pr-1.5">
                     <h3 className="flex-1 text-[11.5px] font-medium text-ink-3">Contact &amp; société</h3>
                     {onBadContact && (

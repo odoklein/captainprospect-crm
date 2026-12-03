@@ -86,7 +86,7 @@ export function MissionMailboxOverview({ mailboxes, onChanged }: { mailboxes: Ma
                         className={cn(
                             "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
                             FOCUS_RING,
-                            onlyMissing ? "border-warning bg-warning text-white" : "border-warning/40 bg-warning-soft text-warning-ink hover:border-warning/70",
+                            onlyMissing ? "border-warning bg-warning text-white" : "border-transparent bg-warning-soft text-warning-ink hover:bg-warning-soft/60",
                         )}
                     >
                         {missing} mission{missing > 1 ? "s" : ""} sans boîte
@@ -94,7 +94,7 @@ export function MissionMailboxOverview({ mailboxes, onChanged }: { mailboxes: Ma
                 )}
             </div>
 
-            <div className="overflow-hidden rounded-panel border border-line bg-surface">
+            <div className="overflow-hidden rounded-card border border-transparent bg-surface shadow-edge">
                 {isLoading ? (
                     <div className="space-y-2 p-4">
                         {Array.from({ length: 4 }).map((_, i) => (
@@ -121,9 +121,9 @@ export function MissionMailboxOverview({ mailboxes, onChanged }: { mailboxes: Ma
                                             <Link href={`/manager/missions/${m.id}`} className={cn("font-medium text-ink hover:text-link hover:underline", FOCUS_RING)}>
                                                 {m.name}
                                             </Link>
-                                            <span className="block text-xs text-ink-4">
-                                                {m.clientName ?? "—"}
-                                                {m.status === "PAUSED" ? " · en pause" : ""}
+                                            <span className="mt-0.5 block text-[12px] text-ink-3">
+                                                {m.clientName ?? "Sans client"}
+                                                {m.status === "PAUSED" && <span className="ms-2 rounded-full bg-surface-2 px-2 py-px text-[12px] text-ink-3">En pause</span>}
                                             </span>
                                         </td>
                                         <td className="hidden px-4 py-2.5 tabular-nums text-ink-3 sm:table-cell">{m.sdrCount}</td>
@@ -135,14 +135,14 @@ export function MissionMailboxOverview({ mailboxes, onChanged }: { mailboxes: Ma
                                                     disabled={saving === m.id}
                                                     onChange={(e) => change(m, e.target.value || null)}
                                                     className={cn(
-                                                        "h-9 w-full cursor-pointer appearance-none truncate rounded-control border bg-surface pl-3 pr-8 text-[13px] transition-colors hover:border-line-strong focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/12",
+                                                        "h-9 w-full cursor-pointer appearance-none truncate rounded-control border bg-surface pl-3 pr-8 text-[13px] transition-colors hover:bg-surface-2/60 focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/12",
                                                         known ? "border-line text-ink" : "border-warning/40 text-warning-ink",
                                                     )}
                                                 >
-                                                    <option value="">{m.mailboxId && !known ? "Boîte déconnectée — à choisir" : "Aucune boîte — à choisir"}</option>
+                                                    <option value="">{m.mailboxId && !known ? "Boîte déconnectée, à remplacer" : "Aucune boîte, à choisir"}</option>
                                                     {mailboxes.map((mb) => (
                                                         <option key={mb.id} value={mb.id}>
-                                                            {mb.displayName ? `${mb.displayName} · ${mb.email}` : mb.email}
+                                                            {mb.displayName ? `${mb.email} (${mb.displayName})` : mb.email}
                                                         </option>
                                                     ))}
                                                 </select>

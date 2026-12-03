@@ -53,7 +53,7 @@ const SCOPE_LABELS: Record<PhoneScope, string> = { any: "Numéro", contact: "Té
 const LINE_LABELS: Record<Exclude<LineType, "">, string> = { mobile: "Mobile", landline: "Fixe" };
 
 const SELECT =
-    "h-9 w-full cursor-pointer appearance-none rounded-control border border-line bg-surface pl-3 pr-8 text-[13px] text-ink shadow-2xs transition-[border-color,box-shadow] hover:border-line-strong focus:outline-none focus:border-primary-400 focus:ring-4 focus:ring-primary-500/12";
+    "h-9 w-full cursor-pointer appearance-none rounded-control border border-line bg-surface pl-3 pr-8 text-[13px] text-ink shadow-2xs transition-[border-color,box-shadow] hover:bg-surface-2/60 focus:outline-none focus:border-primary-400 focus:ring-4 focus:ring-primary-500/12";
 
 const nf = new Intl.NumberFormat("fr-FR");
 
@@ -236,7 +236,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     options={[{ value: "all", label: "Toutes les listes" }, ...lists.map((l) => ({ value: l.id, label: l.name }))]}
                 />
 
-                <div className="relative min-w-[220px] flex-1">
+                <div className="relative min-w-[240px] flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-4" aria-hidden />
                     <input
                         ref={searchRef}
@@ -270,24 +270,6 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     )}
                 </div>
 
-                <SegmentedControl<QueueRowType>
-                    ariaLabel="Type de cible"
-                    value={filters.type}
-                    onChange={(type) => onChange({ type })}
-                    options={typeOptions}
-                />
-
-                <button
-                    type="button"
-                    aria-pressed={filters.result === "UNTOUCHED"}
-                    title="Aucune action enregistrée sur le contact ni sur sa société, par aucun membre de l’équipe. Affiche les contacts et les sociétés."
-                    onClick={() => onChange(filters.result === "UNTOUCHED" ? { result: "" } : { result: "UNTOUCHED", type: "", priority: "" })}
-                    className={cn("inline-flex h-9 items-center gap-2 rounded-control border px-3 text-[13px] font-medium transition-colors", FOCUS_RING,
-                        filters.result === "UNTOUCHED" ? "border-primary-300 bg-primary-50 text-primary-700" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink")}
-                >
-                    Jamais contactés <span className="text-xs tabular-nums">{nf.format(facets.untouched)}</span>
-                </button>
-
                 <button
                     type="button"
                     onClick={() => setAdvancedOpen((v) => !v)}
@@ -298,7 +280,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         FOCUS_RING,
                         advancedOpen || advancedCount > 0
                             ? "border-primary-300 bg-primary-50 text-primary-700"
-                            : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                            : "border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
                     )}
                 >
                     <SlidersHorizontal className="size-3.5" aria-hidden />
@@ -320,6 +302,28 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     id="queue-advanced-filters"
                     className="grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.8fr)]"
                 >
+                    <FilterField label="Qui appeler" className="sm:col-span-2 xl:col-span-5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SegmentedControl<QueueRowType>
+                                ariaLabel="Type de cible"
+                                value={filters.type}
+                                onChange={(type) => onChange({ type })}
+                                options={typeOptions}
+                            />
+
+                            <button
+                                type="button"
+                                aria-pressed={filters.result === "UNTOUCHED"}
+                                title="Aucune action enregistrée sur le contact ni sur sa société, par aucun membre de l’équipe. Affiche les contacts et les sociétés."
+                                onClick={() => onChange(filters.result === "UNTOUCHED" ? { result: "" } : { result: "UNTOUCHED", type: "", priority: "" })}
+                                className={cn("inline-flex h-9 items-center gap-2 rounded-control border px-3 text-[13px] font-medium transition-colors", FOCUS_RING,
+                                    filters.result === "UNTOUCHED" ? "border-primary-300 bg-primary-50 text-primary-700" : "border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink")}
+                            >
+                                Jamais contactés <span className="text-xs tabular-nums">{nf.format(facets.untouched)}</span>
+                            </button>
+                        </div>
+                    </FilterField>
+
                     <FilterField label="Numéro de téléphone" className="sm:col-span-2 xl:col-span-1">
                         <div className="flex items-center gap-1.5">
                             <div className="relative min-w-0 flex-1">
@@ -582,7 +586,7 @@ function Chip({
                 FOCUS_RING,
                 active
                     ? "border-primary bg-primary text-primary-fg shadow-sm"
-                    : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                    : "border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
             )}
         >
             {dot && <span className={cn("size-1.5 rounded-full", dot)} aria-hidden />}

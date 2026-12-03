@@ -103,23 +103,20 @@ export function MissionBriefEditor({ missionId, className }: { missionId: string
     };
 
     return (
-        <section className={cn("rounded-2xl border border-line bg-surface", className)} aria-labelledby="mission-brief-title">
-            <header className="flex flex-wrap items-center gap-3 border-b border-line-subtle px-5 py-4">
-                <span className="grid size-9 place-items-center rounded-xl bg-primary-50 text-primary-700">
-                    <BookOpenText className="size-[18px]" aria-hidden />
-                </span>
+        <section className={cn("rounded-card border border-transparent bg-surface shadow-edge", className)} aria-labelledby="mission-brief-title">
+            <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line-subtle px-6 py-5">
                 <div className="min-w-0 flex-1">
-                    <h3 id="mission-brief-title" className="text-[15px] font-semibold text-ink">
+                    <h3 id="mission-brief-title" className="text-[16px] font-semibold tracking-[-0.01em] text-ink">
                         Brief SDR
                     </h3>
-                    <p className="text-xs text-ink-3">
+                    <p className="mt-0.5 text-[13px] text-ink-3 text-pretty">
                         {updated ?? "Ce que les SDR lisent avant d'appeler. Ils le retrouvent sur leur page d'appel."}
                     </p>
                 </div>
                 {editing ? (
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm" onClick={() => setPreview((v) => !v)} className="gap-1.5">
-                            {preview ? <PenLine className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}
+                            {preview ? <PenLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden /> : <Eye size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />}
                             {preview ? "Écrire" : "Aperçu"}
                         </Button>
                         <Button variant="secondary" size="sm" onClick={cancel} disabled={save.isPending}>
@@ -133,14 +130,14 @@ export function MissionBriefEditor({ missionId, className }: { missionId: string
                 ) : (
                     brief && (
                         <Button variant="secondary" size="sm" onClick={() => startEditing()} className="gap-1.5">
-                            <PenLine className="size-3.5" aria-hidden />
+                            <PenLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                             Modifier
                         </Button>
                     )
                 )}
             </header>
 
-            <div className="px-5 py-5">
+            <div className="px-6 py-6">
                 {isLoading ? (
                     <div className="space-y-2" aria-label="Chargement du brief">
                         <div className="h-3 w-2/3 animate-pulse rounded bg-surface-3" />
@@ -149,7 +146,7 @@ export function MissionBriefEditor({ missionId, className }: { missionId: string
                     </div>
                 ) : editing ? (
                     preview ? (
-                        draft.trim() ? <BriefText text={draft} /> : <p className="text-sm text-ink-4">Rien à afficher pour l&apos;instant.</p>
+                        draft.trim() ? <BriefText text={draft} /> : <p className="text-[14px] text-ink-3">Rien à afficher pour l&apos;instant.</p>
                     ) : (
                         <div className="space-y-2">
                             <textarea
@@ -168,27 +165,40 @@ export function MissionBriefEditor({ missionId, className }: { missionId: string
                                 }}
                                 aria-label="Texte du brief"
                                 placeholder="L'offre, la cible, le pitch, les objections, comment prendre le RDV…"
-                                className="w-full resize-none rounded-xl border border-line bg-surface-2/40 px-4 py-3 font-[inherit] text-[14px] leading-relaxed text-ink placeholder:text-ink-4 focus:border-primary-400 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/12"
+                                className="w-full resize-none rounded-panel border border-line bg-surface-2/40 px-4 py-3 font-[inherit] text-[14px] leading-relaxed text-ink placeholder:text-ink-4 focus:border-primary-400 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-primary-500/12"
                             />
-                            <p className="text-xs text-ink-4">
-                                <span className="font-medium text-ink-3"># Titre</span> · <span className="font-medium text-ink-3">- point</span> ·{" "}
-                                <span className="font-medium text-ink-3">1. étape</span> · <span className="font-medium text-ink-3">**gras**</span> — Ctrl+Entrée pour enregistrer
-                            </p>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-ink-3">
+                                {[
+                                    ["# Titre", "un titre"],
+                                    ["- point", "une liste"],
+                                    ["1. étape", "des étapes"],
+                                    ["**mot**", "du gras"],
+                                ].map(([code, what]) => (
+                                    <span key={code} className="inline-flex items-center gap-1.5">
+                                        <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-ink-2">{code}</code>
+                                        {what}
+                                    </span>
+                                ))}
+                                <span className="ml-auto">
+                                    <kbd className="font-sans font-semibold text-ink-2">Ctrl+Entrée</kbd> pour enregistrer
+                                </span>
+                            </div>
                         </div>
                     )
                 ) : brief ? (
                     <BriefText text={brief} className="max-w-3xl" />
                 ) : (
-                    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line px-5 py-6">
+                    <div className="flex flex-col items-start gap-4 rounded-panel border border-dashed border-line px-6 py-7">
+                        <BookOpenText size={24} strokeWidth={1.5} absoluteStrokeWidth className="text-ink-4" aria-hidden />
                         <div>
-                            <p className="text-sm font-medium text-ink">Pas encore de brief pour cette mission</p>
-                            <p className="mt-0.5 text-sm text-ink-3">
+                            <p className="text-[15px] font-semibold text-ink">Pas encore de brief pour cette mission</p>
+                            <p className="mt-1 max-w-[52ch] text-[14px] text-ink-3 text-pretty">
                                 Écrivez ici tout ce qu&apos;un SDR doit savoir avant son premier appel.
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             <Button variant="primary" size="sm" onClick={() => startEditing("")} className="gap-1.5">
-                                <PenLine className="size-3.5" aria-hidden />
+                                <PenLine size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                                 Écrire le brief
                             </Button>
                             <Button variant="secondary" size="sm" onClick={() => startEditing(STARTER)}>

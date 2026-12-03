@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Drawer, Button, Badge, Select, useToast, TextSkeleton, ListSkeleton, DateTimePicker, Modal } from "@/components/ui";
+import { Drawer, Button, Badge, Select, useToast, TextSkeleton, ListSkeleton, Modal } from "@/components/ui";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
 import {
     Building2,
@@ -48,6 +48,7 @@ import {
     XCircle,
     ScrollText,
     MessageSquareText,
+    IdCard,
 } from "lucide-react";
 import { AiMark } from "@/components/ui/AiMark";
 import { AlloCallPickerModal } from "@/components/sdr/AlloCallPickerModal";
@@ -99,6 +100,8 @@ import { ResultPicker } from "./ResultPicker";
 import { ProspectCallStrip } from "./ProspectCallStrip";
 import { ProspectFiche, HistoryFold, phoneFact, type FicheFact } from "./ProspectFiche";
 import { PaneTabs } from "./PaneTabs";
+import { SegmentedControl } from "@/components/ui";
+import { CallbackQuickPick, UndoStrip, UNDO_SECONDS } from "./CallFlowBits";
 import { EmailComposer, type EmailSent } from "./EmailComposer";
 import type { ScriptVars } from "@/lib/sdr-queue/script-fill";
 import { labelPhones, phoneKeyOf, standardHint, type LabelledPhone } from "@/lib/sdr-queue/phone-labels";
@@ -172,6 +175,8 @@ interface UnifiedActionDrawerProps {
     onProspectAdded?: () => void;
     /** Open another company's sheet (e.g. the existing row a duplicate check points to). */
     onOpenCompany?: (companyId: string, contactId?: string | null) => void;
+    /** « Annuler » after an instant result: bring that prospect back in the pane. */
+    onReopen?: (companyId: string, contactId: string | null) => void;
     onValidateAndNext?: () => void;
     onContactSelect?: (contactId: string) => void;
     onBookingDialogOpenChange?: (isOpen: boolean) => void;
@@ -507,6 +512,7 @@ export function UnifiedActionDrawer({
     onActionRecorded,
     onProspectAdded,
     onOpenCompany,
+    onReopen,
     onValidateAndNext,
     onContactSelect,
     onBookingDialogOpenChange,
@@ -1049,7 +1055,9 @@ export function UnifiedActionDrawer({
 
     // Docked pane tabs. A new prospect opens on « Appel »; a call to this
     // prospect brings up the script while talking, and the result once it ends.
-    const [paneTab, setPaneTab] = useState<"appel" | "script" | "email" | "sms">("appel");
+    const [paneTab, setPaneTab] = useState<"appel" | "script" | "messages" | "fiche">("appel");
+    // « Messages »: email and SMS side by side, one switch.
+    const [messageKind, setMessageKind] = useState<"email" | "sms">("email");
     const paneProspectKey = `${contactId ?? ""}|${companyId}`;
     const [paneProspect, setPaneProspect] = useState(paneProspectKey);
     const callHere: "none" | "live" | "ended" =
@@ -1065,7 +1073,7 @@ export function UnifiedActionDrawer({
         else if (callHere === "ended") setPaneTab("appel");
     }
     /** Shown in the current tab (always true for the classic drawer). */
-    const inPane = (tab: "appel" | "script" | "email" | "sms") => !docked || paneTab === tab;
+    const inPane = (tab: "appel" | "script" | "messages" | "fiche") => !docked || paneTab === tab;
     // Every number of the fiche — the contact's, their colleagues', the company's — labelled
     // with whose line it is and ordered mobile-first (lib/sdr-queue/phone-labels.ts).
     const labelledPhones = useMemo(
@@ -1349,14 +1357,15 @@ export function UnifiedActionDrawer({
     };
 
     const addActionMutation = useMutation({
-        mutationFn: async ({ andNext }: { andNext?: boolean }) => {
+        mutationFn: async ({ andNext, result: resultOverride }: { andNext?: boolean; result?: string }) => {
+            const result = resultOverride ?? newActionResult;
             const campaignId = campaigns[0]?.id;
             if (!campaignId) throw new Error("Aucune campagne disponible pour cette mission");
-            if (!newActionResult) throw new Error("Sélectionnez un résultat");
+            if (!result) throw new Error("Sélectionnez un résultat");
             if (requiresSavedInterlocutorBeforeSubmit) {
                 throw new Error("Veuillez d'abord sauvegarder le nouveau contact avant d'enregistrer l'action");
             }
-            if (textFieldRequiredForResult && !newActionNote.trim()) {
+            if (!resultOverride && textFieldRequiredForResult && !newActionNote.trim()) {
                 noteRef.current?.focus();
                 throw new Error(
                     isRefusalResult
@@ -1375,24 +1384,24 @@ export function UnifiedActionDrawer({
                     contactId: contactId || undefined,
                     companyId: contactId ? undefined : companyId,
                     campaignId,
-                    ...(telephonyCallId && newActionResult !== "ENVOIE_MAIL" ? { telephonyCallId } : {}),
-                    channel: newActionResult === "ENVOIE_MAIL" ? "EMAIL" : channel,
-                    result: newActionResult,
+                    ...(telephonyCallId && result !== "ENVOIE_MAIL" ? { telephonyCallId } : {}),
+                    channel: result === "ENVOIE_MAIL" ? "EMAIL" : channel,
+                    result: result,
                     note: newActionNote.trim() || undefined,
                     callbackDate:
-                        isCallbackResult(newActionResult) && newCallbackDateValue
+                        isCallbackResult(result) && newCallbackDateValue
                             ? new Date(newCallbackDateValue).toISOString()
-                            : newActionResult === "MEETING_BOOKED" && rdvDate
+                            : result === "MEETING_BOOKED" && rdvDate
                                 ? new Date(rdvDate).toISOString()
                                 : undefined,
-                    ...(newActionResult === "MEETING_BOOKED" && {
+                    ...(result === "MEETING_BOOKED" && {
                         meetingType: meetingType || undefined,
                         meetingCategory: meetingCat || undefined,
                         meetingAddress: meetingAddress?.trim() || undefined,
                         meetingJoinUrl: meetingJoinUrl?.trim() || undefined,
                         meetingPhone: meetingPhone?.trim() || undefined,
                     }),
-                    ...(exclusionPanel.armed && exclusionPanel.reason.trim().length >= 3
+                    ...(!resultOverride && exclusionPanel.armed && exclusionPanel.reason.trim().length >= 3
                         ? {
                               exclusion: {
                                   target: exclusionPanel.target,
@@ -1429,20 +1438,23 @@ export function UnifiedActionDrawer({
                 await attachPickedAlloCall(newActionId);
             }
 
-            return { andNext, rebookedAbsent };
+            return { andNext, rebookedAbsent, result, actionId: newActionId ?? null, instant: !!resultOverride };
         },
-        onSuccess: ({ andNext, rebookedAbsent }) => {
+        onSuccess: ({ andNext, rebookedAbsent, result, actionId, instant }) => {
             trackActionLogged({
                 leadId: contactId || companyId,
-                channel: newActionResult === "ENVOIE_MAIL" ? "EMAIL" : (campaigns[0]?.mission?.channel ?? "CALL"),
-                result: newActionResult,
+                channel: result === "ENVOIE_MAIL" ? "EMAIL" : (campaigns[0]?.mission?.channel ?? "CALL"),
+                result: result,
                 companyName: company?.name,
                 hasCallbackDate: Boolean(newCallbackDateValue || rdvDate),
                 callbackDate: newCallbackDateValue || rdvDate || undefined,
-                isMeetingBooked: newActionResult === "MEETING_BOOKED",
+                isMeetingBooked: result === "MEETING_BOOKED",
             });
             if (rebookedAbsent) {
                 success("RDV replanifié", "L'absence est levée : le RDV repasse « À venir »");
+            } else if (instant && actionId) {
+                // Instant result: the pane moves on; the strip at its top offers « Annuler ».
+                setUndo({ actionId, label: statusLabels[result] ?? result, name: contact ? displayName : company?.name ?? "Prospect", companyId, contactId: contactId ?? null });
             } else {
                 success("Action enregistrée", "L'action a été ajoutée à l'historique");
             }
@@ -1467,6 +1479,49 @@ export function UnifiedActionDrawer({
     // date, type and place by hand. Saving "RDV pris" with only a note would create a
     // meeting with no date.
     const canOpenBooking = Boolean((contactId && contact) || (companyId && company));
+
+    // Instant results: « NRP » and « Barrage » need nothing more — picking one saves it
+    // and moves to the next prospect, with « Annuler » for a few seconds.
+    const isInstantResult = (code: string) =>
+        docked &&
+        !!onValidateAndNext &&
+        (code === "NO_RESPONSE" || code.startsWith("BARRAGE")) &&
+        !getRequiresNote(code) &&
+        !statusConfig?.statuses?.find((st) => st.code === code)?.triggersExclusion &&
+        !newActionNote.trim() &&
+        campaigns.length > 0;
+    const [undo, setUndo] = useState<{ actionId: string; label: string; name: string; companyId: string; contactId: string | null } | null>(null);
+    const [undoing, setUndoing] = useState(false);
+    useEffect(() => {
+        if (!undo) return;
+        const t = setTimeout(() => setUndo(null), UNDO_SECONDS * 1000);
+        return () => clearTimeout(t);
+    }, [undo]);
+    const undoLast = async () => {
+        if (!undo || undoing) return;
+        setUndoing(true);
+        const res = await fetch(`/api/actions/${undo.actionId}`, { method: "DELETE" }).catch(() => null);
+        setUndoing(false);
+        if (!res || (!res.ok && res.status !== 404)) {
+            showError("Annulation impossible", "Le délai est peut-être dépassé.");
+            return;
+        }
+        const back = undo;
+        setUndo(null);
+        onActionRecorded?.();
+        success("Annulé", `${back.label} retiré pour ${back.name}.`);
+        if (onReopen) onReopen(back.companyId, back.contactId);
+        else onOpenCompany?.(back.companyId, back.contactId);
+    };
+    const pickResult = (code: string) => {
+        if (isInstantResult(code) && !addActionMutation.isPending) {
+            addActionMutation.mutate({ andNext: true, result: code });
+            return;
+        }
+        setNewActionResult(code);
+        if (getRequiresNote(code)) setTimeout(() => noteRef.current?.focus(), 0);
+    };
+
     const handleAddAction = (andNext?: boolean) => {
         if (newActionResult === "MEETING_BOOKED" && canOpenBooking) {
             setShowBookingDrawer(true);
@@ -1851,6 +1906,10 @@ export function UnifiedActionDrawer({
                             if (!handled) window.open(`tel:${primaryPhone.number}`, "_self");
                         }}
                         email={primaryEmail}
+                        onEmail={() => {
+                            setMessageKind("email");
+                            setPaneTab("messages");
+                        }}
                         linkedin={contact?.linkedin ?? null}
                         website={company?.website ?? null}
                     />
@@ -2997,13 +3056,23 @@ export function UnifiedActionDrawer({
                         tabs={[
                             { id: "appel", label: "Appel", icon: PhoneCall, live: callHere === "live" },
                             ...(script ? [{ id: "script" as const, label: "Script", icon: ScrollText }] : []),
-                            { id: "email", label: "Email", icon: Mail },
-                            { id: "sms", label: "SMS", icon: MessageSquareText },
+                            { id: "messages", label: "Messages", icon: MessageSquareText },
+                            { id: "fiche", label: "Fiche", icon: IdCard },
                         ]}
                     />
                 </div>
             )}
             <div className={cn(docked && "px-5 pb-8 pt-5")}>
+            {docked && undo && (
+                <UndoStrip
+                    key={undo.actionId}
+                    label={undo.label}
+                    name={undo.name}
+                    busy={undoing}
+                    onUndo={undoLast}
+                    onDismiss={() => setUndo(null)}
+                />
+            )}
             {loading ? (
                 <div className="space-y-5 p-1" role="status" aria-label="Chargement des données">
                     <div className="flex gap-3">
@@ -3080,7 +3149,7 @@ export function UnifiedActionDrawer({
                         </div>
                     )}
 
-                    <div className={cn(docked && "order-1", !inPane("appel") && "hidden")}>
+                    <div className={cn(docked && "order-2", !inPane("appel") && "hidden")}>
                         <HistoryFold folded={docked} count={actions.length} last={lastAction} loading={actionsLoading}>
                         <ActivityTimeline companyId={companyId ?? undefined} events={actionsToEvents(actions,statusLabels,callbackResultCodes)} loading={actionsLoading} truncated={actions.length >= ACTIONS_HISTORY_LIMIT} />
                         <details className="sdr-history-management"><summary>Gérer les activités · modifier ou supprimer</summary>
@@ -3496,12 +3565,15 @@ export function UnifiedActionDrawer({
                                     {/* All configured results are visible. Keys 1–6 select the first six. */}
                                     {docked ? (
                                         <div>
-                                            <div className="mb-2.5 flex items-baseline justify-between gap-3">
-                                                <h3 className="text-[13px] font-semibold text-ink">
-                                                    Résultat de l&apos;appel<span className="sr-only"> (obligatoire)</span>
-                                                </h3>
-                                                <span className="text-[11.5px] text-ink-4">
-                                                    Touches <Kbd className="h-4 min-w-4 px-1">1</Kbd>–<Kbd className="h-4 min-w-4 px-1">6</Kbd>
+                                            <div className="mb-3 flex items-end justify-between gap-3">
+                                                <div>
+                                                    <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-ink text-balance">
+                                                        Résultat de l&apos;appel<span className="sr-only"> (obligatoire)</span>
+                                                    </h3>
+                                                    <p className="mt-1 text-[13px] text-ink-3 text-pretty">NRP et Barrage passent directement au prospect suivant.</p>
+                                                </div>
+                                                <span className="shrink-0 text-[12px] text-ink-3">
+                                                    Touches <Kbd className="h-5 min-w-5 px-1">1</Kbd> à <Kbd className="h-5 min-w-5 px-1">6</Kbd>
                                                 </span>
                                             </div>
                                             <ResultPicker
@@ -3509,10 +3581,7 @@ export function UnifiedActionDrawer({
                                                 value={newActionResult}
                                                 keys={paneTab === "appel"}
                                                 colorFor={(code) => statusConfig?.statuses?.find((st) => st.code === code)?.color ?? null}
-                                                onChange={(code) => {
-                                                    setNewActionResult(code);
-                                                    if (getRequiresNote(code)) setTimeout(() => noteRef.current?.focus(), 0);
-                                                }}
+                                                onChange={pickResult}
                                             />
                                         </div>
                                     ) : (
@@ -3598,25 +3667,9 @@ export function UnifiedActionDrawer({
                                         />
                                     )}
 
-                                    {/* Contextual: callback date */}
+                                    {/* Contextual: when to call back — one tap, the picker only for an odd date */}
                                     {isCallbackResult(newActionResult) && (
-                                        <div
-                                            role="group"
-                                            aria-label="Date de rappel"
-                                            className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5"
-                                        >
-                                            <DateTimePicker
-                                                label="Date de rappel"
-                                                value={newCallbackDateValue}
-                                                onChange={setNewCallbackDateValue}
-                                                placeholder="Choisir date et heure du rappel…"
-                                                triggerClassName="border-amber-200 focus:ring-amber-400/40 focus:border-amber-400"
-                                            />
-                                            <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
-                                                <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                                Optionnel. Vous pouvez aussi indiquer la date dans la note.
-                                            </p>
-                                        </div>
+                                        <CallbackQuickPick value={newCallbackDateValue} onChange={setNewCallbackDateValue} />
                                     )}
 
                                     {/* Contextual: meeting booking — always shown for MEETING_BOOKED */}
@@ -3903,16 +3956,29 @@ export function UnifiedActionDrawer({
                         </div>
                     </section>
 
-                    {docked && inPane("appel") && (
-                        <div className="order-2 space-y-3">
+                    {docked && inPane("appel") && <div className="order-1">{callActions}</div>}
+                    {!docked && summary && <>{callActions}{ficheSections}</>}
+
+                    {docked && script && (
+                        <div className={cn(paneTab !== "script" && "hidden")}>
+                            {typeof script === "function"
+                                ? script({
+                                      firstName: contact?.firstName ?? null,
+                                      lastName: contact?.lastName ?? null,
+                                      company: company?.name ?? null,
+                                      me: session?.user?.name?.trim().split(/\s+/)[0] ?? null,
+                                  })
+                                : script}
+                        </div>
+                    )}
+                    {/* Fiche: who they are, every number and address, the account — and editing */}
+                    {docked && paneTab === "fiche" && (
+                        <div className="space-y-3">
                             {isEditingContact || isEditingCompany ? (
-                                <>
-                                    {callActions}
-                                    {ficheSections}
-                                </>
+                                ficheSections
                             ) : (
                                 <ProspectFiche
-                                    callStrip={callActions}
+                                    callStrip={null}
                                     facts={ficheFacts}
                                     extras={ficheExtras}
                                     note={prospectOriginText}
@@ -3938,47 +4004,42 @@ export function UnifiedActionDrawer({
                             )}
                         </div>
                     )}
-                    {!docked && summary && <>{callActions}{ficheSections}</>}
-
-                    {docked && script && (
-                        <div className={cn(paneTab !== "script" && "hidden")}>
-                            {typeof script === "function"
-                                ? script({
-                                      firstName: contact?.firstName ?? null,
-                                      lastName: contact?.lastName ?? null,
-                                      company: company?.name ?? null,
-                                      me: session?.user?.name?.trim().split(/\s+/)[0] ?? null,
-                                  })
-                                : script}
-                        </div>
-                    )}
-                    {/* Email: write freely or from a mission template; sent from the mission's mailbox. */}
-                    {docked && paneTab === "email" && (
-                        <div className="space-y-3">
-                            <div>
-                                <p className="text-[15px] font-semibold text-ink">Écrire à {contact ? displayName : company?.name}</p>
-                                <p className="text-[13px] text-ink-3">L&apos;email part de la boîte de la mission et s&apos;ajoute à l&apos;historique du prospect.</p>
+                    {/* Messages: email (free or from a mission template, sent from the mission's mailbox) or SMS. */}
+                    {docked && paneTab === "messages" && (
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="min-w-0 truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">Écrire à {contact ? displayName : company?.name}</p>
+                                <SegmentedControl<"email" | "sms">
+                                    ariaLabel="Type de message"
+                                    size="sm"
+                                    value={messageKind}
+                                    onChange={setMessageKind}
+                                    options={[
+                                        { value: "email", label: "Email" },
+                                        { value: "sms", label: "SMS" },
+                                    ]}
+                                />
                             </div>
-                            <EmailComposer
-                                missionId={missionId}
-                                contactId={contactId}
-                                companyId={companyId}
-                                emails={composerEmails}
-                                onSent={recordEmailSent}
-                                canSendAndNext={!!onValidateAndNext}
-                            />
+                            {messageKind === "email" ? (
+                                <EmailComposer
+                                    missionId={missionId}
+                                    contactId={contactId}
+                                    companyId={companyId}
+                                    emails={composerEmails}
+                                    onSent={recordEmailSent}
+                                    canSendAndNext={!!onValidateAndNext}
+                                />
+                            ) : (
+                                // Mounted only while open (it polls for replies); fills the pane under the switch.
+                                <SmsThread
+                                    contactId={contactId}
+                                    companyId={companyId}
+                                    campaignId={campaigns[0]?.id ?? null}
+                                    firstName={contact?.firstName ?? null}
+                                    className="-mx-5 -mb-12 h-[calc(100vh-165px)]"
+                                />
+                            )}
                         </div>
-                    )}
-                    {/* SMS: mounted only while open (it polls for replies), full height under the tabs. */}
-                    {docked && paneTab === "sms" && (
-                        <SmsThread
-                            contactId={contactId}
-                            companyId={companyId}
-                            campaignId={campaigns[0]?.id ?? null}
-                            firstName={contact?.firstName ?? null}
-                            // Cancels the pane body's padding: full height under the header (56 px) and the tabs (45 px).
-                            className="-mx-5 -mb-12 -mt-5 h-[calc(100vh-101px)]"
-                        />
                     )}
                 </div>
             )}

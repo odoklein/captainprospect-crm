@@ -22,9 +22,9 @@ export function ProspectCallStrip({
     email,
     linkedin,
     website,
-    embedded = false,
     who = null,
     hint = null,
+    onEmail,
 }: {
     phone: string | null;
     phoneKind: "Direct" | "Standard";
@@ -40,28 +40,32 @@ export function ProspectCallStrip({
     who?: string | null;
     /** Under the number: what else to try (e.g. mobiles behind a switchboard). */
     hint?: string | null;
+    /** Opens the pane's email composer (instead of the mail app). */
+    onEmail?: () => void;
 }) {
     const [copied, setCopied] = useState(false);
     const url = (u: string) => (u.startsWith("http") ? u : `https://${u}`);
-    const host = (u: string) => u.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
     const shown = displayPhone(phone);
     const kind = phoneKind === "Standard" ? "Standard de la société" : shown?.mobile ? "Mobile" : "Ligne directe";
-    const link = "inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+    // Round quick actions: the ring stays, the plate tints and the glyph darkens on hover.
+    const round =
+        "grid size-10 shrink-0 place-items-center rounded-full border border-transparent bg-surface text-ink-3 shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface-2 hover:text-ink active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none";
+    const pill =
+        "cp-press inline-flex h-12 shrink-0 items-center gap-2 rounded-full ps-5 pe-6 text-[15px] font-semibold text-white shadow-edge-lift transition-[filter,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:brightness-110 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-reduce:transition-none";
 
     return (
         <section
             aria-label="Joindre le prospect"
             className={cn(
-                "bg-surface transition-colors duration-300",
-                !embedded && "rounded-xl border",
-                live ? "border-success-line bg-success-soft/40" : "border-line",
+                "rounded-card border border-transparent p-4 shadow-edge transition-[background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                live ? "bg-success-soft" : "bg-surface",
             )}
         >
-            <div className="flex items-center gap-3 px-3.5 py-3">
+            <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                     {shown ? (
                         <>
-                            <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-3">
+                            <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink-3">
                                 {live ? (
                                     <>
                                         <span className="relative flex size-1.5">
@@ -73,30 +77,18 @@ export function ProspectCallStrip({
                                 ) : (
                                     <>
                                         {kind}
-                                        {who && <span className="truncate text-ink-4"> · {who}</span>}
+                                        {who && <span className="truncate font-normal text-ink-4">{who}</span>}
                                     </>
                                 )}
                             </p>
-                            <div className="mt-0.5 flex items-center gap-1">
-                                <span className="truncate text-[17px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{shown.text}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        void navigator.clipboard?.writeText(phone ?? "");
-                                        setCopied(true);
-                                        setTimeout(() => setCopied(false), 1400);
-                                    }}
-                                    className="grid size-7 shrink-0 place-items-center rounded-md text-ink-4 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                                    aria-label="Copier le numéro"
-                                    title="Copier le numéro"
-                                >
-                                    {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
-                                </button>
-                            </div>
-                            {hint && !live && <p className="mt-0.5 text-[11.5px] text-ink-3">{hint}</p>}
+                            <p className="mt-1.5 truncate text-[24px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-nums">{shown.text}</p>
+                            {hint && !live && <p className="mt-2 text-[13px] text-ink-3 text-pretty">{hint}</p>}
                         </>
                     ) : (
-                        <p className="text-[13px] text-ink-3">Aucun numéro sur la fiche</p>
+                        <>
+                            <p className="text-[13px] font-medium text-ink-3">Téléphone</p>
+                            <p className="mt-1.5 text-[15px] text-ink-2">Aucun numéro sur la fiche</p>
+                        </>
                     )}
                 </div>
                 {shown &&
@@ -104,42 +96,60 @@ export function ProspectCallStrip({
                         <button
                             type="button"
                             onClick={onHangup}
-                            className="cp-press inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-danger px-4 text-[13px] font-semibold text-white transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2"
+                            className={cn(pill, "bg-danger focus-visible:ring-danger")}
                         >
-                            <PhoneOff className="size-4" aria-hidden /> Raccrocher
+                            <PhoneOff size={18} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Raccrocher
                         </button>
                     ) : (
                         <button
                             type="button"
                             onClick={onCall}
-                            className="cp-press inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-success px-4 text-[13px] font-semibold text-white transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2"
+                            className={cn(pill, "bg-success focus-visible:ring-success")}
                         >
-                            <Phone className="size-4" aria-hidden /> Appeler
+                            <Phone size={18} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Appeler
                         </button>
                     ))}
             </div>
-            {(email || linkedin || website) && (
-                <div className="flex min-w-0 items-center gap-0.5 border-t border-line-subtle px-2 py-1.5">
-                    {linkedin && (
-                        <a href={url(linkedin)} target="_blank" rel="noopener noreferrer" className={cn(link, "shrink-0")} title="Profil LinkedIn">
-                            <Linkedin className="size-3.5 shrink-0" aria-hidden />
-                            LinkedIn
+
+            <div className="mt-4 flex items-center gap-2 border-t border-line-subtle pt-4">
+                {shown && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            void navigator.clipboard?.writeText(phone ?? "");
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 1400);
+                        }}
+                        className={round}
+                        aria-label="Copier le numéro"
+                        title="Copier le numéro"
+                    >
+                        {copied ? <Check size={16} strokeWidth={2} absoluteStrokeWidth className="text-success" /> : <Copy size={16} strokeWidth={1.75} absoluteStrokeWidth />}
+                    </button>
+                )}
+                {email && (
+                    onEmail ? (
+                        <button type="button" onClick={onEmail} className={round} aria-label={`Écrire à ${email}`} title={`Écrire à ${email}`}>
+                            <Mail size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
+                        </button>
+                    ) : (
+                        <a href={`mailto:${email}`} className={round} aria-label={`Écrire à ${email}`} title={`Écrire à ${email}`}>
+                            <Mail size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
                         </a>
-                    )}
-                    {email && (
-                        <a href={`mailto:${email}`} className={cn(link, "flex-1 justify-start")} title={`Écrire à ${email}`}>
-                            <Mail className="size-3.5 shrink-0" aria-hidden />
-                            <span className="truncate">{email}</span>
-                        </a>
-                    )}
-                    {website && (
-                        <a href={url(website)} target="_blank" rel="noopener noreferrer" className={cn(link, !email && "flex-1", "min-w-0")} title={website}>
-                            <Globe className="size-3.5 shrink-0" aria-hidden />
-                            <span className="truncate">{host(website)}</span>
-                        </a>
-                    )}
-                </div>
-            )}
+                    )
+                )}
+                {linkedin && (
+                    <a href={url(linkedin)} target="_blank" rel="noopener noreferrer" className={round} aria-label="Profil LinkedIn" title="Profil LinkedIn">
+                        <Linkedin size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
+                    </a>
+                )}
+                {website && (
+                    <a href={url(website)} target="_blank" rel="noopener noreferrer" className={round} aria-label={`Site web : ${website}`} title={website}>
+                        <Globe size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
+                    </a>
+                )}
+                {email && <span className="ml-1 min-w-0 truncate text-[13px] text-ink-3">{email}</span>}
+            </div>
         </section>
     );
 }

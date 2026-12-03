@@ -341,6 +341,12 @@
     --shadow-card: 0 1px 2px color-mix(in oklab, var(--ds-shadow-color) 4%, transparent), 0 2px 8px color-mix(in oklab, var(--ds-shadow-color) 3%, transparent);
     --shadow-raised: 0 2px 4px color-mix(in oklab, var(--ds-shadow-color) 4%, transparent), 0 8px 24px -6px color-mix(in oklab, var(--ds-shadow-color) 10%, transparent);
     --shadow-overlay: 0 0 0 1px color-mix(in oklab, var(--ds-shadow-color) 6%, transparent), 0 16px 48px -12px color-mix(in oklab, var(--ds-shadow-color) 28%, transparent);
+    /* Edge: a 1px ring plus soft depth, in place of a decorative border.
+       Pair with `border border-transparent` so forced-colors mode still draws an edge.
+       Hover deepens the depth only; the ring itself never changes. */
+    --shadow-edge: 0 0 0 1px color-mix(in oklab, var(--ds-shadow-color) 7%, transparent), 0 1px 2px -1px color-mix(in oklab, var(--ds-shadow-color) 6%, transparent), 0 2px 4px 0 color-mix(in oklab, var(--ds-shadow-color) 4%, transparent);
+    --shadow-edge-hover: 0 0 0 1px color-mix(in oklab, var(--ds-shadow-color) 7%, transparent), 0 2px 4px -1px color-mix(in oklab, var(--ds-shadow-color) 8%, transparent), 0 8px 16px -6px color-mix(in oklab, var(--ds-shadow-color) 12%, transparent);
+    --shadow-edge-lift: 0 4px 10px -4px color-mix(in oklab, var(--ds-shadow-color) 18%, transparent), 0 12px 28px -12px color-mix(in oklab, var(--ds-shadow-color) 22%, transparent);
     --shadow-primary: 0 1px 2px color-mix(in oklab, var(--brand-primary) 30%, transparent), 0 4px 12px -2px color-mix(in oklab, var(--brand-primary) 30%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.1);
 
     /* Motion */
