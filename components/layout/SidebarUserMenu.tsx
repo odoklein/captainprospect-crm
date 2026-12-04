@@ -48,7 +48,14 @@ const CHIP =
     "h-7 px-2.5 rounded-md text-[12px] font-medium text-slate-200 bg-white/[0.06] border border-white/[0.08] transition-colors " +
     "hover:bg-white/[0.12] hover:text-white focus-visible:bg-white/[0.12] focus-visible:text-white outline-none disabled:opacity-50";
 
-export function SidebarUserMenu({ isExpanded }: { isExpanded: boolean }) {
+export function SidebarUserMenu({
+    isExpanded,
+    placement = "top",
+}: {
+    isExpanded: boolean;
+    /** "right": opens beside a narrow rail (SDR), bottom-aligned with the avatar, instead of above it at the rail's width. */
+    placement?: "top" | "right";
+}) {
     const { data: session } = useSession();
     const { data: avatar } = useMyAvatar();
     const { success: toastSuccess, error: toastError } = useToast();
@@ -162,7 +169,11 @@ export function SidebarUserMenu({ isExpanded }: { isExpanded: boolean }) {
                     aria-label="Menu du compte"
                     onKeyDown={onMenuKeyDown}
                     className="cp-user-menu p-1.5"
-                    style={{ bottom: "calc(100% + 8px)", left: 0, right: 0, borderRadius: 14 }}
+                    style={
+                        placement === "right"
+                            ? { bottom: 0, left: "calc(100% + 14px)", right: "auto", width: 272, borderRadius: 16 }
+                            : { bottom: "calc(100% + 8px)", left: 0, right: 0, borderRadius: 14 }
+                    }
                 >
                     {/* Identity */}
                     <Link

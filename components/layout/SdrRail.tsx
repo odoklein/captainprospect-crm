@@ -8,17 +8,29 @@
 // (Agenda: rappels, RDV, calendrier, planning…), so nothing is out of reach.
 // The bottom holds what the shared top bar used to: search (⌘K), the end-of-day
 // report when it is due, notifications and the profile menu.
+//
+// One light pill marks where you are and glides to the next destination, with
+// a thin edge light on the rail's border. Alt+1 to Alt+5 jump between the five
+// destinations. On short windows (laptops) the rail drops its labels and keeps
+// them as tooltips, so nothing at the bottom is cut off.
+//
+// The rail is also a glance at the day: a ring around the logo fills with
+// today's calls against the goal (green on track, amber behind, red late), Agenda
+// counts the callbacks due now and Moi the tasks due today or late.
 // ============================================
 
 import Link from "next/link";
-import { useState } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useState, type CSSProperties } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import { CalendarDays, CheckCircle2, ClipboardCheck, History, MessagesSquare, Phone, Search, UserRound } from "lucide-react";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { SidebarUserMenu } from "./SidebarUserMenu";
 import { useDockItems } from "./FloatingDock";
 import { useBrand } from "@/lib/brand/client";
+import { useQuery } from "@tanstack/react-query";
+import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
+import { urgentTaskCount, useMyTasksFeed } from "@/components/sdr/MyTasksButton";
 import { cn } from "@/lib/utils";
 
 type RailPage = { href: string; label: string; hint?: string };
@@ -103,12 +115,55 @@ export function SdrRail({
     report?: { visible: boolean; submitted: boolean; mustFill: boolean; onOpen: () => void } | null;
 }) {
     const pathname = usePathname();
+    const router = useRouter();
     const brand = useBrand();
     const active = sdrRailGroupOf(pathname);
+    const activeIndex = active ? SDR_RAIL.findIndex((g) => g.id === active.id) : -1;
     const mark = (brand.companyShortName || brand.name || "S").trim().charAt(0).toUpperCase();
     // A flyout closed with Échap stays closed until the pointer or focus leaves its item (WCAG 1.4.13).
     const [dismissed, setDismissed] = useState<string | null>(null);
     const dockItems = useDockItems();
+
+    // The day at a glance (see the header).
+    const { pace } = useSdrPace();
+    const goal = pace?.dayQuota ?? 0;
+    const done = pace?.callsDone ?? 0;
+    const ratio = goal > 0 ? Math.min(1, done / goal) : 0;
+    const ringTone = !pace || goal === 0 ? null : pace.goalReached || pace.status === "ON_TRACK" ? "ok" : pace.status === "LATE" ? "late" : "behind";
+    const dayLine = goal > 0 ? `${done} appel${done > 1 ? "s" : ""} sur ${goal} aujourd'hui` : done > 0 ? `${done} appel${done > 1 ? "s" : ""} aujourd'hui` : null;
+    const { data: callbacks } = useQuery<{ dueCount?: number }>({
+        queryKey: ["sdr", "rail", "callbacks-due"],
+        queryFn: async () => {
+            const res = await fetch("/api/sdr/callbacks/count");
+            const json = await res.json();
+            return json?.success ? json : {};
+        },
+        staleTime: 60_000,
+        refetchInterval: 2 * 60_000,
+    });
+    const { data: tasksFeed } = useMyTasksFeed();
+    const badges: Record<string, { count: number; sr: string } | undefined> = {
+        agenda: callbacks?.dueCount ? { count: callbacks.dueCount, sr: `${callbacks.dueCount} rappel${callbacks.dueCount > 1 ? "s" : ""} à faire maintenant` } : undefined,
+        moi: (() => {
+            const n = urgentTaskCount(tasksFeed);
+            return n ? { count: n, sr: `${n} tâche${n > 1 ? "s" : ""} pour aujourd'hui ou en retard` } : undefined;
+        })(),
+    };
+
+    // Alt+1 to Alt+5: the five destinations. Read from the physical key so it works
+    // on AZERTY (where the digits need Shift); AltGr (Ctrl+Alt) is left alone.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
+            const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+            const group = n ? SDR_RAIL[Number(n) - 1] : undefined;
+            if (!group) return;
+            e.preventDefault();
+            router.push(group.href);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [router]);
 
     return (
         <div className="cp-sdr-rail fixed inset-y-0 left-0 z-50 flex w-[72px] flex-col items-center bg-inverse pb-3 pt-3">
@@ -118,24 +173,48 @@ export function SdrRail({
             >
                 Aller au contenu
             </a>
-            <Link
-                href="/sdr/action"
-                aria-label={`${brand.productName || brand.name}, poste d'appel`}
-                className={cn("mb-5 grid size-10 place-items-center rounded-xl bg-inverse-raised text-[16px] font-bold text-inverse-ink transition-transform duration-150 active:scale-[0.96]", RING_ON_DARK)}
-            >
-                {mark}
-            </Link>
+            <div data-rail-item className="relative mb-5" data-rail-logo-wrap>
+                <Link
+                    href="/sdr/action"
+                    aria-label={`${brand.productName || brand.name}, poste d'appel${dayLine ? `. ${dayLine}` : ""}`}
+                    data-rail-logo
+                    className={cn("cp-rail-logo relative grid size-10 place-items-center rounded-xl text-[16px] font-bold text-inverse-ink transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] motion-reduce:transition-none", RING_ON_DARK)}
+                >
+                    {mark}
+                    {ringTone && (
+                        <svg className="cp-rail-ring" data-tone={ringTone} viewBox="0 0 52 52" aria-hidden>
+                            <rect className="cp-rail-ring-track" x="2" y="2" width="48" height="48" rx="16" pathLength={100} />
+                            <rect className="cp-rail-ring-fill" x="2" y="2" width="48" height="48" rx="16" pathLength={100} style={{ strokeDasharray: `${ratio * 100} 100` }} />
+                        </svg>
+                    )}
+                </Link>
+                {dayLine && (
+                    <span className="cp-rail-tip cp-rail-tip-always" aria-hidden>
+                        {dayLine}
+                    </span>
+                )}
+            </div>
 
             <nav aria-label="Navigation SDR">
-                <ul className="flex flex-col items-center gap-1">
-                    {SDR_RAIL.map((g) => {
+                <ul className="cp-rail-list relative flex flex-col items-center gap-1" style={{ "--rail-i": Math.max(activeIndex, 0) } as CSSProperties}>
+                    {/* The pill and the edge light are one element each, moved from item to item. */}
+                    {activeIndex >= 0 && (
+                        <>
+                            <span className="cp-rail-pill" aria-hidden />
+                            <span className="cp-rail-edge" aria-hidden />
+                        </>
+                    )}
+                    {SDR_RAIL.map((g, i) => {
                         const on = active?.id === g.id;
                         const Icon = g.icon;
                         const closed = dismissed === g.id;
+                        const shortcut = `Alt+${i + 1}`;
                         return (
                             <li
                                 key={g.id}
-                                className="group/rail relative"
+                                data-rail-item
+                                data-dismissed={closed || undefined}
+                                className="group/rail relative z-[1]"
                                 onMouseLeave={() => closed && setDismissed(null)}
                                 onBlur={(e) => {
                                     if (closed && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDismissed(null);
@@ -153,23 +232,40 @@ export function SdrRail({
                                     href={g.href}
                                     data-rail-link
                                     aria-current={on ? (pathname === g.href ? "page" : "true") : undefined}
+                                    aria-keyshortcuts={shortcut}
                                     className={cn(
-                                        "flex w-16 flex-col items-center gap-1 rounded-xl pb-1.5 pt-1 transition-[color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none",
+                                        "flex h-[58px] w-16 flex-col items-center gap-1 rounded-xl pt-1 transition-[color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none",
                                         RING_ON_DARK,
                                         on ? "text-inverse-ink" : "text-inverse-ink-2 hover:text-inverse-ink",
                                     )}
                                 >
                                     <span
                                         className={cn(
-                                            "grid h-8 w-12 place-items-center rounded-full transition-colors duration-150",
-                                            on ? "bg-inverse-ink text-inverse" : "group-hover/rail:bg-inverse-raised",
+                                            "relative grid h-8 w-12 shrink-0 place-items-center rounded-full transition-[background-color,color] duration-200",
+                                            on ? "text-inverse" : "group-hover/rail:bg-inverse-raised",
                                         )}
                                         aria-hidden
                                     >
                                         <Icon size={18} strokeWidth={on ? 2 : 1.75} absoluteStrokeWidth />
+                                        {badges[g.id] && (
+                                            <span className="cp-rail-badge" data-tone={g.id === "agenda" ? "warn" : "info"}>
+                                                {badges[g.id]!.count > 9 ? "9+" : badges[g.id]!.count}
+                                            </span>
+                                        )}
                                     </span>
-                                    <span className={cn("text-[12px] leading-none", on ? "font-semibold" : "font-medium")}>{g.label}</span>
+                                    {badges[g.id] && <span className="sr-only">, {badges[g.id]!.sr}</span>}
+                                    <span data-rail-label className={cn("text-[12px] leading-none", on ? "font-semibold" : "font-medium")}>
+                                        {g.label}
+                                    </span>
                                 </Link>
+
+                                {/* Short windows only (labels hidden): the name of a destination without pages. */}
+                                {g.pages.length <= 1 && (
+                                    <span className="cp-rail-tip" aria-hidden>
+                                        {g.label}
+                                        <kbd>{`Alt ${i + 1}`}</kbd>
+                                    </span>
+                                )}
 
                                 {/* Pages of this destination: on hover, and while focus is inside the item. */}
                                 {g.pages.length > 1 && (
@@ -183,8 +279,9 @@ export function SdrRail({
                                     )}
                                 >
                                     <div className="w-64 rounded-panel border border-transparent bg-surface p-2 shadow-overlay">
-                                        <p className="px-2.5 pb-1.5 pt-1 text-[12px] font-semibold text-ink-3" aria-hidden>
+                                        <p className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-[12px] font-semibold text-ink-3" aria-hidden>
                                             {g.label}
+                                            <kbd className="rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[12px] font-medium text-ink-3 tabular-nums">{`Alt ${i + 1}`}</kbd>
                                         </p>
                                         <ul aria-label={`Pages ${g.label}`}>
                                             {g.pages.map((p) => {
@@ -196,12 +293,15 @@ export function SdrRail({
                                                             aria-current={here ? "page" : undefined}
                                                             className={cn(
                                                                 // 8 px inset in a 16 px panel: 8 px rows.
-                                                                "flex min-h-10 flex-col justify-center rounded-lg px-2.5 py-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                                                                "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                                                                 here ? "bg-primary-50" : "hover:bg-surface-2",
                                                             )}
                                                         >
-                                                            <span className={cn("text-[14px] leading-tight", here ? "font-semibold text-primary-800" : "font-medium text-ink")}>{p.label}</span>
-                                                            {p.hint && <span className="mt-0.5 text-[12px] leading-snug text-ink-3">{p.hint}</span>}
+                                                            <span className={cn("size-1.5 shrink-0 rounded-full", here ? "bg-primary" : "bg-line")} aria-hidden />
+                                                            <span className="flex min-w-0 flex-col">
+                                                                <span className={cn("text-[14px] leading-tight", here ? "font-semibold text-primary-800" : "font-medium text-ink")}>{p.label}</span>
+                                                                {p.hint && <span className="mt-0.5 text-[12px] leading-snug text-ink-3">{p.hint}</span>}
+                                                            </span>
                                                         </Link>
                                                     </li>
                                                 );
@@ -216,7 +316,7 @@ export function SdrRail({
                 </ul>
             </nav>
 
-            <div className="mt-auto flex flex-col items-center gap-1" role="group" aria-label="Outils">
+            <div data-rail-tools className="mt-auto flex flex-col items-center gap-1" role="group" aria-label="Outils">
                 {/* What the floating dock used to hold (assistant, ideas, SMS, calls to handle). */}
                 {dockItems.map((d) => {
                     const DockIcon = d.icon;
@@ -244,7 +344,7 @@ export function SdrRail({
                             {!!d.badge && (
                                 <span
                                     className={cn(
-                                        "absolute right-1 top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] font-semibold leading-none tabular-nums ring-2 ring-inverse",
+                                        "absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold leading-none tabular-nums ring-2 ring-inverse",
                                         d.tone === "danger" ? "bg-red-500 text-white" : "bg-inverse-ink text-inverse",
                                     )}
                                     aria-hidden
@@ -261,6 +361,7 @@ export function SdrRail({
                     onClick={onSearch}
                     aria-label="Rechercher"
                     aria-keyshortcuts="Control+K"
+                    title="Rechercher (Ctrl K)"
                     className={cn(ICON_BTN, "text-inverse-ink-2 hover:bg-inverse-raised hover:text-inverse-ink")}
                 >
                     <Search size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
@@ -270,6 +371,7 @@ export function SdrRail({
                         type="button"
                         onClick={report.onOpen}
                         aria-label={report.submitted ? "Retour de journée envoyé, le modifier" : report.mustFill ? "Retour de journée à faire maintenant" : "Retour de journée"}
+                        title="Retour de journée"
                         className={cn(
                             ICON_BTN,
                             report.submitted
@@ -289,7 +391,7 @@ export function SdrRail({
                 )}
                 <NotificationBell variant="rail" />
                 <div className="mt-1.5">
-                    <SidebarUserMenu isExpanded={false} />
+                    <SidebarUserMenu isExpanded={false} placement="right" />
                 </div>
             </div>
         </div>

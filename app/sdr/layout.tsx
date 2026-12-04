@@ -8,15 +8,17 @@ import { SdrAssistantLauncher } from "@/components/sdr/assistant/SdrAssistantLau
 
 export default function SDRLayout({ children }: { children: React.ReactNode }) {
     return (
-        <AppLayoutShell
-            allowedRoles={["SDR", "BUSINESS_DEVELOPER", "BOOKER"]}
-            customNavigation={SDR_NAV}
-        >
-            <SdrPaceProvider>
+        // The pace wraps the whole shell: the rail shows today's progress around its logo
+        // from the same poller the pages read (one request a minute, not two).
+        <SdrPaceProvider>
+            <AppLayoutShell
+                allowedRoles={["SDR", "BUSINESS_DEVELOPER", "BOOKER"]}
+                customNavigation={SDR_NAV}
+            >
                 {children}
-            </SdrPaceProvider>
-            <SdrSuggestionLauncher />
-            <SdrAssistantLauncher />
-        </AppLayoutShell>
+                <SdrSuggestionLauncher />
+                <SdrAssistantLauncher />
+            </AppLayoutShell>
+        </SdrPaceProvider>
     );
 }

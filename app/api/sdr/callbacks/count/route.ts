@@ -57,9 +57,13 @@ export async function GET() {
             .map((c) => new Date(c.callbackDate!).getTime())
             .sort((a, b) => a - b)[0];
 
+        // Due now (time passed, or no time set): the rail's Agenda badge.
+        const dueCount = live.filter((c) => !c.callbackDate || new Date(c.callbackDate).getTime() <= now).length;
+
         return NextResponse.json({
             success: true,
             count: live.length,
+            dueCount,
             nextCallbackDate: next ? new Date(next).toISOString() : null,
         });
     } catch (error) {

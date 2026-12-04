@@ -43,12 +43,13 @@ import { ActionQueueToolbar, ContextSelect } from "@/components/sdr/ActionQueueT
 import { LastExchangeCell, NextStepCell, OpenCell, PhoneCell, ProspectCell } from "@/components/sdr/queue/QueueCells";
 import { QualificationExplain } from "@/components/sdr/focus/QualificationExplain";
 import type { QualificationView } from "@/lib/qualification/types";
+import { prefetchProspect } from "@/lib/sdr-queue/prospect-prefetch";
 import { AppelerGuide, AppelerShortcutsSheet, useAppelerGuide, useQuestionMarkKey } from "@/components/sdr/queue/AppelerHelp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/shadcn";
 import { AbsentsToTreatButton, ABSENTS_TO_TREAT_QUERY_KEY, type AbsentToTreat } from "@/components/sdr/AbsentsToTreat";
 import { BriefBanner, BriefButton, BriefSheet, HEADER_CONTROL, useMissionBrief } from "@/components/sdr/MissionBrief";
 import { MyTasksButton } from "@/components/sdr/MyTasksButton";
-import { EmptyStage, EndOfDayCard, MissionCard, QueueList, type RowHint } from "@/components/sdr/cockpit/Cockpit";
+import { EmptyStage, EndOfDayCard, MissionCard, QueueList, type RowHint, QueueResizer } from "@/components/sdr/cockpit/Cockpit";
 import { useSdrShell } from "@/components/layout/SdrShellContext";
 import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
 import { shortLabel } from "@/components/drawers/ResultPicker";
@@ -560,6 +561,20 @@ export default function SDRActionPage() {
     useEffect(() => {
         const controller = new AbortController();
         const signal = controller.signal;
+        // Speed: the queue does not wait for missions, lists and today's plan. It starts
+        // at once on the mission and list used last time; once they arrive the choice is
+        // checked below and only changes (and reloads) if that mission or list is gone.
+        // The API applies the mission scope itself, so a stale choice only returns nothing.
+        try {
+            const lastMission = localStorage.getItem("sdr_selected_mission");
+            const lastList = localStorage.getItem("sdr_selected_list");
+            if (lastMission && lastList) {
+                setSelectedMissionId((cur) => cur ?? lastMission);
+                setSelectedListIdState((cur) => cur ?? lastList);
+            }
+        } catch {
+            /* storage unavailable: the queue waits for the missions, as before */
+        }
         const loadFilters = async () => {
             try {
                 const [missionsRes, listsRes, todayRes] = await Promise.all([
@@ -618,6 +633,9 @@ export default function SDRActionPage() {
     }, [showError]);
 
     useEffect(() => {
+        // Until missions and today's plan have loaded there is nothing to check the
+        // choice against (the early start above relies on this).
+        if (todayBlocksLoading) return;
         const allowedMissionIds = todayBlocksData ? selectableMissionIdsOf(todayBlocksData) : null;
 
         const availableMissions = allowedMissionIds
@@ -635,7 +653,7 @@ export default function SDRActionPage() {
         setSelectedMissionId(nextMissionId);
         const firstList = lists.find((l) => l.mission.id === nextMissionId);
         setSelectedListId(firstList?.id ?? null);
-    }, [selectedMissionId, missions, todayBlocksData, lists, setSelectedListId]);
+    }, [todayBlocksLoading, selectedMissionId, missions, todayBlocksData, lists, setSelectedListId]);
 
     // Fetch status config: global on mount, mission-specific when mission selected
     useEffect(() => {
@@ -1473,6 +1491,43 @@ export default function SDRActionPage() {
                   : undefined,
     };
 
+    // Speed: while the SDR is on one prospect, the next two load in the background,
+    // so « Suivant » (J) opens on data already there. The open prospect goes first.
+    const prefetchRowsRef = useRef(filteredQueueItems);
+    prefetchRowsRef.current = filteredQueueItems;
+    useEffect(() => {
+        if (!unifiedDrawerOpen || activeIndex < 0) return;
+        const t = window.setTimeout(() => {
+            for (const row of prefetchRowsRef.current.slice(activeIndex + 1, activeIndex + 3)) {
+                prefetchProspect(queryClient, { contactId: row.contactId || null, companyId: row.companyId });
+            }
+        }, 700);
+        return () => window.clearTimeout(t);
+    }, [unifiedDrawerOpen, activeIndex, queryClient]);
+    // Nothing open yet: the pane's code and the first prospect load while the SDR reads
+    // the queue, so the first click is as fast as the next ones.
+    const firstRow = filteredQueueItems[0];
+    const firstRowKey = firstRow ? queueRowKey(firstRow) : null;
+    useEffect(() => {
+        if (unifiedDrawerOpen) return;
+        const run = () => {
+            void import("@/components/drawers/UnifiedActionDrawer");
+            const row = prefetchRowsRef.current[0];
+            if (row) prefetchProspect(queryClient, { contactId: row.contactId || null, companyId: row.companyId });
+        };
+        const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+        if (w.requestIdleCallback) {
+            const id = w.requestIdleCallback(run, { timeout: 2500 });
+            return () => w.cancelIdleCallback?.(id);
+        }
+        const t = window.setTimeout(run, 1200);
+        return () => window.clearTimeout(t);
+    }, [unifiedDrawerOpen, firstRowKey, queryClient]);
+    const prefetchRowByKey = (key: string) => {
+        const row = filteredQueueItems.find((r) => queueRowKey(r) === key);
+        if (row) prefetchProspect(queryClient, { contactId: row.contactId || null, companyId: row.companyId });
+    };
+
     /** One short hint per row: a missed meeting, a callback, else the last result, else « Jamais appelé ». */
     const rowHint = (row: QueueItem): RowHint => {
         if (row.priority === "ABSENT_RDV") return { text: "Absent au RDV", tone: "danger" };
@@ -1732,7 +1787,8 @@ export default function SDRActionPage() {
         );
         return (
             <div className="flex h-full min-h-0">
-                <aside aria-label="File d'appels" className="flex w-[var(--cp-queue-w,340px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
+                <aside aria-label="File d'appels" className="relative flex w-[var(--cp-queue-w,340px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
+                    <QueueResizer />
                     <div className="space-y-2 p-3">
                         {shellReport?.due && !shellReport.submitted && <EndOfDayCard done={pace?.callsDone ?? actionsCompleted} onOpen={shellReport.open} />}
                         <MissionCard
@@ -1755,8 +1811,8 @@ export default function SDRActionPage() {
                             paceTone={pace ? (pace.goalReached || pace.status === "ON_TRACK" ? "success" : pace.status === "LATE" ? "danger" : "warning") : "neutral"}
                             actions={
                                 <>
-                                    {selectedMissionId && <BriefButton unread={missionBrief.unread} onClick={openBrief} />}
-                                    <MyTasksButton />
+                                    {selectedMissionId && <BriefButton iconOnly unread={missionBrief.unread} onClick={openBrief} />}
+                                    <MyTasksButton iconOnly />
                                 </>
                             }
                         />
@@ -1791,7 +1847,8 @@ export default function SDRActionPage() {
                                 const row = filteredQueueItems.find((r) => queueRowKey(r) === key);
                                 if (row) openDrawerForRow(row);
                             }}
-                            loading={queueInitialLoading || todayBlocksLoading}
+                            onIntent={prefetchRowByKey}
+                            loading={queueInitialLoading || (todayBlocksLoading && !queueData)}
                             empty={outOfQueueHits.length > 0 ? null : <div className="px-3 py-6 text-center text-[13px] text-ink-3">{emptyTableReason.title}</div>}
                         />
                         {outOfQueueHits.length > 0 && (
@@ -1817,10 +1874,11 @@ export default function SDRActionPage() {
                             </section>
                         )}
                     </div>
-                    <footer className="flex items-center gap-1.5 border-t border-line-subtle px-3 py-2.5">
+                    {/* One line at any width: the count already sits in the « Toutes » chip. */}
+                    <footer className="flex items-center gap-1.5 border-t border-line-subtle px-3 py-2">
                         {autoButton}
-                        <AbsentsToTreatButton onOpen={openAbsentFromButton} hideWhenEmpty />
-                        <span className="ms-auto text-[12px] text-ink-3 tabular-nums">{filteredQueueItems.length} à appeler</span>
+                        <AbsentsToTreatButton onOpen={openAbsentFromButton} hideWhenEmpty compact />
+                        <span className="ms-auto" />
                         {moreMenu}
                     </footer>
                 </aside>

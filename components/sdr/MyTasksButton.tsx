@@ -27,13 +27,9 @@ function dueLabel(dueDay: string | null, today: string): { text: string; tone: "
     return { text: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }), tone: "later" };
 }
 
-export function MyTasksButton({ href = "/sdr/tasks" }: { href?: string }) {
-    const queryClient = useQueryClient();
-    const { error: showError } = useToast();
-    const [open, setOpen] = useState(false);
-    const [ticked, setTicked] = useState<Set<string>>(new Set());
-
-    const { data } = useQuery<TaskFeedPayload>({
+/** The SDR's open tasks, shared by this button and the rail's « Moi » badge (one cache). */
+export function useMyTasksFeed() {
+    return useQuery<TaskFeedPayload>({
         queryKey: SDR_MY_TASKS_KEY,
         queryFn: async () => {
             const res = await fetch("/api/tasks/feed?scope=mine&status=open");
@@ -44,6 +40,21 @@ export function MyTasksButton({ href = "/sdr/tasks" }: { href?: string }) {
         staleTime: 60_000,
         refetchInterval: 3 * 60_000,
     });
+}
+
+/** Open tasks due today or late. */
+export function urgentTaskCount(data: TaskFeedPayload | undefined): number {
+    const today = data?.day ?? "";
+    return (data?.items ?? []).filter((i) => i.kind === "task" && !i.done && !!i.dueDay && i.dueDay <= today).length;
+}
+
+export function MyTasksButton({ href = "/sdr/tasks", iconOnly = false }: { href?: string; iconOnly?: boolean }) {
+    const queryClient = useQueryClient();
+    const { error: showError } = useToast();
+    const [open, setOpen] = useState(false);
+    const [ticked, setTicked] = useState<Set<string>>(new Set());
+
+    const { data } = useMyTasksFeed();
 
     const today = data?.day ?? "";
     const tasks: WorkItem[] = (data?.items ?? [])
@@ -82,18 +93,23 @@ export function MyTasksButton({ href = "/sdr/tasks" }: { href?: string }) {
                 <button
                     type="button"
                     aria-label={remaining.length ? `Mes tâches, ${remaining.length} à faire${urgent ? `, dont ${urgent} pour aujourd'hui ou en retard` : ""}` : "Mes tâches"}
+                    title={iconOnly ? "Mes tâches" : undefined}
                     className={cn(
                         HEADER_CONTROL,
                         FOCUS_RING,
+                        iconOnly && "w-9 shrink-0 justify-center ps-0 pe-0",
                         urgent > 0 ? "bg-warning-soft text-warning-ink hover:bg-warning-soft/70" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink data-[state=open]:bg-surface-2 data-[state=open]:text-ink",
                     )}
                 >
                     <ListTodo size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
-                    Mes tâches
+                    {!iconOnly && "Mes tâches"}
                     {remaining.length > 0 && (
                         <span
                             className={cn(
-                                "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-semibold leading-none tabular-nums",
+                                "grid place-items-center rounded-full font-semibold leading-none tabular-nums",
+                                iconOnly
+                                    ? "absolute -right-1 -top-1 h-[18px] min-w-[18px] px-1 text-[12px] ring-2 ring-surface"
+                                    : "h-5 min-w-5 px-1.5 text-[12px]",
                                 urgent > 0 ? "bg-warning text-white" : "bg-surface-3 text-ink-2",
                             )}
                         >

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ACTIONS_HISTORY_LIMIT, fetchPaneActions, fetchPaneCompany, fetchPaneContact } from "@/lib/sdr-queue/prospect-prefetch";
 import { Drawer, Button, Badge, Select, useToast, TextSkeleton, ListSkeleton, Modal } from "@/components/ui";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
 import {
@@ -111,7 +112,6 @@ import { readAdditionalPhones } from "@/lib/phones/additional";
 import { ContactHistory, QuickRename, contactHistoryKey, patchContact } from "./ContactQuickEdit";
 
 /** Latest actions loaded in the drawer history (the Fil d’activité says "N+" when capped). */
-const ACTIONS_HISTORY_LIMIT = 50;
 
 
 // ============================================
@@ -565,12 +565,8 @@ export function UnifiedActionDrawer({
     // React Query: company
     const { data: company = null, isFetching: companyFetching } = useQuery({
         queryKey: sdrUnifiedDrawerCompanyKey(isOpen && companyId ? companyId : null),
-        queryFn: async () => {
-            const r = await fetch(`/api/companies/${companyId}?light=true`);
-            const j = await r.json();
-            if (!j.success || !j.data) throw new Error(j.error || "Impossible de charger la société");
-            return j.data as Company;
-        },
+        // Same loader as the queue's preloading (lib/sdr-queue/prospect-prefetch).
+        queryFn: () => fetchPaneCompany<Company>(companyId!),
         enabled: isOpen && !!companyId,
         staleTime: 30_000,
     });
@@ -578,12 +574,7 @@ export function UnifiedActionDrawer({
     // React Query: contact
     const { data: contact = null, isFetching: contactFetching } = useQuery({
         queryKey: sdrUnifiedDrawerContactKey(isOpen && contactId ? contactId : null),
-        queryFn: async () => {
-            const r = await fetch(`/api/contacts/${contactId}`);
-            const j = await r.json();
-            if (!j.success || !j.data) throw new Error(j.error || "Impossible de charger le contact");
-            return j.data as Contact;
-        },
+        queryFn: () => fetchPaneContact<Contact>(contactId!),
         enabled: isOpen && !!contactId,
         staleTime: 30_000,
     });
@@ -601,18 +592,12 @@ export function UnifiedActionDrawer({
     // Whole-company history, copies in the mission's other lists included: calls on
     // the company, on another of its contacts or on another list's copy of it are
     // exactly what the SDR must see before dialling.
-    const q = companyId ? `companyId=${companyId}&includeTwins=true` : `contactId=${contactId}`;
     const {
         data: actions = [],
         isFetching: actionsLoading,
     } = useQuery<ActionItem[]>({
         queryKey: actionsQueryKey,
-        queryFn: async () => {
-            const r = await fetch(`/api/actions?${q}&limit=${ACTIONS_HISTORY_LIMIT}`);
-            const j = await r.json();
-            if (!j.success || !Array.isArray(j.data)) throw new Error("Impossible de charger l'historique des actions");
-            return j.data;
-        },
+        queryFn: () => fetchPaneActions<ActionItem>(contactId, companyId),
         enabled: isOpen && !!(contactId || companyId),
         staleTime: 10_000,
     });

@@ -80,9 +80,13 @@ export function MissionCard({
 }) {
     return (
         <section aria-label="Mission et objectif du jour" className="rounded-card border border-transparent bg-surface p-3 shadow-edge">
-            {/* 12 px inset around 12 px controls: 24 px card radius. */}
-            {picker}
-            <div className="mt-3 flex items-center gap-3 px-1">
+            {/* 12 px inset around 12 px controls: 24 px card radius. Mission and its tools
+                on one line, the day's progress under it. */}
+            <div className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1">{picker}</div>
+                {actions}
+            </div>
+            <div className="mt-2.5 flex items-center gap-3 px-1">
                 {goal > 0 && <GoalRing done={done} goal={goal} />}
                 <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-semibold leading-snug text-ink tabular-nums">
@@ -98,7 +102,6 @@ export function MissionCard({
                     )}
                 </div>
             </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">{actions}</div>
         </section>
     );
 }
@@ -143,16 +146,45 @@ export function QueueList({
     loading,
     empty,
     label,
+    onIntent,
 }: {
     rows: QueueListRow[];
     activeKey: string | null;
     onOpen: (key: string) => void;
+    /** The pointer rests on a row (or focus reaches it): load it before the click. */
+    onIntent?: (key: string) => void;
     loading?: boolean;
     empty?: ReactNode;
     /** Accessible name of the list; defaults to the queue's. */
     label?: string;
 }) {
     const listRef = useRef<HTMLUListElement>(null);
+    // A row is preloaded once the pointer has rested on it 120 ms (not while sweeping past).
+    const intentTimer = useRef<number | undefined>(undefined);
+    const intentStart = (key: string) => {
+        if (!onIntent) return;
+        window.clearTimeout(intentTimer.current);
+        intentTimer.current = window.setTimeout(() => onIntent(key), 120);
+    };
+    const intentStop = () => window.clearTimeout(intentTimer.current);
+    useEffect(() => () => window.clearTimeout(intentTimer.current), []);
+
+    // Long queues are drawn 80 rows at a time, more as the end comes into view, so a
+    // list of thousands opens as fast as a short one. The open row and End always fit.
+    const PAGE = 80;
+    const [drawn, setDrawn] = useState(PAGE);
+    const activeAt = activeKey ? rows.findIndex((r) => r.key === activeKey) : -1;
+    const shown = Math.min(rows.length, Math.max(drawn, activeAt + 20));
+    const moreRef = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+        const el = moreRef.current;
+        if (!el) return;
+        const io = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) setDrawn((n) => n + PAGE * 2);
+        }, { rootMargin: "600px 0px" });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [shown, rows.length]);
     // One tab stop for the whole queue (roving tabindex): Tab enters on the open or first
     // row, the arrows move between rows, Home / End jump, Entrée opens.
     const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -167,8 +199,10 @@ export function QueueList({
         const to =
             e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : Math.min(Math.max(from + (e.key === "ArrowDown" ? 1 : -1), 0), rows.length - 1);
         const key = rows[to].key;
+        if (to >= shown) setDrawn(to + PAGE);
         setFocusKey(key);
-        listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`)?.focus();
+        // The row may only be drawn on the next frame (End on a long list).
+        requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`)?.focus());
     };
 
     // Keep the open prospect in view as J / K move through the queue.
@@ -197,7 +231,7 @@ export function QueueList({
 
     return (
         <ul ref={listRef} onKeyDown={moveFocus} className="space-y-0.5 px-2 pb-3" aria-label={label ?? `Prospects à appeler, ${rows.length}`}>
-            {rows.map((r) => {
+            {rows.slice(0, shown).map((r) => {
                 const on = r.key === activeKey;
                 return (
                     <li key={r.key}>
@@ -205,7 +239,12 @@ export function QueueList({
                             type="button"
                             data-row={r.key}
                             tabIndex={r.key === stopKey ? 0 : -1}
-                            onFocus={() => setFocusKey(r.key)}
+                            onPointerEnter={() => intentStart(r.key)}
+                            onPointerLeave={intentStop}
+                            onFocus={() => {
+                                setFocusKey(r.key);
+                                intentStart(r.key);
+                            }}
                             onClick={() => onOpen(r.key)}
                             aria-current={on ? "true" : undefined}
                             className={cn(
@@ -238,6 +277,7 @@ export function QueueList({
                     </li>
                 );
             })}
+            {shown < rows.length && <li ref={moreRef} aria-hidden className="h-12" />}
         </ul>
     );
 }
@@ -340,6 +380,122 @@ export function EmptyStage({
                     </span>
                 </p>
             </div>
+        </div>
+    );
+}
+
+// ── Queue width ──────────────────────────────────────────────────────────────
+
+const QUEUE_W_KEY = "cp.queue.width";
+const QUEUE_W = { min: 280, max: 520, base: 340, step: 16 };
+/** The pane keeps at least this much room beside the rail and the queue. */
+const PANE_MIN = 560;
+
+function clampQueueWidth(w: number): number {
+    const room = typeof window === "undefined" ? QUEUE_W.max : window.innerWidth - 72 - PANE_MIN;
+    const max = Math.max(QUEUE_W.min, Math.min(QUEUE_W.max, room));
+    return Math.round(Math.min(Math.max(w, QUEUE_W.min), max));
+}
+
+/**
+ * The queue's right edge: drag it, or focus it and use the arrows (Maj for bigger
+ * steps, Début and Fin for the limits); a double click restores the default.
+ * The width lives in --cp-queue-w on the root, read by the queue and the pane, and
+ * is remembered in this browser.
+ */
+export function QueueResizer() {
+    // The cockpit renders on the client only after its data loads, so storage is readable here.
+    const [width, setWidth] = useState(() => {
+        try {
+            const stored = typeof window === "undefined" ? 0 : Number(localStorage.getItem(QUEUE_W_KEY));
+            return stored ? clampQueueWidth(stored) : QUEUE_W.base;
+        } catch {
+            return QUEUE_W.base;
+        }
+    });
+    const drag = useRef<{ x: number; from: number; live: number } | null>(null);
+
+    useEffect(() => {
+        const onResize = () => setWidth((w) => clampQueueWidth(w));
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+    }, []);
+
+    useEffect(() => {
+        const root = document.documentElement;
+        root.style.setProperty("--cp-queue-w", `${width}px`);
+        return () => {
+            root.style.removeProperty("--cp-queue-w");
+        };
+    }, [width]);
+
+    const commit = (w: number) => {
+        const next = clampQueueWidth(w);
+        setWidth(next);
+        try {
+            localStorage.setItem(QUEUE_W_KEY, String(next));
+        } catch {
+            /* this visit only */
+        }
+    };
+
+    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+        const step = e.shiftKey ? QUEUE_W.step * 3 : QUEUE_W.step;
+        const next =
+            e.key === "ArrowLeft" ? width - step
+            : e.key === "ArrowRight" ? width + step
+            : e.key === "Home" ? QUEUE_W.min
+            : e.key === "End" ? QUEUE_W.max
+            : null;
+        if (next === null) return;
+        e.preventDefault();
+        commit(next);
+    };
+
+    return (
+        <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Largeur de la file d'appels"
+            aria-valuemin={QUEUE_W.min}
+            aria-valuemax={QUEUE_W.max}
+            aria-valuenow={width}
+            aria-valuetext={`${width} pixels`}
+            tabIndex={0}
+            title="Glisser pour élargir la file, double clic pour revenir à la largeur normale"
+            onKeyDown={onKeyDown}
+            onDoubleClick={() => commit(QUEUE_W.base)}
+            onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = { x: e.clientX, from: width, live: width };
+                document.documentElement.dataset.cpResizing = "";
+            }}
+            onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d) return;
+                // Straight to the CSS variable while dragging: no React render per pixel.
+                d.live = clampQueueWidth(d.from + e.clientX - d.x);
+                document.documentElement.style.setProperty("--cp-queue-w", `${d.live}px`);
+            }}
+            onPointerUp={() => {
+                const d = drag.current;
+                drag.current = null;
+                delete document.documentElement.dataset.cpResizing;
+                if (d) commit(d.live);
+            }}
+            onPointerCancel={() => {
+                const d = drag.current;
+                drag.current = null;
+                delete document.documentElement.dataset.cpResizing;
+                if (d) commit(d.live);
+            }}
+            className="cp-queue-resizer group/resize absolute inset-y-0 right-0 z-20 hidden w-2 cursor-col-resize touch-none select-none focus-visible:outline-none lg:block"
+        >
+            {/* The edge itself, lit while hovered, focused or dragged; a grip in the middle. */}
+            <span className="absolute inset-y-0 right-0 w-0.5 bg-transparent transition-colors duration-150 group-hover/resize:bg-primary/40 group-focus-visible/resize:bg-focus group-active/resize:bg-primary" aria-hidden />
+            <span className="absolute right-0 top-1/2 h-8 w-1.5 -translate-y-1/2 rounded-full bg-surface opacity-0 shadow-edge transition-opacity duration-150 group-hover/resize:opacity-100 group-focus-visible/resize:opacity-100" aria-hidden />
         </div>
     );
 }

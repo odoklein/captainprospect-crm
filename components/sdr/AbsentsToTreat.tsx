@@ -49,6 +49,8 @@ interface AbsentsToTreatButtonProps {
     tone?: "light" | "dark";
     /** Nothing to treat → no button (the table toolbar keeps only what needs a look). */
     hideWhenEmpty?: boolean;
+    /** Short label (« Absents ») for a narrow footer. */
+    compact?: boolean;
 }
 
 /**
@@ -56,7 +58,7 @@ interface AbsentsToTreatButtonProps {
  * selected, that gathers the absent RDVs booked by this SDR. Missions that have
  * been stopped are left out by the API, same as in the call queue.
  */
-export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWhenEmpty = false }: AbsentsToTreatButtonProps) {
+export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWhenEmpty = false, compact = false }: AbsentsToTreatButtonProps) {
     const [open, setOpen] = useState(false);
     const { data: items = [], isLoading } = useQuery({
         queryKey: ABSENTS_TO_TREAT_QUERY_KEY,
@@ -80,21 +82,29 @@ export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWh
                 type="button"
                 onClick={() => setOpen(true)}
                 title="Les prospects absents à leur RDV que vous devez rappeler, toutes listes confondues"
+                aria-label={compact ? `Les absents à traiter, ${isLoading ? "chargement" : count}` : undefined}
                 className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-[13px] font-semibold shadow-2xs transition-colors",
-                    hot
-                        ? "border-danger-line bg-danger-soft text-danger-ink hover:border-danger"
-                        : tone === "dark"
-                            ? "border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
-                            : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                    compact
+                        ? cn(
+                              "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control border border-transparent ps-2.5 pe-2 text-[13px] font-medium shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2",
+                              hot ? "bg-danger-soft text-danger-ink hover:bg-danger-soft/70" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
+                          )
+                        : cn(
+                              "inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-[13px] font-semibold shadow-2xs transition-colors",
+                              hot
+                                  ? "border-danger-line bg-danger-soft text-danger-ink hover:border-danger"
+                                  : tone === "dark"
+                                      ? "border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+                                      : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                          ),
                     className,
                 )}
             >
                 <UserX className="size-3.5" aria-hidden />
-                Les absents à traiter
+                {compact ? "Absents" : "Les absents à traiter"}
                 <span
                     className={cn(
-                        "rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+                        compact ? "rounded-full px-1.5 py-0.5 text-[12px] font-semibold leading-none tabular-nums" : "rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
                         hot ? "bg-danger text-white" : "bg-slate-200 text-slate-600",
                     )}
                 >

@@ -239,16 +239,16 @@ export function HistoryFold({
     if (!folded) return <>{children}</>;
     const when = last ? relativeDay(last.at) : null;
     return (
-        <details className="group/hist rounded-xl border border-line bg-surface">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3.5 py-2.5 text-[12.5px] hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus group-open/hist:rounded-b-none [&::-webkit-details-marker]:hidden">
-                <span className="font-medium text-ink">Historique</span>
-                <span className="tabular-nums text-ink-4">· {loading && !count ? "…" : count}</span>
-                <span className="min-w-0 flex-1 truncate text-right text-ink-3">
+        <details className="group/hist rounded-panel border border-transparent bg-surface shadow-edge">
+            <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-panel px-3.5 text-[13px] transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus group-open/hist:rounded-b-none [&::-webkit-details-marker]:hidden">
+                <span className="font-semibold text-ink">Historique</span>
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-surface-2 px-1.5 text-[12px] font-medium leading-none text-ink-3 tabular-nums">{loading && !count ? "…" : count}</span>
+                <span className="min-w-0 flex-1 truncate text-right text-[12px] text-ink-3">
                     {last ? (
                         <>
-                            <span className="text-ink-2">{last.label}</span>
-                            {` · ${when}`}
-                            {last.by ? ` · ${last.by}` : ""}
+                            <span className="font-medium text-ink-2">{last.label}</span>
+                            {`, ${when}`}
+                            {last.by ? `, par ${last.by}` : ""}
                         </>
                     ) : loading ? (
                         ""

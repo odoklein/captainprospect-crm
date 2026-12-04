@@ -3,7 +3,7 @@
 // ============================================
 // RESULT PICKER — how the call ended, in one key.
 //
-// Six large tiles for what SDRs log all day — no answer, call back later,
+// Six compact tiles for what SDRs log all day — no answer, call back later,
 // gatekeeper, refusal, wants an email, meeting — each with an icon, a short
 // plain-French line and its key (1–6). Everything else a mission configures
 // folds under « Autres résultats » (remembered per browser); a result picked
@@ -153,8 +153,8 @@ export function ResultPicker({
                 title={o.title ? `${o.label}\n${o.title}` : o.label}
                 onClick={() => onChange(o.value)}
                 className={cn(
-                    // 12 px inset around an 8 px icon plate: 20 px outer radius.
-                    "group relative flex min-h-[108px] min-w-0 flex-col items-start rounded-[20px] border-[1.5px] p-3 text-left",
+                    // 8 px inset around an 8 px icon plate: 16 px outer radius.
+                    "group relative flex min-h-[52px] min-w-0 items-center gap-2.5 rounded-panel border-[1.5px] p-2 pe-2.5 text-left",
                     motion,
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2",
                     selected
@@ -163,15 +163,17 @@ export function ResultPicker({
                 )}
             >
                 <span
-                    className={cn("grid size-9 place-items-center rounded-lg", known && look.tint)}
+                    className={cn("grid size-8 shrink-0 place-items-center rounded-lg", known && look.tint)}
                     style={known ? undefined : ({ background: "color-mix(in oklab, var(--c) 12%, var(--ds-surface))", color: "var(--c)", "--c": colorFor(o.value) ?? "var(--ds-ink-3)" } as CSSProperties)}
                     aria-hidden
                 >
-                    <Icon size={18} strokeWidth={2} absoluteStrokeWidth />
+                    <Icon size={16} strokeWidth={2} absoluteStrokeWidth />
                 </span>
-                <span className="mt-3 block w-full truncate text-[14px] font-semibold leading-tight text-ink">{shortLabel(o.label)}</span>
-                {look.hint && <span className="mt-1 block w-full truncate text-[13px] leading-snug text-ink-3">{look.hint}</span>}
-                <span className="absolute right-3 top-3" aria-hidden>
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold leading-4 text-ink">{shortLabel(o.label)}</span>
+                    {look.hint && <span className="mt-0.5 block truncate text-[12px] leading-4 text-ink-3">{look.hint}</span>}
+                </span>
+                <span className="shrink-0" aria-hidden>
                     {selected ? (
                         <span className="grid size-5 place-items-center rounded-full bg-ink text-surface motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:fade-in motion-safe:duration-150">
                             <Check size={12} strokeWidth={2.5} absoluteStrokeWidth />
@@ -211,27 +213,27 @@ export function ResultPicker({
 
     return (
         <div role="radiogroup" aria-label="Résultat de l'appel" aria-required="true">
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{main.map((o, i) => tile(o, keys ? i + 1 : undefined))}</div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{main.map((o, i) => tile(o, keys ? i + 1 : undefined))}</div>
             {others.length > 0 && (
                 // 16 px panel; the toggle fills it edge to edge, the chips sit 12 px in.
-                <div className="mt-2.5 rounded-panel border border-transparent bg-surface-2">
+                <div className="mt-2 rounded-panel border border-transparent bg-surface-2">
                     <button
                         type="button"
                         onClick={toggle}
                         aria-expanded={open}
                         aria-controls="result-picker-others"
-                        className="flex h-11 w-full items-center gap-2.5 rounded-panel px-4 text-left text-[14px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-3/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        className="flex h-9 w-full items-center gap-2.5 rounded-panel px-3 text-left text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-3/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         <MoreHorizontal size={16} strokeWidth={2} absoluteStrokeWidth className="shrink-0 text-ink-4" aria-hidden />
                         <span className="flex-1">Autres résultats</span>
                         {!open && pickedOther && (
                             <span className="max-w-[45%] truncate rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-semibold text-surface">{shortLabel(pickedOther.label)}</span>
                         )}
-                        <span className="text-[13px] text-ink-4 tabular-nums">{others.length}</span>
+                        <span className="text-[12px] text-ink-4 tabular-nums">{others.length}</span>
                         <ChevronDown size={16} strokeWidth={2} absoluteStrokeWidth className={cn("shrink-0 text-ink-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", open && "rotate-180")} aria-hidden />
                     </button>
                     {open && (
-                        <div id="result-picker-others" className="flex flex-wrap gap-1.5 px-3 pb-3">
+                        <div id="result-picker-others" className="flex flex-wrap gap-1.5 px-2 pb-2">
                             {others.map(chip)}
                         </div>
                     )}

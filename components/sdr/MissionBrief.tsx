@@ -66,19 +66,25 @@ export function useMissionBrief(missionId: string | null) {
 
 /** Header control of the calling page; shared look with « Mes tâches ». */
 export const HEADER_CONTROL =
-    "relative inline-flex h-9 items-center gap-1.5 rounded-control border border-transparent ps-3 pe-3.5 text-[13px] font-medium shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none";
+    "relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-control border border-transparent ps-3 pe-3.5 text-[13px] font-medium shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none";
 
-export function BriefButton({ unread, onClick }: { unread: boolean; onClick: () => void }) {
+export function BriefButton({ unread, onClick, iconOnly = false }: { unread: boolean; onClick: () => void; iconOnly?: boolean }) {
     return (
         <button
             type="button"
             onClick={onClick}
             aria-label={unread ? "Brief de la mission, nouvelle version à lire" : "Brief de la mission"}
-            className={cn(HEADER_CONTROL, FOCUS_RING, unread ? "bg-primary-50 text-primary-800 hover:bg-primary-100" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink")}
+            title={iconOnly ? "Brief de la mission" : undefined}
+            className={cn(
+                HEADER_CONTROL,
+                FOCUS_RING,
+                iconOnly && "w-9 shrink-0 justify-center ps-0 pe-0",
+                unread ? "bg-primary-50 text-primary-800 hover:bg-primary-100" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
+            )}
         >
             <BookOpenText size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
-            Brief
-            {unread && <span className="size-2 rounded-full bg-primary ring-2 ring-primary-50" aria-hidden />}
+            {!iconOnly && "Brief"}
+            {unread && <span className={cn("size-2 rounded-full bg-primary ring-2 ring-primary-50", iconOnly && "absolute right-1.5 top-1.5")} aria-hidden />}
         </button>
     );
 }
