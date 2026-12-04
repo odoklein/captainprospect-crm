@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Crosshair, Headphones, Phone } from "lucide-react";
+import { Headphones, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const pages = [
     { href: "/sdr/action", label: "Appeler", icon: Phone },
-    { href: "/sdr/focus", label: "Mode focus", icon: Crosshair },
     { href: "/sdr/appels", label: "Mes appels", icon: Headphones },
 ];
 

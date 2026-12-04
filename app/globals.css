@@ -1947,8 +1947,17 @@ textarea::placeholder {
     --cp-sidebar-w: 56px;
 }
 
+/* SDR shell: the 72 px rail replaces the sidebar at every width. */
+.cp-main-rail {
+    margin-left: 72px;
+}
+
+.cp-layout:has(.cp-main-rail) {
+    --cp-sidebar-w: 72px;
+}
+
 @media (max-width: 1023px) {
-    .cp-layout {
+    .cp-layout:not(:has(.cp-main-rail)) {
         --cp-sidebar-w: 0px;
     }
 }
@@ -6106,6 +6115,34 @@ textarea::placeholder {
 }
 @media (min-width: 1536px) {
     :root[data-pane-docked] { --cp-pane-w: 520px; }
+}
+
+/* SDR cockpit (/sdr/action): the queue is a fixed column, the prospect pane fills
+   everything to its right and becomes the centre of the screen instead of a panel
+   over the page. Its content reads in one centred column. Below 1024px it overlays. */
+:root[data-sdr-cockpit] { --cp-queue-w: 380px; }
+@media (min-width: 1280px) {
+    :root[data-sdr-cockpit] .cp-main { padding-right: 0; }
+}
+@media (min-width: 1024px) {
+    :root[data-sdr-cockpit] .cp-docked-pane {
+        width: calc(100vw - var(--cp-sidebar-w, 72px) - var(--cp-queue-w));
+        /* The queue's right edge is the divider: no second hairline beside it. */
+        border-left-width: 0;
+        box-shadow: none;
+    }
+    :root[data-sdr-cockpit] .cp-docked-pane .cp-pane-body {
+        max-width: 760px;
+        margin-inline: auto;
+    }
+    :root[data-sdr-cockpit] .cp-docked-pane [role="tablist"] {
+        padding-inline: max(12px, calc((100% - 760px) / 2 + 8px));
+    }
+    /* The save bar lines up with the centred content above it. */
+    :root[data-sdr-cockpit] .cp-docked-pane .cp-pane-footer-inner {
+        max-width: 720px;
+        margin-inline: auto;
+    }
 }
 
 /* Inside the docked pane the activity feed and the account map are sections of

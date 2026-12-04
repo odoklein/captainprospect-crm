@@ -82,6 +82,10 @@ export function useSdrDailyReport(enabled: boolean) {
         submitted,
         mustFill,
         isOpen: mustFill || openedByUser,
+        /** Opened by the SDR themself (the SDR shell never forces it open). */
+        openedByUser,
+        /** Past today's prompt time: the end-of-day card can show. */
+        pastPromptTime,
         open: () => setOpenedByUser(true),
         close: () => setOpenedByUser(false),
         markSubmitted,

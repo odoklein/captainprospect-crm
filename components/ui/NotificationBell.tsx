@@ -54,7 +54,8 @@ const TYPE_CONFIG = {
     },
 };
 
-export function NotificationBell() {
+export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | "rail" } = {}) {
+    const inRail = variant === "rail";
     const { data: session } = useSession();
     const [isOpen, setIsOpen] = useState(false);
     const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -207,15 +208,23 @@ export function NotificationBell() {
                         if (next) loadNotifications();
                     }}
                     className={cn(
-                        "relative w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all duration-200",
-                        "border focus:outline-none shadow-2xs",
-                        isOpen
-                            ? "bg-accent-100 border-accent-200 text-accent-600 shadow-sm"
-                            : "bg-surface border-line text-ink-3 hover:border-line-strong hover:text-ink hover:bg-surface-2"
+                        inRail
+                            ? cn(
+                                  "relative grid size-11 place-items-center rounded-xl transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inverse-ink focus-visible:ring-offset-2 focus-visible:ring-offset-inverse",
+                                  isOpen ? "bg-inverse-raised text-inverse-ink" : "text-inverse-ink-2 hover:bg-inverse-raised hover:text-inverse-ink",
+                              )
+                            : cn(
+                                  "relative w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all duration-200",
+                                  "border focus:outline-none shadow-2xs",
+                                  isOpen
+                                      ? "bg-accent-100 border-accent-200 text-accent-600 shadow-sm"
+                                      : "bg-surface border-line text-ink-3 hover:border-line-strong hover:text-ink hover:bg-surface-2",
+                              ),
                     )}
-                    aria-label="Notifications"
+                    aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? "s" : ""}` : "Notifications"}
+                    aria-expanded={isOpen}
                 >
-                    <Bell className={cn("w-3.5 h-3.5 transition-transform duration-200", isOpen && "scale-90")} />
+                    <Bell className={cn(inRail ? "size-[18px]" : "w-3.5 h-3.5", "transition-transform duration-200", isOpen && "scale-90")} strokeWidth={inRail ? 1.75 : 2} />
 
                     {/* Unread badge */}
                     {unreadCount > 0 && (
@@ -223,7 +232,7 @@ export function NotificationBell() {
                             style={{
                                 background: "var(--ds-danger)",
                                 animation: "badgePop 0.3s cubic-bezier(0.34,1.56,0.64,1)",
-                                boxShadow: "0 0 0 2px white",
+                                boxShadow: inRail ? "0 0 0 2px var(--ds-inverse)" : "0 0 0 2px white",
                             }}>
                             {unreadCount > 9 ? "9+" : unreadCount}
                         </span>
@@ -233,7 +242,11 @@ export function NotificationBell() {
                 {/* ── Dropdown Panel ── */}
                 {isOpen && (
                     <div
-                        className="absolute right-0 mt-2.5 w-[380px] max-w-[calc(100vw-1.5rem)] z-50 overflow-hidden"
+                        className={cn(
+                            "absolute w-[380px] max-w-[calc(100vw-1.5rem)] z-50 overflow-hidden",
+                            // In the left rail the panel opens to the right, bottom-aligned with the bell.
+                            inRail ? "bottom-0 left-full ml-3" : "right-0 mt-2.5",
+                        )}
                         style={{
                             animation: "notifDrop 0.22s cubic-bezier(0.22,1,0.36,1)",
                             borderRadius: "20px",

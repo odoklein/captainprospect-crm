@@ -7,6 +7,8 @@ import { UserRole } from "@prisma/client";
 import { SidebarProvider, useSidebar } from "./SidebarProvider";
 import { PermissionProvider } from "@/lib/permissions/PermissionProvider";
 import { GlobalSidebar, MobileMenuButton } from "./GlobalSidebar";
+import { SdrRail, SdrSectionTabs, sdrRailGroupOf } from "./SdrRail";
+import { SdrShellProvider } from "./SdrShellContext";
 import { GlobalSearchModal } from "./GlobalSearchModal";
 import { CallingWorkspaceNav } from "@/components/sdr/CallingWorkspaceNav";
 import { SectionTabs } from "./SectionTabs";
@@ -63,6 +65,9 @@ function InnerLayout({
     const userRole = session?.user?.role as UserRole | undefined;
     const roleConfig = userRole ? ROLE_CONFIG[userRole] : null;
     const isSdrArea = userRole === UserRole.SDR && pathname.startsWith("/sdr");
+    // SDR, booker and BD work in their own shell: a 64 px rail, no shared top bar.
+    const sdrShell =
+        !!userRole && (["SDR", "BUSINESS_DEVELOPER", "BOOKER"] as string[]).includes(userRole) && pathname.startsWith("/sdr");
 
     const dailyReport = useSdrDailyReport(isSdrArea);
     const [callbackAlert, setCallbackAlert] = useState<SdrCallbackAlert | null>(null);
@@ -164,6 +169,23 @@ function InnerLayout({
     const navigation =
         customNavigation || (userRole ? getNavByRole(userRole) : []);
 
+    const sdrGroup = sdrShell ? sdrRailGroupOf(pathname) : null;
+    const showSdrTabs = !!sdrGroup && sdrGroup.id !== "appeler";
+    const sdrChildren = sdrShell ? (
+        <SdrShellProvider
+            value={{
+                report:
+                    isSdrArea && dailyReport.status
+                        ? { required: !!dailyReport.status.required, submitted: !!dailyReport.submitted, due: !!dailyReport.mustFill, open: dailyReport.open }
+                        : null,
+            }}
+        >
+            {children}
+        </SdrShellProvider>
+    ) : (
+        children
+    );
+
     // Email Hub (manager + SDR, inbox included): sidebar, but the hub owns its
     // padding and scrolling, so no cp-content wrapper
     const isEmailHub =
@@ -222,18 +244,31 @@ function InnerLayout({
                 onClose={closeSearch}
                 navigation={navigation}
             />
-            {!isAssistantChat && <GlobalSidebar navigation={navigation} />}
+            {sdrShell ? (
+                <SdrRail
+                    onSearch={openSearch}
+                    report={
+                        isSdrArea && dailyReport.status
+                            ? { visible: true, submitted: !!dailyReport.submitted, mustFill: !!dailyReport.mustFill, onOpen: dailyReport.open }
+                            : null
+                    }
+                />
+            ) : (
+                !isAssistantChat && <GlobalSidebar navigation={navigation} />
+            )}
 
             <main
+                id="contenu"
+                tabIndex={-1}
                 className={cn(
-                    "cp-main",
+                    "cp-main focus:outline-none",
                     // Hovering a collapsed sidebar only peeks it over the page
                     // (it has its own shadow for that): pushing the page aside
                     // on every pass of the pointer reflowed the whole screen.
-                    !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded")
+                    sdrShell ? "cp-main-rail" : !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded")
                 )}
             >
-                {!isAssistantChat && <header className="cp-topbar">
+                {!isAssistantChat && !sdrShell && <header className="cp-topbar">
                     <div className="flex min-w-0 flex-1 items-center gap-3 pr-4">
                         <MobileMenuButton />
                         {["/sdr/action", "/sdr/focus", "/sdr/appels"].includes(pathname) ? <CallingWorkspaceNav /> : <SectionTabs
@@ -296,26 +331,28 @@ function InnerLayout({
                         <NotificationBell />
                     </div>
                 </header>}
-                {!isAssistantChat && <ChangelogBanner />}
+                {!isAssistantChat && !sdrShell && <ChangelogBanner />}
                 <div className="cp-call-space shrink-0" aria-hidden />
+                {showSdrTabs && <SdrSectionTabs />}
 
-                {isEmailHub || isRdvPage || isTicketBoard || isPlanningBoard || isAssistantChat || isCallWorkspace ? (
+                {isEmailHub || isRdvPage || isTicketBoard || isPlanningBoard || isAssistantChat || isCallWorkspace || (sdrShell && pathname === "/sdr/action") ? (
                     // Email Hub & SAS RDV: fill remaining height, no outer padding wrapper, dedicated inner scroll
-                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={{ height: isAssistantChat ? '100dvh' : 'calc(100dvh - 48px - var(--softphone-dock-h, 0px))' }}>
+                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={{ height: isAssistantChat ? '100dvh' : sdrShell ? `calc(100dvh - ${showSdrTabs ? 52 : 0}px - var(--softphone-dock-h, 0px))` : 'calc(100dvh - 48px - var(--softphone-dock-h, 0px))' }}>
 
-                        {children}
+                        {sdrChildren}
                     </div>
                 ) : (
                     <div className="cp-content">
                         <div className="max-w-[1680px] 2xl:max-w-[1800px] mx-auto w-full">
-                            {children}
+                            {sdrChildren}
                         </div>
                     </div>
                 )}
 
                 <DailyReportModal
-                    isOpen={dailyReport.isOpen && !callbackAlert}
-                    blocking={dailyReport.mustFill}
+                    // SDR shell: never forced open; the rail and the cockpit's « Votre journée » card insist instead.
+                    isOpen={(sdrShell ? dailyReport.openedByUser : dailyReport.isOpen) && !callbackAlert}
+                    blocking={sdrShell ? false : dailyReport.mustFill}
                     onClose={dailyReport.close}
                     status={dailyReport.status}
                     onSubmitted={dailyReport.markSubmitted}
@@ -397,7 +434,8 @@ function InnerLayout({
                 <SmsDockItem />
             </main>
             {/* Mode Focus lists the shortcuts in its own rail. */}
-            <FloatingDock railed={pathname === "/sdr/focus"} />
+            {/* In the SDR shell the rail shows the dock's buttons. */}
+            {!sdrShell && <FloatingDock railed={pathname === "/sdr/focus"} />}
         </div>
     );
     return seesChangelog ? <ChangelogProvider>{layout}</ChangelogProvider> : layout;

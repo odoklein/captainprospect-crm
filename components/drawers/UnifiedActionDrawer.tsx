@@ -25,6 +25,7 @@ import {
     MessageSquare,
     History,
     ChevronRight,
+    ChevronLeft,
     Pencil,
     Save,
     X,
@@ -177,6 +178,8 @@ interface UnifiedActionDrawerProps {
     onOpenCompany?: (companyId: string, contactId?: string | null) => void;
     /** « Annuler » after an instant result: bring that prospect back in the pane. */
     onReopen?: (companyId: string, contactId: string | null) => void;
+    /** Docked in the calling screen: position in the queue and previous / next. */
+    queueNav?: { index: number; total: number; onPrev?: () => void; onNext?: () => void } | null;
     onValidateAndNext?: () => void;
     onContactSelect?: (contactId: string) => void;
     onBookingDialogOpenChange?: (isOpen: boolean) => void;
@@ -513,6 +516,7 @@ export function UnifiedActionDrawer({
     onProspectAdded,
     onOpenCompany,
     onReopen,
+    queueNav,
     onValidateAndNext,
     onContactSelect,
     onBookingDialogOpenChange,
@@ -1728,6 +1732,30 @@ export function UnifiedActionDrawer({
     }, [actions, isCallbackResult]);
     const visibleActions = historyExpanded ? sortedHistoryActions : sortedHistoryActions.slice(0, 5);
 
+    // Docked pane keys, outside text fields and dialogs: C calls the number on screen, E writes an email.
+    const dialRef = useRef<() => void>(() => {});
+    useEffect(() => {
+        if (!isOpen || !docked) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+            const el = e.target as HTMLElement | null;
+            if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+            if (document.querySelector('[aria-modal="true"]')) return;
+            const key = e.key.toLowerCase();
+            if (key === "c") {
+                e.preventDefault();
+                setPaneTab("appel");
+                dialRef.current();
+            } else if (key === "e") {
+                e.preventDefault();
+                setMessageKind("email");
+                setPaneTab("messages");
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [isOpen, docked]);
+
     // Docked pane: Ctrl / ⌘ + Entrée saves from anywhere in the pane, the note included
     // (and moves on to the next prospect when the page offers it).
     useEffect(() => {
@@ -1880,6 +1908,21 @@ export function UnifiedActionDrawer({
           }${prospectOrigin.note ? ` — ${prospectOrigin.note}` : ""}`
         : null;
 
+    /** The number on screen, through the in-app phone (tel: otherwise). C from the keyboard. */
+    const dialPrimary = () => {
+        if (!primaryPhone || callHere === "live") return;
+        const handled = softphoneDial({
+            phone: primaryPhone.number,
+            contactId: primaryPhone.label === "Société" ? null : contactId,
+            companyId,
+            campaignId: campaigns[0]?.id ?? null,
+            label: displayName,
+            sublabel: company?.name && company.name !== displayName ? company.name : null,
+        });
+        if (!handled) window.open(`tel:${primaryPhone.number}`, "_self");
+    };
+    dialRef.current = dialPrimary;
+
     const callActions = (
         <>
             {/* ── Quick Action Bar ── (docked: one compact call strip) */}
@@ -1893,18 +1936,7 @@ export function UnifiedActionDrawer({
                         hint={standardHint(primaryLabelled, labelledPhones)}
                         live={callHere === "live"}
                         onHangup={softphoneHangup}
-                        onCall={() => {
-                            if (!primaryPhone) return;
-                            const handled = softphoneDial({
-                                phone: primaryPhone.number,
-                                contactId: primaryPhone.label === "Société" ? null : contactId,
-                                companyId,
-                                campaignId: campaigns[0]?.id ?? null,
-                                label: displayName,
-                                sublabel: company?.name && company.name !== displayName ? company.name : null,
-                            });
-                            if (!handled) window.open(`tel:${primaryPhone.number}`, "_self");
-                        }}
+                        onCall={dialPrimary}
                         email={primaryEmail}
                         onEmail={() => {
                             setMessageKind("email");
@@ -3034,6 +3066,7 @@ export function UnifiedActionDrawer({
             size="lg"
             docked={docked}
             bodyClassName={docked ? "p-0" : undefined}
+            headerActions={docked && queueNav ? <QueueNavControls nav={queueNav} /> : undefined}
             footer={paneFooter}
 
         >
@@ -3062,7 +3095,7 @@ export function UnifiedActionDrawer({
                     />
                 </div>
             )}
-            <div className={cn(docked && "px-5 pb-8 pt-5")}>
+            <div className={cn(docked && "cp-pane-body px-5 pb-8 pt-5")}>
             {docked && undo && (
                 <UndoStrip
                     key={undo.actionId}
@@ -4207,3 +4240,24 @@ export function UnifiedActionDrawer({
 }
 
 export default UnifiedActionDrawer;
+
+/** ‹ 12 sur 87 › in the pane header: move through the queue without the list. */
+function QueueNavControls({ nav }: { nav: { index: number; total: number; onPrev?: () => void; onNext?: () => void } }) {
+    const btn =
+        "grid size-9 place-items-center rounded-full border border-transparent bg-surface text-ink-2 shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface-2 hover:text-ink active:scale-[0.96] disabled:opacity-40 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none";
+    return (
+        <div className="flex items-center gap-1" role="group" aria-label="Parcourir la file">
+            <button type="button" onClick={nav.onPrev} disabled={!nav.onPrev} className={btn} aria-label="Prospect précédent" aria-keyshortcuts="K">
+                <ChevronLeft size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
+            </button>
+            {nav.index >= 0 && (
+                <span className="min-w-[68px] px-1 text-center text-[13px] text-ink-3 tabular-nums">
+                    <span className="font-semibold text-ink">{nav.index + 1}</span> sur {nav.total}
+                </span>
+            )}
+            <button type="button" onClick={nav.onNext} disabled={!nav.onNext} className={btn} aria-label="Prospect suivant" aria-keyshortcuts="J">
+                <ChevronRight size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
+            </button>
+        </div>
+    );
+}

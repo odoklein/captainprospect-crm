@@ -83,6 +83,8 @@ interface ActionQueueToolbarProps<T extends QueueRowLike> {
     trailing?: ReactNode;
     /** Quiet context next to the result count (e.g. what this session logged). */
     meta?: ReactNode;
+    /** Narrow column (the calling cockpit's queue): stacked rows, one-column filters, scrolling chips. */
+    compact?: boolean;
 }
 
 export function ActionQueueToolbar<T extends QueueRowLike>({
@@ -102,6 +104,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
     channelLabels,
     trailing,
     meta,
+    compact = false,
 }: ActionQueueToolbarProps<T>) {
     const searchRef = useRef<HTMLInputElement>(null);
     const advancedCount = countAdvancedFilters(filters);
@@ -216,9 +219,9 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
     const anyFilter = hasAnyQueueFilter(filters);
 
     return (
-        <section className="rounded-xl border border-line bg-surface">
+        <section className={cn(compact ? "" : "rounded-xl border border-line bg-surface")}>
             {/* Row 1 — context, search, type, advanced toggle, page actions */}
-            <div className="flex flex-wrap items-center gap-2 p-2.5">
+            <div className={cn("flex flex-wrap items-center gap-2", compact ? "px-3 pb-2" : "p-2.5")}>
                 {missions && onMissionChange && (
                     <ContextSelect
                         icon={Briefcase}
@@ -228,15 +231,18 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         options={missions.map((m) => ({ value: m.id, label: m.name }))}
                     />
                 )}
+                {(!compact || lists.length > 1) && (
                 <ContextSelect
                     icon={ListChecks}
+                    className={compact ? "w-full max-w-none basis-full" : undefined}
                     label="Liste"
                     value={listId ?? "all"}
                     onChange={(v) => onListChange(v === "all" ? null : v)}
                     options={[{ value: "all", label: "Toutes les listes" }, ...lists.map((l) => ({ value: l.id, label: l.name }))]}
                 />
+                )}
 
-                <div className="relative min-w-[240px] flex-1">
+                <div className={cn("relative flex-1", compact ? "min-w-0" : "min-w-[240px]")}>
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-4" aria-hidden />
                     <input
                         ref={searchRef}
@@ -300,9 +306,12 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
             {advancedOpen && (
                 <div
                     id="queue-advanced-filters"
-                    className="grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.8fr)]"
+                    className={cn(
+                        "grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3",
+                        compact ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.8fr)]",
+                    )}
                 >
-                    <FilterField label="Qui appeler" className="sm:col-span-2 xl:col-span-5">
+                    <FilterField label="Qui appeler" className={compact ? undefined : "sm:col-span-2 xl:col-span-5"}>
                         <div className="flex flex-wrap items-center gap-2">
                             <SegmentedControl<QueueRowType>
                                 ariaLabel="Type de cible"
@@ -410,7 +419,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
             {/* Advanced — company facets: sector, headcount, revenue (#118). Combine with
                 « Type de ligne : Mobile » for "CA + secteur + mobile" lists. */}
             {advancedOpen && (
-                <div className="grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3 sm:grid-cols-3">
+                <div className={cn("grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3", compact ? "grid-cols-1" : "sm:grid-cols-3")}>
                     <FilterField label="Secteur" hint="Plusieurs secteurs possibles : une société d'un des secteurs choisis.">
                         <MultiSelect
                             value={sectors}
@@ -440,7 +449,12 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
             )}
 
             {/* Row 2 — priority chips, active filters, result count */}
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-line-subtle px-3 py-2">
+            <div
+                className={cn(
+                    "flex items-center gap-1.5 border-t border-line-subtle px-3 py-2",
+                    compact ? "flex-nowrap overflow-x-auto overscroll-x-contain [scrollbar-width:none]" : "flex-wrap",
+                )}
+            >
                 <Chip active={!filters.priority} onClick={() => onChange({ priority: "" })} count={facets.priorityAll}>
                     Toutes
                 </Chip>
@@ -460,7 +474,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                 {activeChips.map((c) => (
                     <span
                         key={c.key}
-                        className="inline-flex h-7 items-center gap-1 rounded-full border border-accent-200 bg-accent-50 pl-2.5 pr-1 text-xs font-medium text-accent-700"
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-accent-200 bg-accent-50 pl-2.5 pr-1 text-xs font-medium text-accent-700"
                     >
                         {c.label}
                         <button
@@ -474,7 +488,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     </span>
                 ))}
 
-                <div className="ml-auto flex items-center gap-3 pl-2">
+                <div className={cn("ml-auto flex shrink-0 items-center gap-3 pl-2", compact && "hidden")}>
                     {meta}
                     <span className="text-xs text-ink-3 tabular-nums" aria-live="polite">
                         <span className={cn("font-semibold", anyFilter ? "text-accent-600" : "text-ink")}>{nf.format(filteredCount)}</span>
@@ -582,7 +596,7 @@ function Chip({
             onClick={onClick}
             aria-pressed={active}
             className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors",
+                "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors",
                 FOCUS_RING,
                 active
                     ? "border-primary bg-primary text-primary-fg shadow-sm"

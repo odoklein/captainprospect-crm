@@ -35,6 +35,7 @@ import { formatCallbackDateTime } from "@/lib/utils/parseDateFromNote";
 import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";
 import type { ActionResult, Channel } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { HistoryJournal } from "@/components/sdr/history/HistoryJournal";
 
 // ============================================
 // TYPES
@@ -214,321 +215,92 @@ export default function SDRHistoryPage() {
         setUnifiedDrawerMissionName(undefined);
     };
 
-    const tableColumns: Column<HistoryAction>[] = [
-        {
-            key: "createdAt",
-            header: "Date / Heure",
-            width: "125px",
-            render: (_, row) => (
-                <span className="text-xs text-slate-700 font-medium whitespace-nowrap">
-                    {formatActionDateTime(row.createdAt)}
-                </span>
-            ),
-        },
-        {
-            key: "contact",
-            header: "Contact / Société",
-            render: (_, row) => {
-                const name = row.contactName || row.companyName || "—";
-                return (
-                    <div className="flex items-center gap-2.5">
-                        <div
-                            className={cn(
-                                "w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border",
-                                row.contactId ? "bg-primary-50 border-primary-100 text-primary-600" : "bg-slate-50 border-slate-200 text-slate-500"
-                            )}
-                        >
-                            {row.contactId ? <User className="w-3.5 h-3.5" /> : <Building2 className="w-3.5 h-3.5" />}
-                        </div>
-                        <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 text-xs truncate max-w-[180px]">{name}</p>
-                            <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500">
-                                {row.companyName && row.contactName && (
-                                    <span className="truncate max-w-[130px]">{row.companyName}</span>
-                                )}
-                                {row.phone && (
-                                    <span className="text-slate-400 font-mono text-[10px] truncate max-w-[110px]">· {row.phone}</span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                );
-            },
-        },
-        {
-            key: "result",
-            header: "Statut",
-            width: "130px",
-            render: (_, row) => (
-                <Badge
-                    size="xs"
-                    className={cn(
-                        "font-medium border whitespace-nowrap",
-                        RESULT_BADGE_COLORS[row.result] ?? "bg-slate-100 text-slate-600 border-slate-200"
-                    )}
-                >
-                    {row.resultLabel}
-                </Badge>
-            ),
-        },
-        {
-            key: "channel",
-            header: "Canal",
-            width: "90px",
-            render: (_, row) => {
-                const Icon = CHANNEL_ICONS[row.channel as Channel] ?? Phone;
-                const label = CHANNEL_LABELS[row.channel as Channel] ?? row.channel;
-                return (
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-600 whitespace-nowrap">
-                        <Icon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        {label}
-                    </span>
-                );
-            },
-        },
-        {
-            key: "mission",
-            header: "Mission / Campagne",
-            render: (_, row) => (
-                <span className="text-xs text-slate-600 truncate max-w-[140px] block" title={row.missionName || row.campaignName || ""}>
-                    {row.missionName || row.campaignName || "—"}
-                </span>
-            ),
-        },
-        {
-            key: "note",
-            header: "Note",
-            render: (_, row) => {
-                const displayNote = row.note;
-                if (!displayNote) {
-                    return <span className="text-xs text-slate-300">—</span>;
-                }
-                return (
-                    <div className="max-w-[180px]">
-                        <p className="text-xs text-slate-500 truncate italic" title={displayNote}>
-                            &quot;{displayNote}&quot;
-                        </p>
-                    </div>
-                );
-            },
-        },
-        {
-            key: "callbackDate",
-            header: "Rappel",
-            width: "120px",
-            render: (_, row) =>
-                row.callbackDate ? (
-                    <span className="text-xs text-slate-700 whitespace-nowrap">{formatCallbackDateTime(row.callbackDate)}</span>
-                ) : (
-                    <span className="text-xs text-slate-300">—</span>
-                ),
-        },
-        {
-            key: "duration",
-            header: "Durée",
-            align: "right",
-            width: "70px",
-            render: (_, row) =>
-                row.duration != null ? (
-                    <span className="text-xs text-slate-600 font-mono">{formatDuration(row.duration)}</span>
-                ) : (
-                    <span className="text-xs text-slate-300">—</span>
-                ),
-        },
-        {
-            key: "actions",
-            header: "",
-            align: "right",
-            width: "48px",
-            render: (_, row) => {
-                if (!row.companyId) {
-                    return (
-                        <span className="text-xs text-slate-300" title="Fiche non disponible (sans société)">
-                            —
-                        </span>
-                    );
-                }
-                return (
-                    <button
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            openDrawer(row);
-                        }}
-                        title="Voir la fiche"
-                        className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-400 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-600 transition-colors ml-auto"
-                    >
-                        <Eye className="w-3.5 h-3.5" />
-                    </button>
-                );
-            },
-        },
-    ];
-
-    if (isLoading && actions.length === 0) {
-        return (
-            <div className="space-y-6 p-2">
-                <div className="h-24 rounded-2xl bg-slate-100 animate-pulse" />
-                <TableSkeleton columns={7} rows={10} className="rounded-2xl" />
-            </div>
-        );
-    }
+    const filterSelect =
+        "h-10 cursor-pointer appearance-none rounded-control border border-line bg-surface pl-3 pr-8 text-[14px] text-ink transition-colors duration-150 hover:bg-surface-2/60 focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/12";
+    const selectWrap = (label: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
+        <label className="relative inline-flex">
+            <span className="sr-only">{label}</span>
+            <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(filterSelect, value && "border-primary-300 bg-primary-50/50 font-medium")}>
+                {options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                        {o.label}
+                    </option>
+                ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.75} absoluteStrokeWidth className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-4" aria-hidden />
+        </label>
+    );
 
     return (
-        <div className="space-y-6 animate-fade-in p-2">
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3.5">
-                        <div className="w-10 h-10 rounded-xl bg-primary-50 border border-primary-100 flex items-center justify-center">
-                            <History className="w-5 h-5 text-primary-600" />
-                        </div>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-lg font-bold text-slate-900 tracking-tight">Historique des actions</h1>
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200/60">
-                                    {actions.length}
-                                </span>
+        <div className="mx-auto w-full max-w-[1120px] space-y-6 animate-fade-in">
+            {/* One row of filters: period, mission, status, channel, refresh */}
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative" ref={dateFilterRef}>
+                    <button
+                        type="button"
+                        onClick={() => setDateFilterOpen((o) => !o)}
+                        aria-expanded={dateFilterOpen}
+                        aria-haspopup="dialog"
+                        className="inline-flex h-10 items-center gap-2 rounded-control border border-transparent bg-surface px-3.5 text-[14px] font-medium text-ink shadow-edge transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                        <Calendar size={16} strokeWidth={1.75} absoluteStrokeWidth className="text-ink-3" aria-hidden />
+                        {dateRange.preset ? PRESET_LABELS[dateRange.preset] : "Plage de dates"}
+                        <ChevronDown size={16} strokeWidth={1.75} absoluteStrokeWidth className={cn("text-ink-4 transition-transform duration-200", dateFilterOpen && "rotate-180")} aria-hidden />
+                    </button>
+                    {dateFilterOpen && (
+                        <>
+                            <div className="fixed inset-0 z-40" aria-hidden onClick={() => setDateFilterOpen(false)} />
+                            <div className="absolute left-0 top-full z-50 mt-2 w-[min(360px,calc(100vw-2rem))]">
+                                <DateRangeFilter value={dateRange} onChange={setDateRange} onClose={() => setDateFilterOpen(false)} isOpen={true} />
                             </div>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Suivi de vos appels, emails et qualifications avec accès direct aux fiches
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => fetchHistory()}
-                            disabled={isLoading}
-                            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 gap-1.5 h-8 text-xs font-medium"
-                        >
-                            {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                            Actualiser
-                        </Button>
-                    </div>
+                        </>
+                    )}
                 </div>
+                {selectWrap("Mission", selectedMissionId, setSelectedMissionId, [{ value: "", label: "Toutes les missions" }, ...missions.map((m) => ({ value: m.id, label: m.name }))])}
+                {selectWrap("Statut", selectedResult, setSelectedResult, [
+                    { value: "", label: "Tous les statuts" },
+                    ...(Object.entries(ACTION_RESULT_LABELS) as [ActionResult, string][]).map(([value, label]) => ({ value, label })),
+                ])}
+                {selectWrap("Canal", selectedChannel, setSelectedChannel, [
+                    { value: "", label: "Tous les canaux" },
+                    ...(Object.entries(CHANNEL_LABELS) as [Channel, string][]).map(([value, label]) => ({ value, label })),
+                ])}
+                <span className="ms-auto text-[13px] text-ink-3 tabular-nums">
+                    {actions.length} action{actions.length > 1 ? "s" : ""}
+                </span>
+                <button
+                    type="button"
+                    onClick={() => fetchHistory()}
+                    disabled={isLoading}
+                    aria-label="Actualiser"
+                    title="Actualiser"
+                    className="grid size-10 place-items-center rounded-control text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                    {isLoading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <RefreshCw size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />}
+                </button>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-3 sm:px-4 sm:py-3">
-                <div className="flex flex-col gap-2.5">
-                    <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-xs font-semibold text-slate-700">
-                        <Filter className="w-3.5 h-3.5 text-primary-600" />
-                        <span>Filtres de recherche</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        <div className="relative space-y-1" ref={dateFilterRef}>
-                            <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Période</label>
-                            <button
-                                type="button"
-                                onClick={() => setDateFilterOpen((o) => !o)}
-                                className="flex items-center gap-2 w-full h-8 px-2.5 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg hover:border-slate-300 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-400"
-                            >
-                                <Calendar className="w-3.5 h-3.5 text-primary-500 shrink-0" />
-                                <span className="truncate">{dateRange.preset ? PRESET_LABELS[dateRange.preset] : "Plage de dates"}</span>
-                                <ChevronDown className={cn("w-3 h-3 text-slate-400 ml-auto shrink-0", dateFilterOpen && "rotate-180")} />
-                            </button>
-                            {dateFilterOpen && (
-                                <>
-                                    <div className="fixed inset-0 z-40" aria-hidden onClick={() => setDateFilterOpen(false)} />
-                                    <div className="absolute left-0 top-full mt-1 z-50 right-0 max-w-[calc(100vw-2rem)]">
-                                        <DateRangeFilter
-                                            value={dateRange}
-                                            onChange={setDateRange}
-                                            onClose={() => setDateFilterOpen(false)}
-                                            isOpen={true}
-                                        />
-                                    </div>
-                                </>
-                            )}
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Mission</label>
-                            <select
-                                value={selectedMissionId}
-                                onChange={(e) => setSelectedMissionId(e.target.value)}
-                                className="w-full h-8 px-2.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-400 cursor-pointer"
-                            >
-                                <option value="">Toutes les missions</option>
-                                {missions.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Statut</label>
-                            <select
-                                value={selectedResult}
-                                onChange={(e) => setSelectedResult(e.target.value)}
-                                className="w-full h-8 px-2.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-400 cursor-pointer"
-                            >
-                                <option value="">Tous les statuts</option>
-                                {(Object.entries(ACTION_RESULT_LABELS) as [ActionResult, string][]).map(([value, label]) => (
-                                    <option key={value} value={value}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Canal</label>
-                            <select
-                                value={selectedChannel}
-                                onChange={(e) => setSelectedChannel(e.target.value)}
-                                className="w-full h-8 px-2.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-400 cursor-pointer"
-                            >
-                                <option value="">Tous les canaux</option>
-                                {(Object.entries(CHANNEL_LABELS) as [Channel, string][]).map(([value, label]) => (
-                                    <option key={value} value={value}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
+            {isLoading && actions.length === 0 ? (
+                <div className="space-y-2" aria-busy="true" aria-label="Chargement de l'historique">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} className="h-14 animate-pulse rounded-panel bg-surface-2" />
+                    ))}
                 </div>
-            </div>
-
-            {fetchError ? (
-                <EmptyState
-                    icon={RefreshCw}
-                    title={fetchError}
-                    description="Vérifiez votre connexion et réessayez."
-                    action={
-                        <Button variant="secondary" onClick={() => { setFetchError(null); fetchHistory(); }} className="gap-2">
-                            <RefreshCw className="w-4 h-4" />
-                            Réessayer
-                        </Button>
-                    }
-                />
+            ) : fetchError ? (
+                <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
+                    <p className="text-[16px] font-semibold text-ink">{fetchError}</p>
+                    <p className="mt-1 text-[14px] text-ink-3">Vérifiez votre connexion, puis réessayez.</p>
+                    <Button variant="secondary" onClick={() => { setFetchError(null); fetchHistory(); }} className="mt-4 gap-2">
+                        <RefreshCw className="size-4" /> Réessayer
+                    </Button>
+                </div>
             ) : actions.length === 0 ? (
-                <Card className="text-center py-16 border-dashed border-2 bg-slate-50/50">
-                    <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] ring-1 ring-slate-100">
-                        <History className="w-10 h-10 text-primary-500" />
-                    </div>
-                    <h3 className="text-xl font-bold text-slate-900">Aucune action</h3>
-                    <p className="text-slate-500 mt-2 max-w-sm mx-auto">
-                        Aucune action ne correspond à ces filtres. Modifiez les critères ou lancez des appels pour voir votre historique.
-                    </p>
-                </Card>
-            ) : (
-                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden">
-                    <DataTable
-                        density="compact"
-                        data={actions}
-                        columns={tableColumns}
-                        keyField={(row) => row.id}
-                        searchable
-                        searchPlaceholder="Rechercher contact, société, numéro, note..."
-                        searchFields={["contactName", "companyName", "phone", "note", "resultLabel", "campaignName", "missionName"]}
-                        pagination
-                        pageSize={20}
-                        emptyMessage="Aucune action avec ces filtres."
-                        onRowClick={(row) => row.companyId && openDrawer(row)}
-                        getRowClassName={() => "cursor-pointer hover:bg-slate-50/80"}
-                    />
+                <div className="rounded-card border border-dashed border-line px-6 py-14 text-center">
+                    <p className="text-[18px] font-semibold text-ink">Aucune action sur cette période</p>
+                    <p className="mx-auto mt-1 max-w-[44ch] text-[14px] text-ink-3 text-pretty">Changez la période ou les filtres. Chaque appel, email et statut que vous enregistrez s&apos;ajoute ici.</p>
                 </div>
+            ) : (
+                <HistoryJournal actions={actions} onOpen={(a) => openDrawer(a as HistoryAction)} />
             )}
 
             {unifiedDrawerOpen && unifiedDrawerCompanyId && (

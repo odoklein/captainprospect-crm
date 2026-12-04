@@ -56,6 +56,9 @@ const nextConfig: NextConfig = {
       { source: "/manager/emailing", destination: "/manager/emails/campaigns", permanent: false },
       { source: "/manager/emails/contacts", destination: "/manager/emails/sequences", permanent: false },
       { source: "/sdr/email", destination: "/sdr/emails/inbox", permanent: false },
+      // SDR shell: the calling cockpit replaces the SDR home page and Mode Focus.
+      { source: "/sdr", destination: "/sdr/action", permanent: false },
+      { source: "/sdr/focus", destination: "/sdr/action", permanent: false },
       { source: "/client/portal/email", destination: "/client/portal/emailing?tab=sent", permanent: false },
     ];
   },

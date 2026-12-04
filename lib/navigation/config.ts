@@ -45,7 +45,6 @@ import {
   Settings2,
   Tag,
   ListChecks,
-  Crosshair,
   Headphones,
   MessageSquareText,
 } from "lucide-react";
@@ -239,18 +238,9 @@ export const MANAGER_NAV: NavSection[] = [
 // SDR NAVIGATION — Grouped Sections
 // ============================================
 
+// The SDR shell shows this as a 5-destination rail (components/layout/SdrRail.tsx);
+// this list still feeds the search. Accueil and Mode Focus redirect to Appeler.
 export const SDR_NAV: NavSection[] = [
-  {
-    // No title — home
-    items: [
-      {
-        href: "/sdr",
-        icon: LayoutDashboard,
-        label: "Accueil",
-        permission: "pages.dashboard",
-      },
-    ],
-  },
   {
     title: "Activité",
     items: [
@@ -258,12 +248,6 @@ export const SDR_NAV: NavSection[] = [
         href: "/sdr/action",
         icon: Phone,
         label: "Appeler",
-        permission: "pages.action",
-      },
-      {
-        href: "/sdr/focus",
-        icon: Crosshair,
-        label: "Mode Focus",
         permission: "pages.action",
       },
       {

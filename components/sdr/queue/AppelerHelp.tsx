@@ -125,20 +125,24 @@ export function AppelerGuide({
 
 const GROUPS: { title: string; rows: [React.ReactNode, string][] }[] = [
     {
-        title: "Dans la liste",
+        title: "Dans la file",
         rows: [
             [<Kbd key="s">/</Kbd>, "Rechercher (nom, société, numéro, note)"],
-            [<><Kbd>J</Kbd> <Kbd>K</Kbd></>, "Prospect suivant / précédent (ou ↓ ↑)"],
-            [<Kbd key="e">Entrée</Kbd>, "Ouvrir le prospect dans le panneau"],
+            [<><Kbd>J</Kbd> <Kbd>K</Kbd></>, "Prospect suivant, précédent"],
+            [<><Kbd>↓</Kbd> <Kbd>↑</Kbd></>, "Parcourir les lignes de la file"],
+            [<Kbd key="e">Entrée</Kbd>, "Ouvrir le prochain prospect"],
+            [<Kbd key="b">B</Kbd>, "Lire le brief de la mission"],
         ],
     },
     {
-        title: "Dans le panneau",
+        title: "Sur la fiche",
         rows: [
-            [<><Kbd>1</Kbd>–<Kbd>6</Kbd></>, "Choisir le résultat de l'appel"],
-            [<><Kbd>Ctrl</Kbd> + <Kbd>Entrée</Kbd></>, "Enregistrer et passer au suivant (même depuis la note)"],
-            [<><Kbd>←</Kbd> <Kbd>→</Kbd></>, "Changer d'onglet (Appel, Script, SMS) une fois un onglet sélectionné"],
-            [<Kbd key="esc">Échap</Kbd>, "Fermer le panneau"],
+            [<Kbd key="c">C</Kbd>, "Appeler le numéro affiché"],
+            [<><Kbd>1</Kbd> à <Kbd>6</Kbd></>, "Choisir le résultat (NRP et Barrage passent au suivant)"],
+            [<><Kbd>Ctrl</Kbd> + <Kbd>Entrée</Kbd></>, "Enregistrer et passer au suivant, même depuis la note"],
+            [<Kbd key="m">E</Kbd>, "Écrire un email"],
+            [<><Kbd>←</Kbd> <Kbd>→</Kbd></>, "Changer d'onglet (Appel, Script, Messages, Fiche)"],
+            [<Kbd key="esc">Échap</Kbd>, "Fermer la fiche"],
         ],
     },
 ];
@@ -160,9 +164,6 @@ export function AppelerShortcutsSheet({ open, onClose }: { open: boolean; onClos
                         </dl>
                     </section>
                 ))}
-                <p className="text-[12px] text-ink-3">
-                    Le Mode Focus a ses propres raccourcis (appeler, passer, pause) : <Kbd>?</Kbd> pendant une session.
-                </p>
                 <p className="text-[12px] text-ink-3">
                     « Appeler » ouvre la mauvaise application ?{" "}
                     <a

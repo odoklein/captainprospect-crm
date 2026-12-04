@@ -29,6 +29,8 @@ import {
     Play,
     Ellipsis,
     Keyboard,
+    Rows3,
+    PanelsLeftRight,
 } from "lucide-react";
 import { isCallActive, useIslandExtra, useSoftphone, type IslandAction } from "@/components/telephony/SoftphoneProvider";
 import { useCallQualified } from "@/components/telephony/PostCallSuggestion";
@@ -46,6 +48,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { AbsentsToTreatButton, ABSENTS_TO_TREAT_QUERY_KEY, type AbsentToTreat } from "@/components/sdr/AbsentsToTreat";
 import { BriefBanner, BriefButton, BriefSheet, HEADER_CONTROL, useMissionBrief } from "@/components/sdr/MissionBrief";
 import { MyTasksButton } from "@/components/sdr/MyTasksButton";
+import { EmptyStage, EndOfDayCard, MissionCard, QueueList, type RowHint } from "@/components/sdr/cockpit/Cockpit";
+import { useSdrShell } from "@/components/layout/SdrShellContext";
+import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
+import { shortLabel } from "@/components/drawers/ResultPicker";
+import { relativeDay } from "@/components/drawers/ProspectFiche";
 import { briefUpdatedLabel } from "@/components/missions/brief/BriefText";
 import { DEFAULT_QUEUE_FILTERS, hasAnyQueueFilter, matchesQueueFilters, prepareSearch, type QueueFilters } from "@/lib/sdr-queue/queue-filters";
 import type { PausedSummary } from "@/lib/sdr-queue/cooldown";
@@ -243,6 +250,17 @@ function pausedSentence(paused: PausedSummary | null, type: "contact" | "company
         ? `${count} sociétés déjà appelées dans les dernières 24 h sont en pause : elles reviennent automatiquement, la première ${when}.`
         : `1 société déjà appelée dans les dernières 24 h est en pause : elle revient automatiquement ${when}.`;
 }
+/** « à 14:30 » today, « demain 09:00 », else « jeu. 12 ». */
+function callbackWhen(d: Date): string {
+    const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const today = new Date();
+    const tomorrow = new Date();
+    tomorrow.setDate(today.getDate() + 1);
+    if (d.toDateString() === today.toDateString()) return `à ${time}`;
+    if (d.toDateString() === tomorrow.toDateString()) return `demain ${time}`;
+    return d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+}
+
 /** Orange warning: this number was already dialed for another contact of the company. */
 function sharedPhoneLabel(call: NonNullable<NextActionData["sharedPhoneCall"]>, currentUserId?: string): string {
     const when = new Date(call.calledAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -488,6 +506,32 @@ export default function SDRActionPage() {
     // Mission brief (read panel) and « Nouveau brief » banner dismissed for this visit
     const [briefOpen, setBriefOpen] = useState(false);
     const [briefBannerHidden, setBriefBannerHidden] = useState(false);
+    // Layout: the cockpit (queue + prospect at the centre) or the full table (multi-select).
+    const [layout, setLayoutState] = useState<"cockpit" | "table">(() => {
+        try {
+            return typeof window !== "undefined" && localStorage.getItem("sdr_calling_layout") === "table" ? "table" : "cockpit";
+        } catch {
+            return "cockpit";
+        }
+    });
+    const setLayout = (next: "cockpit" | "table") => {
+        setLayoutState(next);
+        try {
+            localStorage.setItem("sdr_calling_layout", next);
+        } catch {
+            /* remembered for this visit only */
+        }
+    };
+    // The cockpit sizes the docked pane to fill everything right of the queue (globals.css).
+    useEffect(() => {
+        if (layout !== "cockpit") return;
+        document.documentElement.dataset.sdrCockpit = "";
+        return () => {
+            delete document.documentElement.dataset.sdrCockpit;
+        };
+    }, [layout]);
+    const { pace } = useSdrPace();
+    const { report: shellReport } = useSdrShell();
     const missionBrief = useMissionBrief(selectedMissionId);
     const openBrief = () => {
         setBriefOpen(true);
@@ -1338,8 +1382,396 @@ export default function SDRActionPage() {
         setBriefBannerHidden(false);
     };
 
+    // ── Queue position, row hints, keys ────────────────────────────────────────
+    const activeIndex = drawerRow ? filteredQueueItems.findIndex((r) => queueRowKey(r) === queueRowKey(drawerRow)) : -1;
+    const queueNav = {
+        index: activeIndex,
+        total: filteredQueueItems.length,
+        onPrev: activeIndex > 0 ? () => openDrawerForRow(filteredQueueItems[activeIndex - 1]) : undefined,
+        onNext:
+            activeIndex >= 0 && activeIndex < filteredQueueItems.length - 1
+                ? () => openDrawerForRow(filteredQueueItems[activeIndex + 1])
+                : activeIndex < 0 && filteredQueueItems.length > 0
+                  ? () => openDrawerForRow(filteredQueueItems[0])
+                  : undefined,
+    };
+
+    /** One short hint per row: a missed meeting, a callback, else the last result, else « Jamais appelé ». */
+    const rowHint = (row: QueueItem): RowHint => {
+        if (row.priority === "ABSENT_RDV") return { text: "Absent au RDV", tone: "danger" };
+        const last = row.lastAction;
+        if (last && isCallbackResult(last.result) && last.callbackDate) {
+            const d = new Date(last.callbackDate);
+            return { text: `Rappel ${callbackWhen(d)}`, tone: d.getTime() < Date.now() ? "danger" : "warning" };
+        }
+        if (last) return { text: `${shortLabel(statusLabels[last.result] ?? last.result)} ${relativeDay(last.createdAt)}`, tone: "neutral" };
+        if (row.hasContactInfo === false) return { text: "Sans numéro", tone: "neutral" };
+        return { text: "Jamais appelé", tone: "success" };
+    };
+
+    // Cockpit keys, outside text fields and dialogs: J / K next and previous, Entrée opens the next, B the brief.
+    useEffect(() => {
+        if (layout !== "cockpit") return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+            const el = e.target as HTMLElement | null;
+            if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+            if (document.querySelector('[aria-modal="true"]')) return;
+            const key = e.key.toLowerCase();
+            if (key === "j" && queueNav.onNext) {
+                e.preventDefault();
+                queueNav.onNext();
+            } else if (key === "k" && queueNav.onPrev) {
+                e.preventDefault();
+                queueNav.onPrev();
+            } else if (key === "b" && selectedMissionId) {
+                e.preventDefault();
+                openBrief();
+            } else if (e.key === "Enter" && !unifiedDrawerOpen && filteredQueueItems[0] && el?.tagName !== "BUTTON" && el?.tagName !== "A") {
+                e.preventDefault();
+                openDrawerForRow(filteredQueueItems[0]);
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    });
+
+    // ── Shared pieces of both layouts ─────────────────────────────────────────
+    const autoButton = (
+        <button
+            type="button"
+            onClick={() => (autoMode ? stopAutoMode() : startAutoMode())}
+            disabled={!softphoneOn || filteredQueueItems.length === 0}
+            aria-pressed={autoMode}
+            title={
+                softphoneOn
+                    ? "Ouvre chaque prospect de la liste et l'appelle automatiquement"
+                    : "Disponible avec le téléphone intégré au CRM"
+            }
+            className={cn(
+                HEADER_CONTROL,
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100",
+                autoMode ? "bg-primary text-primary-fg hover:bg-primary-hover" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
+            )}
+        >
+            {autoMode ? <Pause size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden /> : <Play size={16} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />}
+            {autoMode ? "Arrêter l'auto" : "Mode auto"}
+        </button>
+    );
+    const moreMenu = (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label="Plus d'actions"
+                    title="Plus d'actions"
+                    className={cn(HEADER_CONTROL, "w-9 justify-center ps-0 pe-0 bg-surface text-ink-3 hover:bg-surface-2 hover:text-ink data-[state=open]:bg-surface-2 data-[state=open]:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2")}
+                >
+                    {isSyncingCalls ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Ellipsis size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />}
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onSelect={() => refreshQueue()}>
+                    <RefreshCw /> Actualiser la liste
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShowStatsModal(true)}>
+                    <BarChart2 /> Statistiques
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setLayout(layout === "cockpit" ? "table" : "cockpit")}>
+                    {layout === "cockpit" ? <Rows3 /> : <PanelsLeftRight />}
+                    {layout === "cockpit" ? "Vue tableau (sélection multiple)" : "Vue poste d'appel"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openShortcuts}>
+                    <Keyboard /> Raccourcis clavier
+                    <span className="ml-auto pl-3 text-xs text-ink-4">?</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={isSyncingCalls} onSelect={() => void handleSyncCalls()}>
+                    <PhoneCall />
+                    <span className="min-w-0 flex-1">
+                        Récupérer les appels Allo
+                        <span className="block text-xs text-ink-4">
+                            {syncResult ? `${syncResult.enriched} mis à jour sur ${syncResult.total}` : "Résumés et transcriptions des dernières 24 h"}
+                        </span>
+                    </span>
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+    const paneEl = (
+        <>
+        {/* Unified Action Drawer — mount only when open to avoid heavy effects when closed */}
+        {unifiedDrawerOpen && unifiedDrawerCompanyId && (
+                <UnifiedActionDrawer
+                    isOpen={unifiedDrawerOpen}
+                    onClose={closeUnifiedDrawer}
+                    // Beside the list, not over it: the next row stays visible and clickable.
+                    docked
+                    queueNav={queueNav}
+                    script={
+                        unifiedDrawerMissionId ? (
+                            (vars) => <ScriptCompanionContent missionId={unifiedDrawerMissionId} campaignId={drawerRow?.campaignId ?? null} vars={vars} inPane />
+                        ) : undefined
+                    }
+                    contactId={unifiedDrawerContactId}
+                    companyId={unifiedDrawerCompanyId}
+                    missionId={unifiedDrawerMissionId}
+                    missionName={unifiedDrawerMissionName}
+                    telephonyCallId={autoMode ? autoCallId : undefined}
+                    enableGooglePhoneLookup
+                    clientBookingUrl={unifiedDrawerClientBookingUrl || undefined}
+                    clientInterlocuteurs={unifiedDrawerInterlocuteurs}
+                    preferredInterlocuteurId={drawerRow?.preferredInterlocuteurId ?? null}
+                    preferredInterlocuteurIds={drawerRow?.preferredInterlocuteurIds ?? null}
+                    onBookingDialogOpenChange={setUnifiedBookingDialogOpen}
+                    onAlloDialogOpenChange={setUnifiedAlloDialogOpen}
+                    onContactSelect={(newContactId) => {
+                        setUnifiedDrawerContactId(newContactId);
+                    }}
+                    onActionRecorded={() => {
+                        guide.mark("saved");
+                        const rowKey = unifiedDrawerContactId ?? unifiedDrawerCompanyId ?? "";
+                        if (rowKey) {
+                            queryClient.invalidateQueries({ queryKey: queueQueryKey });
+                            setActionsCompleted((c) => c + 1);
+                        }
+                        // Mode auto: the result is saved, next row (computed before the queue refreshes).
+                        if (autoMode && !autoCallActive) openAutoRow(autoRowKey);
+                        refreshQueue();
+                    }}
+                    onProspectAdded={() => {
+                        queryClient.invalidateQueries({ queryKey: queueQueryKey });
+                        refreshQueue();
+                    }}
+                    onReopen={(companyId, contactId) => {
+                        const row = queueItems.find((r) => r.companyId === companyId && (r.contactId ?? null) === contactId);
+                        if (row) openDrawerForRow(row);
+                        else {
+                            setUnifiedDrawerCompanyId(companyId);
+                            setUnifiedDrawerContactId(contactId);
+                        }
+                    }}
+                    onOpenCompany={(companyId, contactId) => {
+                        setUnifiedDrawerCompanyId(companyId);
+                        setUnifiedDrawerContactId(contactId ?? null);
+                    }}
+                    onValidateAndNext={() => {
+                        // Mode auto already moved on when the result was recorded.
+                        if (autoMode) return;
+                        if (!drawerRow) return;
+                        const key = queueRowKey(drawerRow);
+                        const idx = filteredQueueItems.findIndex((row) => queueRowKey(row) === key);
+                        queryClient.invalidateQueries({ queryKey: queueQueryKey });
+                        setActionsCompleted((c) => c + 1);
+                        if (idx >= 0 && idx < filteredQueueItems.length - 1) {
+                            const nextRow = filteredQueueItems[idx + 1];
+                            openDrawerForRow(nextRow);
+                        } else {
+                            closeUnifiedDrawer();
+                        }
+                        refreshQueue();
+                    }}
+                />
+            )
+        }
+        </>
+    );
+    const overlaysEl = (
+        <>
+        {/* Stats modal: summary + list of contacts with status (click to open drawer) */}
+        <Modal
+            isOpen={showStatsModal}
+            onClose={() => setShowStatsModal(false)}
+            title="Statistiques"
+            description={selectedMissionId ? (missions.find((m) => m.id === selectedMissionId)?.name ?? "") + (selectedListId ? `, ${filteredLists.find((l) => l.id === selectedListId)?.name ?? ""}` : "") : "Sélectionnez une mission"}
+            size="xl"
+        >
+            <ActionStatsModalBody
+                items={filteredQueueItems}
+                loading={false}
+                statusLabels={statusLabels}
+                onRowClick={(row) => {
+                    openDrawerForRow(row);
+                    setShowStatsModal(false);
+                }}
+                priorityLabels={PRIORITY_LABELS}
+                resultIconMap={RESULT_ICON_MAP}
+                queueRowKey={queueRowKey}
+            />
+        </Modal>
+        <BriefSheet
+            open={briefOpen}
+            onOpenChange={setBriefOpen}
+            brief={missionBrief.brief}
+            missionName={currentMission?.name ?? "Mission"}
+        />
+
+        {/* Number contacted recently: confirm before calling (or copying) it again */}
+        <AlreadyContactedModal
+            isOpen={!!alreadyContactedModalInfo}
+            onClose={() => setAlreadyContactedModalInfo(null)}
+            onConfirm={handleAlreadyContactedConfirm}
+            onOpenDetails={handleAlreadyContactedOpenDetails}
+            info={alreadyContactedModalInfo}
+        />
+        <AppelerShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        </>
+    );
+
+    // ========== COCKPIT: queue on the left, the prospect at the centre ==========
+    if (layout === "cockpit") {
+        const nextRow = filteredQueueItems[0] ?? null;
+        const now = Date.now();
+        const callbacksDue = filteredQueueItems.filter((r) => r.lastAction && isCallbackResult(r.lastAction.result) && r.lastAction.callbackDate && new Date(r.lastAction.callbackDate).getTime() <= now).length;
+        const paceLine = pace
+            ? pace.goalReached
+                ? "Objectif du jour atteint"
+                : pace.status === "ON_TRACK"
+                  ? pace.aheadBy > 0
+                      ? `${pace.aheadBy} appel${pace.aheadBy > 1 ? "s" : ""} d'avance`
+                      : "Dans le rythme"
+                  : `En retard de ${pace.behindBy} appel${pace.behindBy > 1 ? "s" : ""}`
+            : null;
+        const emptyQueue = (
+            <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
+                <p className="text-[16px] font-semibold text-ink text-balance">{emptyTableReason.title}</p>
+                <p className="mx-auto mt-2 max-w-[48ch] text-[14px] text-ink-3 text-pretty">{emptyTableDescription}</p>
+                <div className="mt-5 flex justify-center gap-2">
+                    {emptyTableReason.switchToType ? (
+                        <Button variant="primary" onClick={() => patchTableFilters({ type: emptyTableReason.switchToType!.type })}>
+                            {emptyTableReason.switchToType.type === "company" ? "Voir les sociétés" : "Voir les contacts"} ({emptyTableReason.switchToType.count})
+                        </Button>
+                    ) : hasTableFiltersActive ? (
+                        <Button variant="secondary" onClick={clearTableFilters} className="gap-2">
+                            <RotateCcw className="size-4" /> Réinitialiser les filtres
+                        </Button>
+                    ) : selectedMissionId ? (
+                        <Button variant="secondary" onClick={() => refreshQueue()} className="gap-2">
+                            <RefreshCw className="size-4" /> Actualiser
+                        </Button>
+                    ) : null}
+                </div>
+            </div>
+        );
+        return (
+            <div className="flex h-full min-h-0">
+                <aside aria-label="File d'appels" className="flex w-[var(--cp-queue-w,380px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
+                    <div className="space-y-2 p-3">
+                        {shellReport?.due && !shellReport.submitted && <EndOfDayCard done={pace?.callsDone ?? actionsCompleted} onOpen={shellReport.open} />}
+                        <MissionCard
+                            picker={
+                                selectableMissions.length > 0 ? (
+                                    <ContextSelect
+                                        label="Mission"
+                                        value={selectedMissionId ?? ""}
+                                        onChange={changeMission}
+                                        options={selectableMissions.map((m) => ({ value: m.id, label: m.client?.name && m.client.name !== m.name ? `${m.name} (${m.client.name})` : m.name }))}
+                                        className="w-full max-w-none"
+                                    />
+                                ) : (
+                                    <p className="px-1 text-[14px] font-semibold text-ink">Aucune mission aujourd&apos;hui</p>
+                                )
+                            }
+                            done={pace?.callsDone ?? actionsCompleted}
+                            goal={pace?.dayQuota ?? 0}
+                            paceLine={paceLine}
+                            paceTone={pace ? (pace.goalReached || pace.status === "ON_TRACK" ? "success" : pace.status === "LATE" ? "danger" : "warning") : "neutral"}
+                            actions={
+                                <>
+                                    {selectedMissionId && <BriefButton unread={missionBrief.unread} onClick={openBrief} />}
+                                    <MyTasksButton />
+                                </>
+                            }
+                        />
+                    </div>
+                    <ActionQueueToolbar
+                        compact
+                        items={queueItems}
+                        filteredCount={filteredQueueItems.length}
+                        filters={tableFilters}
+                        onChange={(patch) => {
+                            patchTableFilters(patch);
+                            if (patch.result === "UNTOUCHED") refreshQueue();
+                        }}
+                        onReset={resetTableFilters}
+                        lists={filteredLists}
+                        listId={selectedListId}
+                        onListChange={setSelectedListId}
+                        statusLabels={statusLabels}
+                        priorityLabels={PRIORITY_LABELS}
+                        channelLabels={CHANNEL_LABELS}
+                    />
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2">
+                        <QueueList
+                            rows={filteredQueueItems.map((r) => ({
+                                key: queueRowKey(r),
+                                name: r._displayName ?? r.company.name,
+                                company: r.contactId ? r._companyName ?? r.company.name : null,
+                                hint: rowHint(r),
+                            }))}
+                            activeKey={unifiedDrawerOpen && drawerRow ? queueRowKey(drawerRow) : null}
+                            onOpen={(key) => {
+                                const row = filteredQueueItems.find((r) => queueRowKey(r) === key);
+                                if (row) openDrawerForRow(row);
+                            }}
+                            loading={queueInitialLoading || todayBlocksLoading}
+                            empty={<div className="px-3 py-6 text-center text-[13px] text-ink-3">{emptyTableReason.title}</div>}
+                        />
+                    </div>
+                    <footer className="flex items-center gap-1.5 border-t border-line-subtle px-3 py-2.5">
+                        {autoButton}
+                        <AbsentsToTreatButton onOpen={openAbsentFromButton} hideWhenEmpty />
+                        <span className="ms-auto text-[12px] text-ink-3 tabular-nums">{filteredQueueItems.length} à appeler</span>
+                        {moreMenu}
+                    </footer>
+                </aside>
+
+                <section aria-label="Prospect" className="relative min-w-0 flex-1">
+                    {!unifiedDrawerOpen && (
+                        <div className="flex h-full flex-col">
+                            {missionBrief.unread && !briefBannerHidden && currentMission && (
+                                <div className="mx-auto w-full max-w-[560px] px-8 pt-8">
+                                    <BriefBanner
+                                        missionName={currentMission.name}
+                                        updatedLabel={briefUpdatedLabel(missionBrief.brief?.updatedAt ?? null, missionBrief.brief?.updatedBy ?? null)}
+                                        onOpen={openBrief}
+                                        onDismiss={() => setBriefBannerHidden(true)}
+                                    />
+                                </div>
+                            )}
+                            <div className="min-h-0 flex-1">
+                                <EmptyStage
+                                    next={nextRow ? { name: nextRow._displayName ?? nextRow.company.name, company: nextRow.contactId ? nextRow._companyName ?? nextRow.company.name : null, hint: rowHint(nextRow), onOpen: () => openDrawerForRow(nextRow) } : null}
+                                    facts={[
+                                        { label: "À appeler", value: String(filteredQueueItems.length) },
+                                        { label: "Rappels dus", value: String(callbacksDue) },
+                                        { label: "Traités ici", value: String(actionsCompleted) },
+                                    ]}
+                                    canAuto={softphoneOn && filteredQueueItems.length > 0}
+                                    onAuto={startAutoMode}
+                                    empty={emptyQueue}
+                                />
+                            </div>
+                        </div>
+                    )}
+                </section>
+
+                {paneEl}
+                {overlaysEl}
+                {/* Says which prospect is on screen after a move (J / K, save and next). Always mounted. */}
+                <p role="status" className="sr-only">
+                    {unifiedDrawerOpen && drawerRow
+                        ? `${drawerRow._displayName ?? drawerRow.company.name}${drawerRow.contactId ? `, ${drawerRow._companyName ?? drawerRow.company.name}` : ""}, ${activeIndex + 1} sur ${filteredQueueItems.length}`
+                        : ""}
+                </p>
+            </div>
+        );
+    }
+
+    // ========== TABLE VIEW (multi-select, every column) ==========
     return (
-        <div className="space-y-3">
+        // The SDR shell gives /sdr/action a full-height frame: this view scrolls and pads itself.
+        <div className="h-full space-y-3 overflow-y-auto overscroll-contain px-5 py-5 lg:px-6">
             {/* Header — where I am (mission) and what I need around the list: brief, tasks, auto mode */}
             <header className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-1">
                 <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">Appeler</h1>
@@ -1360,59 +1792,8 @@ export default function SDRActionPage() {
                 <div className="ml-auto flex flex-wrap items-center gap-1.5">
                     {selectedMissionId && <BriefButton unread={missionBrief.unread} onClick={openBrief} />}
                     <MyTasksButton />
-                    <button
-                        type="button"
-                        onClick={() => (autoMode ? stopAutoMode() : startAutoMode())}
-                        disabled={!softphoneOn || filteredQueueItems.length === 0}
-                        aria-pressed={autoMode}
-                        title={
-                            softphoneOn
-                                ? "Ouvre chaque prospect de la liste et l'appelle automatiquement"
-                                : "Disponible avec le téléphone intégré au CRM"
-                        }
-                        className={cn(
-                            HEADER_CONTROL,
-                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100",
-                            autoMode ? "bg-primary text-primary-fg hover:bg-primary-hover" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
-                        )}
-                    >
-                        {autoMode ? <Pause size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden /> : <Play size={16} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />}
-                        {autoMode ? "Arrêter l'auto" : "Mode auto"}
-                    </button>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <button
-                                type="button"
-                                aria-label="Plus d'actions"
-                                title="Plus d'actions"
-                                className={cn(HEADER_CONTROL, "w-9 justify-center ps-0 pe-0 bg-surface text-ink-3 hover:bg-surface-2 hover:text-ink data-[state=open]:bg-surface-2 data-[state=open]:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2")}
-                            >
-                                {isSyncingCalls ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Ellipsis size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />}
-                            </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-64">
-                            <DropdownMenuItem onSelect={() => refreshQueue()}>
-                                <RefreshCw /> Actualiser la liste
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setShowStatsModal(true)}>
-                                <BarChart2 /> Statistiques
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={openShortcuts}>
-                                <Keyboard /> Raccourcis clavier
-                                <span className="ml-auto pl-3 text-xs text-ink-4">?</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem disabled={isSyncingCalls} onSelect={() => void handleSyncCalls()}>
-                                <PhoneCall />
-                                <span className="min-w-0 flex-1">
-                                    Récupérer les appels Allo
-                                    <span className="block text-xs text-ink-4">
-                                        {syncResult ? `${syncResult.enriched} mis à jour sur ${syncResult.total}` : "Résumés et transcriptions des dernières 24 h"}
-                                    </span>
-                                </span>
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    {autoButton}
+                    {moreMenu}
                 </div>
             </header>
 
@@ -1446,8 +1827,6 @@ export default function SDRActionPage() {
             />
 
             {guide.visible && <AppelerGuide state={guide.state} onHide={guide.hide} onShortcuts={openShortcuts} />}
-            <AppelerShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-
             {/* Bulk delete bar */}
             {tableSelectedIds.size > 0 && (
                 <div className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface-2 px-3 py-2">
@@ -1559,116 +1938,8 @@ export default function SDRActionPage() {
                 )}
             </div>
 
-            {/* Unified Action Drawer — mount only when open to avoid heavy effects when closed */}
-            {unifiedDrawerOpen && unifiedDrawerCompanyId && (
-                    <UnifiedActionDrawer
-                        isOpen={unifiedDrawerOpen}
-                        onClose={closeUnifiedDrawer}
-                        // Beside the list, not over it: the next row stays visible and clickable.
-                        docked
-                        script={
-                            unifiedDrawerMissionId ? (
-                                (vars) => <ScriptCompanionContent missionId={unifiedDrawerMissionId} campaignId={drawerRow?.campaignId ?? null} vars={vars} inPane />
-                            ) : undefined
-                        }
-                        contactId={unifiedDrawerContactId}
-                        companyId={unifiedDrawerCompanyId}
-                        missionId={unifiedDrawerMissionId}
-                        missionName={unifiedDrawerMissionName}
-                        telephonyCallId={autoMode ? autoCallId : undefined}
-                        enableGooglePhoneLookup
-                        clientBookingUrl={unifiedDrawerClientBookingUrl || undefined}
-                        clientInterlocuteurs={unifiedDrawerInterlocuteurs}
-                        preferredInterlocuteurId={drawerRow?.preferredInterlocuteurId ?? null}
-                        preferredInterlocuteurIds={drawerRow?.preferredInterlocuteurIds ?? null}
-                        onBookingDialogOpenChange={setUnifiedBookingDialogOpen}
-                        onAlloDialogOpenChange={setUnifiedAlloDialogOpen}
-                        onContactSelect={(newContactId) => {
-                            setUnifiedDrawerContactId(newContactId);
-                        }}
-                        onActionRecorded={() => {
-                            guide.mark("saved");
-                            const rowKey = unifiedDrawerContactId ?? unifiedDrawerCompanyId ?? "";
-                            if (rowKey) {
-                                queryClient.invalidateQueries({ queryKey: queueQueryKey });
-                                setActionsCompleted((c) => c + 1);
-                            }
-                            // Mode auto: the result is saved, next row (computed before the queue refreshes).
-                            if (autoMode && !autoCallActive) openAutoRow(autoRowKey);
-                            refreshQueue();
-                        }}
-                        onProspectAdded={() => {
-                            queryClient.invalidateQueries({ queryKey: queueQueryKey });
-                            refreshQueue();
-                        }}
-                        onReopen={(companyId, contactId) => {
-                            const row = queueItems.find((r) => r.companyId === companyId && (r.contactId ?? null) === contactId);
-                            if (row) openDrawerForRow(row);
-                            else {
-                                setUnifiedDrawerCompanyId(companyId);
-                                setUnifiedDrawerContactId(contactId);
-                            }
-                        }}
-                        onOpenCompany={(companyId, contactId) => {
-                            setUnifiedDrawerCompanyId(companyId);
-                            setUnifiedDrawerContactId(contactId ?? null);
-                        }}
-                        onValidateAndNext={() => {
-                            // Mode auto already moved on when the result was recorded.
-                            if (autoMode) return;
-                            if (!drawerRow) return;
-                            const key = queueRowKey(drawerRow);
-                            const idx = filteredQueueItems.findIndex((row) => queueRowKey(row) === key);
-                            queryClient.invalidateQueries({ queryKey: queueQueryKey });
-                            setActionsCompleted((c) => c + 1);
-                            if (idx >= 0 && idx < filteredQueueItems.length - 1) {
-                                const nextRow = filteredQueueItems[idx + 1];
-                                openDrawerForRow(nextRow);
-                            } else {
-                                closeUnifiedDrawer();
-                            }
-                            refreshQueue();
-                        }}
-                    />
-                )
-            }
-
-            {/* Stats modal: summary + list of contacts with status (click to open drawer) */}
-            <Modal
-                isOpen={showStatsModal}
-                onClose={() => setShowStatsModal(false)}
-                title="Statistiques"
-                description={selectedMissionId ? (missions.find((m) => m.id === selectedMissionId)?.name ?? "") + (selectedListId ? `, ${filteredLists.find((l) => l.id === selectedListId)?.name ?? ""}` : "") : "Sélectionnez une mission"}
-                size="xl"
-            >
-                <ActionStatsModalBody
-                    items={filteredQueueItems}
-                    loading={false}
-                    statusLabels={statusLabels}
-                    onRowClick={(row) => {
-                        openDrawerForRow(row);
-                        setShowStatsModal(false);
-                    }}
-                    priorityLabels={PRIORITY_LABELS}
-                    resultIconMap={RESULT_ICON_MAP}
-                    queueRowKey={queueRowKey}
-                />
-            </Modal>
-            <BriefSheet
-                open={briefOpen}
-                onOpenChange={setBriefOpen}
-                brief={missionBrief.brief}
-                missionName={currentMission?.name ?? "Mission"}
-            />
-
-            {/* Number contacted recently: confirm before calling (or copying) it again */}
-            <AlreadyContactedModal
-                isOpen={!!alreadyContactedModalInfo}
-                onClose={() => setAlreadyContactedModalInfo(null)}
-                onConfirm={handleAlreadyContactedConfirm}
-                onOpenDetails={handleAlreadyContactedOpenDetails}
-                info={alreadyContactedModalInfo}
-            />
+            {paneEl}
+            {overlaysEl}
         </div>
     );
 }

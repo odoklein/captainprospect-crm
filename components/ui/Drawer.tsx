@@ -238,8 +238,12 @@ export function Drawer({
                         showCloseButton={showCloseButton}
                     />
                 )}
-                <div className={cn("min-h-0 flex-1 overflow-y-auto drawer-scrollbar", bodyClassName ?? "p-6")}>{children}</div>
-                {footer && <div className="shrink-0 border-t border-line-subtle bg-surface px-5 py-3">{footer}</div>}
+                <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain drawer-scrollbar", bodyClassName ?? "p-6")}>{children}</div>
+                {footer && (
+                    <div className="cp-pane-footer shrink-0 border-t border-line-subtle bg-surface px-5 py-3">
+                        <div className="cp-pane-footer-inner">{footer}</div>
+                    </div>
+                )}
             </div>
         );
     }

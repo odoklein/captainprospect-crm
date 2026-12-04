@@ -80,6 +80,11 @@ export function FloatingDockProvider({ children }: { children: ReactNode }) {
     );
 }
 
+/** The registered items, sorted: lets another surface (the SDR rail) render them instead of the dock. */
+export function useDockItems(): DockItem[] {
+    return useContext(ItemsContext);
+}
+
 /**
  * Shows `item` in the dock while the calling component is mounted. Pass null
  * to remove it. The item is re-registered on every render, so labels and

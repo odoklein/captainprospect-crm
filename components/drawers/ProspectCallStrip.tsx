@@ -104,6 +104,8 @@ export function ProspectCallStrip({
                         <button
                             type="button"
                             onClick={onCall}
+                            aria-keyshortcuts="C"
+                            title="Appeler (C)"
                             className={cn(pill, "bg-success focus-visible:ring-success")}
                         >
                             <Phone size={18} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Appeler
