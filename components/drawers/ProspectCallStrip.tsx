@@ -51,7 +51,7 @@ export function ProspectCallStrip({
     const round =
         "grid size-10 shrink-0 place-items-center rounded-full border border-transparent bg-surface text-ink-3 shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface-2 hover:text-ink active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none";
     const pill =
-        "cp-press inline-flex h-12 shrink-0 items-center gap-2 rounded-full ps-5 pe-6 text-[15px] font-semibold text-white shadow-edge-lift transition-[filter,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:brightness-110 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-reduce:transition-none";
+        "cp-press inline-flex h-10 shrink-0 items-center gap-2 rounded-full ps-4 pe-5 text-[14px] font-semibold text-white shadow-edge-lift transition-[filter,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:brightness-110 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-reduce:transition-none";
 
     return (
         <section
@@ -65,7 +65,7 @@ export function ProspectCallStrip({
                 <div className="min-w-0 flex-1">
                     {shown ? (
                         <>
-                            <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink-3">
+                            <p className="flex items-center gap-1.5 text-[12px] font-medium text-ink-3">
                                 {live ? (
                                     <>
                                         <span className="relative flex size-1.5">
@@ -81,13 +81,14 @@ export function ProspectCallStrip({
                                     </>
                                 )}
                             </p>
-                            <p className="mt-1.5 truncate text-[24px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-nums">{shown.text}</p>
+                            {/* Secondary to the name in the pane header: readable, never louder than who you call. */}
+                            <p className="mt-1 truncate text-[14px] font-medium leading-snug text-ink-2 tabular-nums">{shown.text}</p>
                             {hint && !live && <p className="mt-2 text-[13px] text-ink-3 text-pretty">{hint}</p>}
                         </>
                     ) : (
                         <>
-                            <p className="text-[13px] font-medium text-ink-3">Téléphone</p>
-                            <p className="mt-1.5 text-[15px] text-ink-2">Aucun numéro sur la fiche</p>
+                            <p className="text-[12px] font-medium text-ink-3">Téléphone</p>
+                            <p className="mt-1 text-[14px] text-ink-2">Aucun numéro sur la fiche</p>
                         </>
                     )}
                 </div>
@@ -98,7 +99,7 @@ export function ProspectCallStrip({
                             onClick={onHangup}
                             className={cn(pill, "bg-danger focus-visible:ring-danger")}
                         >
-                            <PhoneOff size={18} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Raccrocher
+                            <PhoneOff size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Raccrocher
                         </button>
                     ) : (
                         <button
@@ -108,7 +109,7 @@ export function ProspectCallStrip({
                             title="Appeler (C)"
                             className={cn(pill, "bg-success focus-visible:ring-success")}
                         >
-                            <Phone size={18} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Appeler
+                            <Phone size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Appeler
                         </button>
                     ))}
             </div>

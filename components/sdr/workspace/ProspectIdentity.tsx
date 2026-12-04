@@ -13,6 +13,6 @@ export function ProspectIdentity({ name, company, role, website, compact = false
     const initials = label.split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0]).join("").toUpperCase();
     return <div className={cn("sdr-identity", compact && "sdr-identity-compact", className)}>
         <span className="sdr-identity-avatar" aria-hidden>{initials}<span className="sdr-company-mark">{domain && failed !== domain ? <img src={`https://${domain}/favicon.ico`} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(domain)} /> : <Building2 size={12}/>}</span></span>
-        <div className="min-w-0 flex-1">{heading ? <h1 className="sdr-identity-name">{label}</h1> : <div className="sdr-identity-name">{label}</div>}<div className="sdr-identity-meta">{[role, name ? company : null].filter(Boolean).join(" · ") || "Fiche société"}</div>{domain && !compact && <a className="sdr-domain" href={`https://${domain}`} target="_blank" rel="noreferrer">{domain}<ArrowUpRight size={12}/></a>}</div>
+        <div className="min-w-0 flex-1">{heading ? <h1 className="sdr-identity-name">{label}</h1> : <div className="sdr-identity-name">{label}</div>}<div className="sdr-identity-meta">{[role, name ? company : null].filter(Boolean).join(", ") || "Fiche société"}</div>{domain && !compact && <a className="sdr-domain" href={`https://${domain}`} target="_blank" rel="noreferrer">{domain}<ArrowUpRight size={12}/></a>}</div>
     </div>;
 }

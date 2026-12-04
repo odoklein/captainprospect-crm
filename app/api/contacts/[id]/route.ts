@@ -8,6 +8,8 @@ import {
     validateRequest,
 } from '@/lib/api-utils';
 import { calculateContactCompleteness } from '@/lib/scoring';
+import { audit } from '@/lib/audit';
+import { contactChanges } from '@/lib/contacts/history';
 import { z } from 'zod';
 
 // ============================================
@@ -143,7 +145,7 @@ export const PUT = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    await requireRole(['MANAGER', 'SDR', 'BUSINESS_DEVELOPER', 'BOOKER'], request);
+    const session = await requireRole(['MANAGER', 'SDR', 'BUSINESS_DEVELOPER', 'BOOKER'], request);
     const { id } = await params;
     const data = await validateRequest(request, updateContactSchema);
 
@@ -181,6 +183,21 @@ export const PUT = withErrorHandler(async (
             },
         },
     });
+
+    // Who changed what on this person, kept forever: shown as « Modifications » on
+    // the fiche, so nobody wonders who renamed a contact or swapped its number.
+    const changes = contactChanges(contact, updated);
+    if (changes) {
+        audit(request, session, {
+            action: 'UPDATE',
+            entityType: 'Contact',
+            entityId: id,
+            summary: changes.summary,
+            before: changes.before,
+            after: changes.after,
+            metadata: { companyId: contact.companyId },
+        });
+    }
 
     // Update company completeness
     await updateCompanyCompleteness(contact.companyId);

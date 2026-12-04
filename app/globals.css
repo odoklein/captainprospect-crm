@@ -6173,6 +6173,15 @@ textarea::placeholder {
 .cp-docked-pane .uad-label { text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 500; color: var(--ds-ink-3); }
 .cp-docked-pane .uad-row-icon { width: 28px; height: 28px; border-radius: 8px; background: var(--ds-surface-2) !important; }
 .cp-docked-pane .uad-row-icon svg { color: var(--ds-ink-3) !important; }
+/* Docked pane header: the prospect's name is the headline (larger than the number
+   in the call strip), at dashboard scale. */
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) { gap: 12px; }
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) .sdr-identity-avatar { width: 40px; height: 40px; border-radius: 12px; font-size: 14px; letter-spacing: 0; }
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) .sdr-identity-name { font-size: 16px; line-height: 1.3; letter-spacing: -0.01em; font-weight: 600; }
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) .sdr-identity-meta { font-size: 12px; margin-top: 2px; }
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) .sdr-domain { font-size: 12px; }
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) .sdr-company-mark { width: 18px; height: 18px; border-radius: 6px; right: -3px; bottom: -3px; }
+.cp-docked-pane .sdr-identity:not(.sdr-identity-compact) .sdr-company-mark img { width: 12px; height: 12px; }
 
 /* Incoming call: soft waves around the caller, the handset nudging. */
 .cp-ring-wave { animation: cp-ring-wave 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; }

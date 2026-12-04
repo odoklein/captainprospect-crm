@@ -142,12 +142,15 @@ export function QueueList({
     onOpen,
     loading,
     empty,
+    label,
 }: {
     rows: QueueListRow[];
     activeKey: string | null;
     onOpen: (key: string) => void;
     loading?: boolean;
     empty?: ReactNode;
+    /** Accessible name of the list; defaults to the queue's. */
+    label?: string;
 }) {
     const listRef = useRef<HTMLUListElement>(null);
     // One tab stop for the whole queue (roving tabindex): Tab enters on the open or first
@@ -193,7 +196,7 @@ export function QueueList({
     if (rows.length === 0) return <>{empty}</>;
 
     return (
-        <ul ref={listRef} onKeyDown={moveFocus} className="space-y-0.5 px-2 pb-3" aria-label={`Prospects à appeler, ${rows.length}`}>
+        <ul ref={listRef} onKeyDown={moveFocus} className="space-y-0.5 px-2 pb-3" aria-label={label ?? `Prospects à appeler, ${rows.length}`}>
             {rows.map((r) => {
                 const on = r.key === activeKey;
                 return (

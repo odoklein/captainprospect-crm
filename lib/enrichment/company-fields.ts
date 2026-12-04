@@ -7,6 +7,7 @@
  */
 
 import { hasUsablePhone } from "@/lib/phone-utils";
+import { readAdditionalPhones } from "@/lib/phones/additional";
 
 export const ENRICHABLE_FIELDS = ["phone", "industry", "country", "city", "linkedin", "website"] as const;
 export type EnrichableField = (typeof ENRICHABLE_FIELDS)[number];
@@ -83,9 +84,7 @@ export function readCustomText(customData: unknown, keyPattern: RegExp): string 
 }
 
 export function additionalPhonesOf(customData: unknown): string[] {
-    const value = asRecord(customData).additionalPhones;
-    if (!Array.isArray(value)) return [];
-    return value.filter((p): p is string => typeof p === "string" && p.trim().length > 0);
+    return readAdditionalPhones(asRecord(customData).additionalPhones);
 }
 
 /** Every enrichable field this company has no usable value for. */

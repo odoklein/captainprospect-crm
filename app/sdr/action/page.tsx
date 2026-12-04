@@ -57,6 +57,8 @@ import { briefUpdatedLabel } from "@/components/missions/brief/BriefText";
 import { DEFAULT_QUEUE_FILTERS, hasAnyQueueFilter, matchesQueueFilters, prepareSearch, type QueueFilters } from "@/lib/sdr-queue/queue-filters";
 import type { PausedSummary } from "@/lib/sdr-queue/cooldown";
 import { useSidebar } from "@/components/layout/SidebarProvider";
+import type { ProspectHit } from "@/lib/search/prospects";
+import { OPEN_PROSPECT_EVENT, takePendingProspect } from "@/lib/search/open-prospect";
 
 const UnifiedActionDrawer = dynamic(
     () => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })),
@@ -943,6 +945,25 @@ export default function SDRActionPage() {
         enabled: emptyTableReason.title === "Aucun résultat pour cette recherche" && searchedDigits.length >= 9,
         staleTime: 60_000,
     });
+    // The queue holds at most a page of rows: the same words or number are also
+    // looked up in every list of the mission, so a prospect outside the loaded
+    // rows (or paused) can still be found and opened.
+    const missionSearch = deferredTableFilters.search.trim();
+    const { data: missionHits = [] } = useQuery({
+        queryKey: ["sdr-mission-search", selectedMissionId, missionSearch],
+        queryFn: async () => {
+            const qs = new URLSearchParams({ q: missionSearch, missionId: selectedMissionId ?? "", limit: "12" });
+            const res = await fetch(`/api/search/prospects?${qs}`);
+            const json = await res.json();
+            return (json.success ? json.data?.hits : []) as ProspectHit[];
+        },
+        enabled: !!selectedMissionId && missionSearch.length >= 2,
+        staleTime: 30_000,
+    });
+    const outOfQueueHits = useMemo(() => {
+        const shown = new Set(filteredQueueItems.map((r) => r.contactId ?? r.companyId));
+        return missionHits.filter((h) => !shown.has(h.contactId ?? h.companyId));
+    }, [missionHits, filteredQueueItems]);
     const emptyTableDescription = notInQueueHits.length > 0
         ? `${emptyTableReason.description} ${notInQueueHits.map((hit) => hit.message).join(" ")}`
         : emptyTableReason.description;
@@ -1055,6 +1076,62 @@ export default function SDRActionPage() {
         openDrawerForRow({ ...item, lastAction: null, priority: "ABSENT_RDV" } as QueueItem);
         if (item.missionId) setUnifiedDrawerMissionId(item.missionId);
     };
+
+    // A prospect picked in the search (global ⌘K or the queue's « Ailleurs dans la
+    // mission »): its queue row when it has one, else a row built from the hit, so
+    // any prospect of the mission's bases opens in the same pane.
+    const openHit = (hit: ProspectHit) => {
+        const key = hit.contactId ?? hit.companyId;
+        const row = queueItems.find((r) => queueRowKey(r) === key);
+        if (row) {
+            openDrawerForRow(row);
+            return;
+        }
+        openDrawerForRow({
+            contactId: hit.contactId,
+            companyId: hit.companyId,
+            contact: hit.contactId
+                ? {
+                      id: hit.contactId,
+                      firstName: hit.firstName ?? undefined,
+                      lastName: hit.lastName ?? undefined,
+                      title: hit.title ?? undefined,
+                      email: hit.email ?? undefined,
+                      phone: hit.phone ?? undefined,
+                      linkedin: hit.linkedin ?? undefined,
+                      status: "ACTIONABLE",
+                  }
+                : null,
+            company: {
+                id: hit.company.id,
+                name: hit.company.name,
+                industry: hit.company.industry ?? undefined,
+                website: hit.company.website ?? undefined,
+                country: hit.company.country ?? undefined,
+                phone: hit.company.phone,
+            },
+            campaignId: "",
+            channel: "CALL",
+            missionName: hit.missionName,
+            lastAction: null,
+            priority: "SEARCH",
+            _displayName: hit.name,
+            _companyName: hit.companyName,
+        });
+        setUnifiedDrawerMissionId(hit.missionId);
+    };
+    const openHitRef = useRef(openHit);
+    openHitRef.current = openHit;
+    useEffect(() => {
+        const pending = takePendingProspect();
+        if (pending) openHitRef.current(pending);
+        const onOpen = (event: Event) => {
+            takePendingProspect();
+            openHitRef.current((event as CustomEvent<ProspectHit>).detail);
+        };
+        window.addEventListener(OPEN_PROSPECT_EVENT, onOpen);
+        return () => window.removeEventListener(OPEN_PROSPECT_EVENT, onOpen);
+    }, []);
 
     const closeUnifiedDrawer = () => {
         // Whatever was logged on an absent prospect may have cleared it.
@@ -1715,8 +1792,30 @@ export default function SDRActionPage() {
                                 if (row) openDrawerForRow(row);
                             }}
                             loading={queueInitialLoading || todayBlocksLoading}
-                            empty={<div className="px-3 py-6 text-center text-[13px] text-ink-3">{emptyTableReason.title}</div>}
+                            empty={outOfQueueHits.length > 0 ? null : <div className="px-3 py-6 text-center text-[13px] text-ink-3">{emptyTableReason.title}</div>}
                         />
+                        {outOfQueueHits.length > 0 && (
+                            <section aria-labelledby="hors-file-titre" className="pb-2">
+                                <h3 id="hors-file-titre" className="flex items-baseline gap-1.5 px-4 pb-1 pt-2 text-[12px] font-medium text-ink-3">
+                                    Ailleurs dans la mission
+                                    <span className="tabular-nums">{outOfQueueHits.length}</span>
+                                </h3>
+                                <QueueList
+                                    label={`Prospects hors de la file, ${outOfQueueHits.length}`}
+                                    rows={outOfQueueHits.map((h) => ({
+                                        key: `${h.companyId}:${h.contactId ?? "co"}`,
+                                        name: h.name,
+                                        company: h.contactId ? h.companyName : null,
+                                        hint: { text: h.matchedOn === "secondary" ? "Numéro secondaire" : h.listName, tone: "neutral" as const },
+                                    }))}
+                                    activeKey={unifiedDrawerOpen && drawerRow ? `${drawerRow.companyId}:${drawerRow.contactId ?? "co"}` : null}
+                                    onOpen={(key) => {
+                                        const hit = outOfQueueHits.find((h) => `${h.companyId}:${h.contactId ?? "co"}` === key);
+                                        if (hit) openHit(hit);
+                                    }}
+                                />
+                            </section>
+                        )}
                     </div>
                     <footer className="flex items-center gap-1.5 border-t border-line-subtle px-3 py-2.5">
                         {autoButton}

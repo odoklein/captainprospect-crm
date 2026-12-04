@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { principalContactIdOf } from '@/lib/contacts/principal';
 import {
     successResponse,
     errorResponse,
@@ -108,6 +109,8 @@ export const GET = withErrorHandler(async (
     return successResponse({
         ...company,
         exclusion: exclusion ? { ...exclusion, createdByName } : null,
+        // The first contact of the company (see lib/contacts/principal.ts).
+        principalContactId: await principalContactIdOf(company.id),
     });
 });
 

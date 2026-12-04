@@ -21,6 +21,7 @@ import {
     Clock,
     RefreshCw,
     Plus,
+    Phone,
 } from "lucide-react";
 import Link from "next/link";
 import { ProspectionHealthPanel } from "@/components/lists/ProspectionHealthPanel";
@@ -690,6 +691,14 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                                 <Download className="w-4 h-4 text-slate-400" />
                                 Exporter
                             </button>
+                            <Link
+                                href={`/manager/lists/${list.id}/numeros`}
+                                title="Mobiles sans contact et numéros copiés sur plusieurs fiches"
+                                className="flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
+                            >
+                                <Phone className="w-4 h-4 text-slate-400" />
+                                Numéros
+                            </Link>
                             <Link
                                 href={`/manager/lists/${list.id}/edit`}
                                 className="flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import type { NavSection } from "@/lib/navigation/config";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/shadcn/dialog";
+import type { ProspectHit } from "@/lib/search/prospects";
+import { requestOpenProspect } from "@/lib/search/open-prospect";
 
 interface GlobalSearchModalProps {
     open: boolean;
@@ -18,7 +20,7 @@ interface GlobalSearchModalProps {
 type SearchResultItem =
     | { type: "page"; id: string; href: string; label: string; subtitle?: string; openInNewTab?: boolean }
     | { type: "mission"; id: string; href: string; label: string; subtitle: string }
-    | { type: "contact"; id: string; href: string; label: string; subtitle: string }
+    | { type: "contact"; id: string; href: string; label: string; subtitle: string; prospect?: ProspectHit }
     | { type: "meeting"; id: string; href: string; label: string; subtitle: string };
 
 function flattenNav(
@@ -115,36 +117,23 @@ export function GlobalSearchModal({ open, onClose, navigation }: GlobalSearchMod
         }));
     }, []);
 
+    // Every base the user can work: names word by word, numbers with or without
+    // +33, secondary numbers included, companies without contacts too.
     const fetchContacts = useCallback(async (q: string) => {
-        const res = await fetch(
-            `/api/contacts?search=${encodeURIComponent(q)}&limit=${SEARCH_LIMIT}&page=1`
-        );
+        const res = await fetch(`/api/search/prospects?q=${encodeURIComponent(q)}&limit=8`);
         const json = await res.json();
-        if (!json.success || !Array.isArray(json.data)) return [];
+        const hits: ProspectHit[] = json.success && Array.isArray(json.data?.hits) ? json.data.hits : [];
         const isManager = userRole === "MANAGER";
-        const listBase = isManager ? "/manager/lists" : "/sdr/lists";
-        const noListHref = isManager ? "/manager/lists" : `/sdr/contacts`;
-        return json.data.map(
-            (c: {
-                id: string;
-                firstName?: string | null;
-                lastName?: string | null;
-                company?: { id: string; name: string; listId?: string | null };
-            }) => {
-                const companyId = c.company?.id ?? "";
-                const listId = c.company?.listId ?? null;
-                const href = listId
-                    ? `${listBase}/${listId}?contactId=${c.id}&companyId=${companyId}`
-                    : isManager ? "/manager/lists" : `${noListHref}/${c.id}`;
-                return {
-                    type: "contact" as const,
-                    id: c.id,
-                    href,
-                    label: [c.firstName, c.lastName].filter(Boolean).join(" ") || "Sans nom",
-                    subtitle: c.company?.name ?? "",
-                };
-            }
-        );
+        return hits.map((h) => ({
+            type: "contact" as const,
+            id: `${h.companyId}:${h.contactId ?? "co"}`,
+            href: isManager ? `/manager/lists/${h.listId}?${h.contactId ? `contactId=${h.contactId}&` : ""}companyId=${h.companyId}` : "/sdr/action",
+            label: h.name,
+            subtitle: [h.contactId ? h.companyName : "Société", h.missionName, h.listName, h.matchedOn === "secondary" ? "numéro secondaire" : null]
+                .filter(Boolean)
+                .join(", "),
+            prospect: isManager ? undefined : h,
+        }));
     }, [userRole]);
 
     const fetchMeetingsSdr = useCallback(async (q: string) => {
@@ -211,7 +200,7 @@ export function GlobalSearchModal({ open, onClose, navigation }: GlobalSearchMod
         (async () => {
             const canMissions =
                 userRole === "MANAGER" || userRole === "SDR" || userRole === "BUSINESS_DEVELOPER";
-            const canContacts = userRole === "MANAGER" || userRole === "SDR";
+            const canContacts = userRole === "MANAGER" || userRole === "SDR" || userRole === "BUSINESS_DEVELOPER" || userRole === "BOOKER";
             const canMeetingsSdr = userRole === "SDR";
             const canMeetingsClient = userRole === "CLIENT" && !!clientId;
 
@@ -253,7 +242,7 @@ export function GlobalSearchModal({ open, onClose, navigation }: GlobalSearchMod
             list.push({ title: "Missions", icon: <Target className="w-3.5 h-3.5" />, items: missions });
         }
         if (contacts.length > 0) {
-            list.push({ title: "Contacts", icon: <User className="w-3.5 h-3.5" />, items: contacts });
+            list.push({ title: "Prospects", icon: <User className="w-3.5 h-3.5" />, items: contacts });
         }
         if (meetings.length > 0) {
             list.push({ title: "RDV", icon: <Calendar className="w-3.5 h-3.5" />, items: meetings });
@@ -276,6 +265,10 @@ export function GlobalSearchModal({ open, onClose, navigation }: GlobalSearchMod
         (item: SearchResultItem) => {
             if (item.type === "page" && item.openInNewTab) {
                 window.open(item.href, "_blank");
+            } else if (item.type === "contact" && item.prospect) {
+                // SDR side: the prospect opens in the Appeler pane, queue or not.
+                requestOpenProspect(item.prospect);
+                if (window.location.pathname !== "/sdr/action") router.push("/sdr/action");
             } else {
                 router.push(item.href);
             }
@@ -334,7 +327,7 @@ export function GlobalSearchModal({ open, onClose, navigation }: GlobalSearchMod
                             setSelectedIndex(0);
                         }}
                         onKeyDown={handleInputKey}
-                        placeholder="Pages, missions, contacts, RDV…"
+                        placeholder="Nom, société, numéro, page, RDV…"
                         className="min-w-0 flex-1 border-0 bg-transparent text-[16px] font-medium text-ink placeholder:text-ink-3 focus:outline-none focus:ring-0"
                     />
                     <DialogClose className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-ink-3 hover:bg-surface-3 hover:text-ink" aria-label="Fermer la recherche">

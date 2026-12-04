@@ -237,7 +237,7 @@ export function CallerDossierView({
             {candidates && candidates.length > 1 && (
                 <div className="rounded-xl border border-line p-3">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-ink-3 mb-2">
-                        {candidates.length} fiches correspondent à ce numéro — laquelle vous appelle ?
+                        {candidates.length} fiches correspondent à ce numéro. Laquelle vous appelle ?
                     </p>
                     <div className="grid gap-1.5 sm:grid-cols-2">
                         {candidates.map((c) => {
@@ -259,13 +259,14 @@ export function CallerDossierView({
                                         {c.callerName ?? `${c.companyName} (standard)`}
                                     </p>
                                     <p className="text-[11px] text-ink-3 truncate">
-                                        {[c.callerName ? c.companyName : null, c.missionName].filter(Boolean).join(" · ")}
+                                        {[c.callerName ? c.companyName : null, c.missionName].filter(Boolean).join(", ")}
                                     </p>
-                                    {(c.myActionCount > 0 || c.excluded || !c.missionActive) && (
+                                    {(c.myActionCount > 0 || c.excluded || !c.missionActive || c.matchedOn === "secondary") && (
                                         <p className="text-[10px] mt-0.5 font-semibold flex flex-wrap gap-x-2">
                                             {c.myActionCount > 0 && <span className="text-emerald-600">Vous l&apos;avez appelé</span>}
                                             {c.excluded && <span className="text-rose-600">Exclu</span>}
                                             {!c.missionActive && <span className="text-slate-400">Mission inactive</span>}
+                                            {c.matchedOn === "secondary" && <span className="text-amber-700">Numéro secondaire</span>}
                                         </p>
                                     )}
                                 </button>

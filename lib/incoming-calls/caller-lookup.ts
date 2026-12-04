@@ -62,46 +62,63 @@ export interface CallerCandidate {
     myActionCount: number;
     totalActionCount: number;
     lastActionAt: string | null;
+    /**
+     * Which of the record's numbers matched: its main one, or a secondary one
+     * (additionalPhones). Imports pooled many mobiles as secondary numbers, so a
+     * secondary match is weak evidence and never outranks a main-number match.
+     */
+    matchedOn: "main" | "secondary";
 }
 
 function fullName(first: string | null, last: string | null): string | null {
     return [first, last].filter(Boolean).join(" ").trim() || null;
 }
 
-async function matchContactIds(key: string): Promise<string[]> {
-    const rows = await prisma.$queryRaw<{ id: string }[]>`
-        SELECT c.id
+type Match = { id: string; main: boolean };
+
+// Secondary numbers are a JSON list; some imports stored a "a, b" string instead.
+// Both are read, so those numbers match again (see lib/phones/additional.ts).
+
+async function matchContactIds(key: string): Promise<Match[]> {
+    return prisma.$queryRaw<Match[]>`
+        SELECT c.id,
+               right(regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), 9) = ${key} AS main
         FROM "Contact" c
         WHERE right(regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), 9) = ${key}
            OR EXISTS (
                 SELECT 1
                 FROM jsonb_array_elements_text(
-                    CASE WHEN jsonb_typeof(c."additionalPhones") = 'array'
-                         THEN c."additionalPhones" ELSE '[]'::jsonb END
+                    CASE jsonb_typeof(c."additionalPhones")
+                         WHEN 'array' THEN c."additionalPhones"
+                         WHEN 'string' THEN to_jsonb(regexp_split_to_array(c."additionalPhones" #>> '{}', '[,;]'))
+                         ELSE '[]'::jsonb END
                 ) AS p(v)
                 WHERE right(regexp_replace(p.v, '[^0-9]', '', 'g'), 9) = ${key}
            )
+        ORDER BY main DESC
         LIMIT ${MAX_SQL_MATCHES}
     `;
-    return rows.map((r) => r.id);
 }
 
-async function matchCompanyIds(key: string): Promise<string[]> {
-    const rows = await prisma.$queryRaw<{ id: string }[]>`
-        SELECT co.id
+async function matchCompanyIds(key: string): Promise<Match[]> {
+    return prisma.$queryRaw<Match[]>`
+        SELECT co.id,
+               right(regexp_replace(COALESCE(co.phone, ''), '[^0-9]', '', 'g'), 9) = ${key} AS main
         FROM "Company" co
         WHERE right(regexp_replace(COALESCE(co.phone, ''), '[^0-9]', '', 'g'), 9) = ${key}
            OR EXISTS (
                 SELECT 1
                 FROM jsonb_array_elements_text(
-                    CASE WHEN jsonb_typeof(co."customData"->'additionalPhones') = 'array'
-                         THEN co."customData"->'additionalPhones' ELSE '[]'::jsonb END
+                    CASE jsonb_typeof(co."customData"->'additionalPhones')
+                         WHEN 'array' THEN co."customData"->'additionalPhones'
+                         WHEN 'string' THEN to_jsonb(regexp_split_to_array(co."customData"->>'additionalPhones', '[,;]'))
+                         ELSE '[]'::jsonb END
                 ) AS p(v)
                 WHERE right(regexp_replace(p.v, '[^0-9]', '', 'g'), 9) = ${key}
            )
+        ORDER BY main DESC
         LIMIT ${MAX_SQL_MATCHES}
     `;
-    return rows.map((r) => r.id);
 }
 
 const companyContextSelect = {
@@ -120,8 +137,9 @@ const companyContextSelect = {
 
 /**
  * Every CRM record the number belongs to, best first. Ranking, strongest first:
- * the user already worked it, its mission is live, it's a person rather than a
- * switchboard, then most recent activity. The same prospect imported into
+ * the number is the record's main one (not a secondary one), the user already
+ * worked it, its mission is live, it's a person rather than a switchboard, then
+ * most recent activity. The same prospect imported into
  * several missions shows up once per list, which is exactly the ambiguity the
  * panel lets the user resolve.
  */
@@ -129,8 +147,12 @@ export async function findCallerCandidates(callerNumber: string, sdrId: string):
     const key = phoneKey(callerNumber);
     if (!key) return [];
 
-    const [contactIds, companyIds] = await Promise.all([matchContactIds(key), matchCompanyIds(key)]);
-    if (contactIds.length === 0 && companyIds.length === 0) return [];
+    const [contactMatches, companyMatches] = await Promise.all([matchContactIds(key), matchCompanyIds(key)]);
+    if (contactMatches.length === 0 && companyMatches.length === 0) return [];
+    const contactMain = new Map(contactMatches.map((m) => [m.id, m.main]));
+    const companyMain = new Map(companyMatches.map((m) => [m.id, m.main]));
+    const contactIds = contactMatches.map((m) => m.id);
+    const companyIds = companyMatches.map((m) => m.id);
 
     const [contacts, companies] = await Promise.all([
         contactIds.length
@@ -151,8 +173,10 @@ export async function findCallerCandidates(callerNumber: string, sdrId: string):
             : Promise.resolve([]),
     ]);
 
-    // A company whose number matched is redundant when one of its people matched too.
-    const companiesWithContact = new Set(contacts.map((c) => c.company.id));
+    // A company whose number matched is redundant when one of its people matched on
+    // their own main number. A person holding the number only as a secondary one
+    // (often the switchboard copied onto every contact) leaves the switchboard in.
+    const companiesWithContact = new Set(contacts.filter((c) => contactMain.get(c.id)).map((c) => c.company.id));
     const switchboards = companies.filter((co) => !companiesWithContact.has(co.id));
 
     const [contactStats, companyStats] = await Promise.all([
@@ -167,6 +191,7 @@ export async function findCallerCandidates(callerNumber: string, sdrId: string):
             callerName: fullName(c.firstName, c.lastName),
             title: c.title,
             excluded: Boolean(c.excludedAt || c.company.excludedAt),
+            matchedOn: contactMain.get(c.id) ? ("main" as const) : ("secondary" as const),
             ...(contactStats.get(c.id) ?? EMPTY_STATS),
         })),
         ...switchboards.map((co) => ({
@@ -175,12 +200,14 @@ export async function findCallerCandidates(callerNumber: string, sdrId: string):
             callerName: null,
             title: null,
             excluded: Boolean(co.excludedAt),
+            matchedOn: companyMain.get(co.id) ? ("main" as const) : ("secondary" as const),
             ...(companyStats.get(co.id) ?? EMPTY_STATS),
         })),
     ];
 
     const score = new Map(candidates.map((cand) => [cand, rankScore(cand)]));
-    candidates.sort((a, b) => score.get(b)! - score.get(a)!);
+    // Ties fall back to the id so the same call always resolves to the same fiche.
+    candidates.sort((a, b) => score.get(b)! - score.get(a)! || (a.contactId ?? a.companyId).localeCompare(b.contactId ?? b.companyId));
     return candidates.slice(0, MAX_CANDIDATES);
 }
 
@@ -188,6 +215,7 @@ function rankScore(cand: CallerCandidate): number {
     const lastAt = cand.lastActionAt ? new Date(cand.lastActionAt).getTime() : 0;
     const ageDays = lastAt ? (Date.now() - lastAt) / 86_400_000 : 9999;
     return (
+        (cand.matchedOn === "main" ? 20_000 : 0) +
         (cand.myActionCount > 0 ? 10_000 : 0) +
         (cand.missionActive ? 1_000 : 0) +
         (cand.contactId ? 500 : 0) +

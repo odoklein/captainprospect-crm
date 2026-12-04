@@ -107,6 +107,8 @@ import { EmailComposer, type EmailSent } from "./EmailComposer";
 import type { ScriptVars } from "@/lib/sdr-queue/script-fill";
 import { labelPhones, phoneKeyOf, standardHint, type LabelledPhone } from "@/lib/sdr-queue/phone-labels";
 import { Kbd } from "@/components/ui/Kbd";
+import { readAdditionalPhones } from "@/lib/phones/additional";
+import { ContactHistory, QuickRename, contactHistoryKey, patchContact } from "./ContactQuickEdit";
 
 /** Latest actions loaded in the drawer history (the Fil d’activité says "N+" when capped). */
 const ACTIONS_HISTORY_LIMIT = 50;
@@ -142,6 +144,8 @@ interface Company {
     phone: string | null;
     status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
     contacts: Contact[];
+    /** The company's first contact: its « contact principal ». */
+    principalContactId?: string | null;
     _count?: { contacts: number };
     customData?: Record<string, unknown> | null;
 }
@@ -617,15 +621,10 @@ export function UnifiedActionDrawer({
         queryClient.invalidateQueries({ queryKey: actionsQueryKey });
     }, [queryClient, actionsQueryKey]);
 
-    const companyAdditionalPhones = useMemo(() => {
-        const value = company?.customData?.additionalPhones;
-        return Array.isArray(value)
-            ? value.filter(
-                  (phone): phone is string =>
-                      typeof phone === "string" && phone.trim().length > 0,
-              )
-            : [];
-    }, [company?.customData]);
+    const companyAdditionalPhones = useMemo(
+        () => readAdditionalPhones(company?.customData?.additionalPhones),
+        [company?.customData],
+    );
 
     const contactHasPhone = hasUsablePhone(
         contact?.phone,
@@ -1690,6 +1689,28 @@ export function UnifiedActionDrawer({
 
     const handleSaveContact = () => saveContactMutation.mutate();
 
+    // Quick fixes from the fiche (rename, main number): refresh the fiche and its history.
+    const afterQuickFix = () => {
+        queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerContactKey(contactId) });
+        queryClient.invalidateQueries({ queryKey: contactHistoryKey(contactId) });
+    };
+    const [promotingPhone, setPromotingPhone] = useState<string | null>(null);
+    /** Makes `num` the contact's main number; the old main one joins the other numbers. */
+    const promotePhone = async (num: string) => {
+        if (!contactId || !contact) return;
+        setPromotingPhone(num);
+        try {
+            const others = readAdditionalPhones(contact.additionalPhones).filter((p) => p !== num);
+            await patchContact(contactId, { phone: num, additionalPhones: contact.phone ? [contact.phone, ...others] : others });
+            afterQuickFix();
+            success("Numéro principal changé", `${num} est maintenant le numéro principal.`);
+        } catch (e) {
+            showError("Erreur", e instanceof Error ? e.message : "Impossible de changer le numéro principal");
+        } finally {
+            setPromotingPhone(null);
+        }
+    };
+
     const saveCompanyMutation = useMutation({
         mutationFn: async () => {
             if (!companyId) throw new Error("Aucune société sélectionnée");
@@ -2140,8 +2161,13 @@ export function UnifiedActionDrawer({
                                     {contact.title && (
                                         <p className="text-xs text-slate-500 mt-0.5">{contact.title}</p>
                                     )}
-                                    <div className="mt-1.5">
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                                         <StatusPill status={contact.status} />
+                                        {company?.principalContactId === contact.id && (
+                                            <span className="inline-flex h-5 items-center rounded-full bg-primary-50 px-2 text-[12px] font-medium text-primary-800">
+                                                Contact principal
+                                            </span>
+                                        )}
                                     </div>
                                 </>
                             )}
@@ -2312,6 +2338,23 @@ export function UnifiedActionDrawer({
                                                     />
                                                     <button
                                                         type="button"
+                                                        aria-label={`Faire de ${num || "ce numéro"} le numéro principal`}
+                                                        title="Définir comme numéro principal"
+                                                        disabled={!num.trim()}
+                                                        onClick={() => {
+                                                            const rest = (editContactData.additionalPhones ?? []).filter((_, i) => i !== idx);
+                                                            setEditContactData({
+                                                                ...editContactData,
+                                                                phone: num,
+                                                                additionalPhones: editContactData.phone ? [editContactData.phone, ...rest] : rest,
+                                                            });
+                                                        }}
+                                                        className="h-8 rounded-lg px-2 text-[12px] font-medium text-ink-3 hover:bg-surface-2 hover:text-ink disabled:opacity-40 transition-colors"
+                                                    >
+                                                        Principal
+                                                    </button>
+                                                    <button
+                                                        type="button"
                                                         aria-label="Supprimer ce numéro"
                                                         onClick={() =>
                                                             setEditContactData({
@@ -2350,6 +2393,16 @@ export function UnifiedActionDrawer({
                                                         {num}
                                                     </a>
                                                     <CopyButton text={num} label="Numéro" />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void promotePhone(num)}
+                                                        disabled={promotingPhone !== null}
+                                                        aria-label={`Faire de ${num} le numéro principal`}
+                                                        title="Définir comme numéro principal"
+                                                        className="ml-0.5 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                                    >
+                                                        {promotingPhone === num ? "…" : "Principal"}
+                                                    </button>
                                                 </div>
                                             ))}
                                         </div>
@@ -2556,6 +2609,8 @@ export function UnifiedActionDrawer({
                                     </div>
                                 </div>
                             )}
+
+                        {!isEditingContact && contactId && <ContactHistory contactId={contactId} />}
 
                         {!isEditingContact &&
                             !contact.phone &&
@@ -2958,6 +3013,9 @@ export function UnifiedActionDrawer({
                                                 <div className="flex-1 min-w-0">
                                                     <p className="text-sm font-medium text-slate-800 truncate">
                                                         {c.firstName || ""} {c.lastName || ""}
+                                                        {company.principalContactId === c.id && (
+                                                            <span className="ml-1.5 text-[12px] font-medium text-primary-700">Principal</span>
+                                                        )}
                                                     </p>
                                                     {c.title && (
                                                         <p className="text-xs text-slate-400 truncate">{c.title}</p>
@@ -3060,7 +3118,23 @@ export function UnifiedActionDrawer({
         <Drawer
             isOpen={isOpen}
             onClose={onClose}
-            title={<ProspectIdentity name={contact ? displayName : null} company={company?.name} role={contact?.title} website={company?.website} compact />}
+            // Docked (calling): the name is the headline, bigger than the number in the call
+            // strip, and can be corrected in place (pencil, Entrée, Échap).
+            title={
+                docked && contact && contactId ? (
+                    <QuickRename
+                        contactId={contactId}
+                        firstName={contact.firstName ?? null}
+                        lastName={contact.lastName ?? null}
+                        onSaved={afterQuickFix}
+                        onError={(message) => showError("Erreur", message)}
+                    >
+                        <ProspectIdentity name={displayName} company={company?.name} role={contact.title} website={company?.website} />
+                    </QuickRename>
+                ) : (
+                    <ProspectIdentity name={contact ? displayName : null} company={company?.name} role={contact?.title} website={company?.website} compact={!docked} />
+                )
+            }
             // Docked: the identity alone (the mission is already chosen in the page toolbar).
             description={missionName && !docked ? `Mission : ${missionName}` : undefined}
             size="lg"
