@@ -3,7 +3,7 @@
 // ============================================
 // SDR COCKPIT — the calling screen as one surface:
 //   MissionCard — head of the queue: mission, today's goal ring, brief, tasks.
-//   QueueList   — the prospects to call, one 64 px row each, one hint per row.
+//   QueueList   — the prospects to call, one 48 px row each, one hint per row.
 //   EmptyStage  — the centre when no prospect is open: who is next, one button.
 // The prospect pane itself (UnifiedActionDrawer, docked) fills the centre once
 // a row is open; see app/sdr/action/page.tsx.
@@ -38,18 +38,18 @@ export function initialsOf(name: string): string {
 // ── Mission card ─────────────────────────────────────────────────────────────
 
 function GoalRing({ done, goal }: { done: number; goal: number }) {
-    const r = 17;
+    const r = 14;
     const c = 2 * Math.PI * r;
     const pct = goal > 0 ? Math.min(done / goal, 1) : 0;
     return (
-        <svg width="44" height="44" viewBox="0 0 44 44" className="shrink-0 -rotate-90" aria-hidden>
-            <circle cx="22" cy="22" r={r} fill="none" strokeWidth="5" className="stroke-surface-3" />
+        <svg width="36" height="36" viewBox="0 0 36 36" className="shrink-0 -rotate-90" aria-hidden>
+            <circle cx="18" cy="18" r={r} fill="none" strokeWidth="4" className="stroke-surface-3" />
             <circle
-                cx="22"
-                cy="22"
+                cx="18"
+                cy="18"
                 r={r}
                 fill="none"
-                strokeWidth="5"
+                strokeWidth="4"
                 strokeLinecap="round"
                 strokeDasharray={c}
                 strokeDashoffset={c * (1 - pct)}
@@ -85,13 +85,13 @@ export function MissionCard({
             <div className="mt-3 flex items-center gap-3 px-1">
                 {goal > 0 && <GoalRing done={done} goal={goal} />}
                 <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-semibold text-ink tabular-nums">
+                    <p className="text-[13px] font-semibold leading-snug text-ink tabular-nums">
                         {done}
                         {goal > 0 && <span className="font-medium text-ink-3"> sur {goal}</span>}
                         <span className="font-medium text-ink-3"> appel{done > 1 ? "s" : ""} aujourd&apos;hui</span>
                     </p>
                     {paceLine && (
-                        <p className={cn("mt-0.5 flex items-center gap-1.5 truncate text-[13px] font-medium", TONE_TEXT[paceTone])}>
+                        <p className={cn("mt-0.5 flex items-center gap-1.5 truncate text-[12px] font-medium", TONE_TEXT[paceTone])}>
                             <span className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[paceTone])} aria-hidden />
                             {paceLine}
                         </p>
@@ -109,7 +109,7 @@ export function MissionCard({
 export function EndOfDayCard({ done, onOpen }: { done: number; onOpen: () => void }) {
     return (
         <section aria-labelledby="eod-title" className="rounded-card border border-transparent bg-amber-50 p-4 shadow-edge motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
-            <h2 id="eod-title" className="text-[15px] font-semibold text-ink">
+            <h2 id="eod-title" className="text-[14px] font-semibold text-ink">
                 Votre journée
             </h2>
             <p className="mt-1 text-[13px] text-amber-900 text-pretty">
@@ -118,7 +118,7 @@ export function EndOfDayCard({ done, onOpen }: { done: number; onOpen: () => voi
             <button
                 type="button"
                 onClick={onOpen}
-                className="mt-3 inline-flex h-9 items-center rounded-control bg-ink px-4 text-[14px] font-semibold text-surface transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
+                className="mt-3 inline-flex h-8 items-center rounded-control bg-ink px-3.5 text-[13px] font-semibold text-surface transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
             >
                 Faire mon retour
             </button>
@@ -179,11 +179,11 @@ export function QueueList({
         return (
             <ul className="space-y-1 px-2" aria-busy="true" aria-label="Chargement de la file">
                 {Array.from({ length: 9 }).map((_, i) => (
-                    <li key={i} className="flex h-14 items-center gap-3 rounded-[14px] px-2.5">
-                        <span className="size-8 shrink-0 animate-pulse rounded-full bg-surface-3" />
-                        <span className="flex-1 space-y-2">
-                            <span className="block h-3 w-2/3 animate-pulse rounded bg-surface-3" />
-                            <span className="block h-2.5 w-1/3 animate-pulse rounded bg-surface-3" />
+                    <li key={i} className="flex h-12 items-center gap-2.5 rounded-control px-2.5">
+                        <span className="size-7 shrink-0 animate-pulse rounded-full bg-surface-3" />
+                        <span className="flex-1 space-y-1.5">
+                            <span className="block h-2.5 w-2/3 animate-pulse rounded bg-surface-3" />
+                            <span className="block h-2 w-1/3 animate-pulse rounded bg-surface-3" />
                         </span>
                     </li>
                 ))}
@@ -206,8 +206,8 @@ export function QueueList({
                             onClick={() => onOpen(r.key)}
                             aria-current={on ? "true" : undefined}
                             className={cn(
-                                // 56 px rows, 14 px radius; the avatar is round, so no radius to nest.
-                                "group flex h-14 w-full items-center gap-3 rounded-[14px] border-[1.5px] px-2.5 text-left",
+                                // 48 px rows, control radius; the avatar is round, so no radius to nest.
+                                "group flex h-12 w-full items-center gap-2.5 rounded-control border-[1.5px] px-2.5 text-left",
                                 "transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.99] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none",
                                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                                 on ? "border-ink bg-surface shadow-edge-lift" : "border-transparent hover:bg-surface",
@@ -215,7 +215,7 @@ export function QueueList({
                         >
                             <span
                                 className={cn(
-                                    "grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold transition-colors duration-150",
+                                    "grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold transition-colors duration-150",
                                     on ? "bg-ink text-surface" : "bg-surface-2 text-ink-2 group-hover:bg-surface-3",
                                 )}
                                 aria-hidden
@@ -223,8 +223,8 @@ export function QueueList({
                                 {initialsOf(r.name)}
                             </span>
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[14px] font-semibold leading-tight text-ink">{r.name}</span>
-                                <span className="mt-1 block truncate text-[13px] leading-tight text-ink-3">{r.company ?? "Appel au standard"}</span>
+                                <span className="block truncate text-[13px] font-semibold leading-tight text-ink">{r.name}</span>
+                                <span className="mt-0.5 block truncate text-[12px] leading-tight text-ink-3">{r.company ?? "Appel au standard"}</span>
                             </span>
                             <span className="sr-only">, </span>
                             <span className={cn("flex max-w-[44%] shrink-0 items-center gap-1.5 text-[12px] font-semibold", TONE_TEXT[r.hint.tone])}>
@@ -256,43 +256,43 @@ export function EmptyStage({
     empty?: ReactNode;
 }) {
     return (
-        <div className="flex h-full items-center justify-center overflow-y-auto px-8 py-10">
-            <div className="w-full max-w-[520px]">
+        <div className="flex h-full items-center justify-center overflow-y-auto px-8 py-8">
+            <div className="w-full max-w-[460px]">
                 {next ? (
                     <>
-                        <p className="text-[13px] font-medium text-ink-3">Prochain prospect</p>
-                        <div className="mt-3 rounded-card border border-transparent bg-surface p-6 shadow-edge motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-300">
-                            <div className="flex items-center gap-4">
-                                <span className="grid size-14 shrink-0 place-items-center rounded-full bg-surface-2 text-[18px] font-semibold text-ink-2" aria-hidden>
+                        <p className="text-[12px] font-medium text-ink-3">Prochain prospect</p>
+                        <div className="mt-2 rounded-card border border-transparent bg-surface p-5 shadow-edge motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-300">
+                            <div className="flex items-center gap-3">
+                                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 text-[14px] font-semibold text-ink-2" aria-hidden>
                                     {initialsOf(next.name)}
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="truncate text-[24px] font-semibold leading-tight tracking-[-0.02em] text-ink">{next.name}</p>
-                                    {next.company && <p className="mt-1 truncate text-[15px] text-ink-3">{next.company}</p>}
+                                    <p className="truncate text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink">{next.name}</p>
+                                    {next.company && <p className="mt-0.5 truncate text-[13px] text-ink-3">{next.company}</p>}
                                 </div>
                             </div>
-                            <p className={cn("mt-5 flex items-center gap-2 text-[14px] font-semibold", TONE_TEXT[next.hint.tone])}>
-                                <span className={cn("size-2 rounded-full", TONE_DOT[next.hint.tone])} aria-hidden />
+                            <p className={cn("mt-4 flex items-center gap-2 text-[13px] font-semibold", TONE_TEXT[next.hint.tone])}>
+                                <span className={cn("size-1.5 rounded-full", TONE_DOT[next.hint.tone])} aria-hidden />
                                 {next.hint.text}
                             </p>
-                            <div className="mt-6 flex flex-wrap items-center gap-2">
+                            <div className="mt-4 flex flex-wrap items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={next.onOpen}
                                     aria-keyshortcuts="Enter"
                                     autoFocus
-                                    className="inline-flex h-12 items-center gap-2 rounded-full bg-ink ps-6 pe-5 text-[15px] font-semibold text-surface shadow-edge-lift transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink ps-4 pe-3.5 text-[13px] font-semibold text-surface shadow-edge-lift transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
                                 >
                                     Ouvrir la fiche
-                                    <ArrowRight size={18} strokeWidth={2} absoluteStrokeWidth aria-hidden />
+                                    <ArrowRight size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                                 </button>
                                 {canAuto && onAuto && (
                                     <button
                                         type="button"
                                         onClick={onAuto}
-                                        className="inline-flex h-12 items-center gap-2 rounded-full border border-transparent bg-surface ps-4 pe-5 text-[15px] font-medium text-ink-2 shadow-edge transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-transparent bg-surface ps-3 pe-3.5 text-[13px] font-medium text-ink-2 shadow-edge transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
                                     >
-                                        <Play size={16} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />
+                                        <Play size={14} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />
                                         Mode auto
                                     </button>
                                 )}
@@ -307,17 +307,17 @@ export function EmptyStage({
                 )}
 
                 {facts.length > 0 && (
-                    <dl className="mt-6 grid grid-cols-3 gap-2">
+                    <dl className="mt-4 grid grid-cols-3 gap-2">
                         {facts.map((f) => (
-                            <div key={f.label} className="rounded-panel bg-surface-2/70 px-3 py-3">
+                            <div key={f.label} className="rounded-panel bg-surface-2/70 px-3 py-2.5">
                                 <dt className="text-[12px] text-ink-3">{f.label}</dt>
-                                <dd className="mt-1 text-[20px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-nums">{f.value}</dd>
+                                <dd className="mt-1 text-[16px] font-semibold leading-none text-ink tabular-nums">{f.value}</dd>
                             </div>
                         ))}
                     </dl>
                 )}
 
-                <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-ink-3">
+                <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-ink-3">
                     <span className="inline-flex items-center gap-1.5">
                         <Kbd>J</Kbd>
                         <Kbd>K</Kbd>

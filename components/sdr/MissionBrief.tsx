@@ -66,7 +66,7 @@ export function useMissionBrief(missionId: string | null) {
 
 /** Header control of the calling page; shared look with « Mes tâches ». */
 export const HEADER_CONTROL =
-    "relative inline-flex h-9 items-center gap-2 rounded-control border border-transparent ps-3 pe-3.5 text-[14px] font-medium shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none";
+    "relative inline-flex h-9 items-center gap-1.5 rounded-control border border-transparent ps-3 pe-3.5 text-[13px] font-medium shadow-edge transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none";
 
 export function BriefButton({ unread, onClick }: { unread: boolean; onClick: () => void }) {
     return (

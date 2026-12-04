@@ -265,7 +265,9 @@ function InnerLayout({
                     // Hovering a collapsed sidebar only peeks it over the page
                     // (it has its own shadow for that): pushing the page aside
                     // on every pass of the pointer reflowed the whole screen.
-                    sdrShell ? "cp-main-rail" : !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded")
+                    sdrShell ? "cp-main-rail" : !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded"),
+                    // Full-height SDR pages scroll inside their own panes, never the frame.
+                    sdrShell && pathname === "/sdr/action" && "cp-main-fill"
                 )}
             >
                 {!isAssistantChat && !sdrShell && <header className="cp-topbar">
@@ -337,7 +339,10 @@ function InnerLayout({
 
                 {isEmailHub || isRdvPage || isTicketBoard || isPlanningBoard || isAssistantChat || isCallWorkspace || (sdrShell && pathname === "/sdr/action") ? (
                     // Email Hub & SAS RDV: fill remaining height, no outer padding wrapper, dedicated inner scroll
-                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={{ height: isAssistantChat ? '100dvh' : sdrShell ? `calc(100dvh - ${showSdrTabs ? 52 : 0}px - var(--softphone-dock-h, 0px))` : 'calc(100dvh - 48px - var(--softphone-dock-h, 0px))' }}>
+                    // SDR shell: no fixed height. <main> is a fixed-height flex column, so flex-1 takes
+                    // exactly what the call island spacer and the section tabs leave: a computed height
+                    // here overflowed by the spacer's 56 px and let the page scroll into blank space.
+                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={sdrShell ? undefined : { height: isAssistantChat ? '100dvh' : 'calc(100dvh - 48px - var(--softphone-dock-h, 0px))' }}>
 
                         {sdrChildren}
                     </div>

@@ -1634,8 +1634,8 @@ export default function SDRActionPage() {
             : null;
         const emptyQueue = (
             <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
-                <p className="text-[16px] font-semibold text-ink text-balance">{emptyTableReason.title}</p>
-                <p className="mx-auto mt-2 max-w-[48ch] text-[14px] text-ink-3 text-pretty">{emptyTableDescription}</p>
+                <p className="text-[14px] font-semibold text-ink text-balance">{emptyTableReason.title}</p>
+                <p className="mx-auto mt-1 max-w-[48ch] text-[13px] text-ink-3 text-pretty">{emptyTableDescription}</p>
                 <div className="mt-5 flex justify-center gap-2">
                     {emptyTableReason.switchToType ? (
                         <Button variant="primary" onClick={() => patchTableFilters({ type: emptyTableReason.switchToType!.type })}>
@@ -1655,7 +1655,7 @@ export default function SDRActionPage() {
         );
         return (
             <div className="flex h-full min-h-0">
-                <aside aria-label="File d'appels" className="flex w-[var(--cp-queue-w,380px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
+                <aside aria-label="File d'appels" className="flex w-[var(--cp-queue-w,340px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
                     <div className="space-y-2 p-3">
                         {shellReport?.due && !shellReport.submitted && <EndOfDayCard done={pace?.callsDone ?? actionsCompleted} onOpen={shellReport.open} />}
                         <MissionCard
@@ -1669,7 +1669,7 @@ export default function SDRActionPage() {
                                         className="w-full max-w-none"
                                     />
                                 ) : (
-                                    <p className="px-1 text-[14px] font-semibold text-ink">Aucune mission aujourd&apos;hui</p>
+                                    <p className="px-1 text-[13px] font-semibold text-ink">Aucune mission aujourd&apos;hui</p>
                                 )
                             }
                             done={pace?.callsDone ?? actionsCompleted}

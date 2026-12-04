@@ -6120,7 +6120,7 @@ textarea::placeholder {
 /* SDR cockpit (/sdr/action): the queue is a fixed column, the prospect pane fills
    everything to its right and becomes the centre of the screen instead of a panel
    over the page. Its content reads in one centred column. Below 1024px it overlays. */
-:root[data-sdr-cockpit] { --cp-queue-w: 380px; }
+:root[data-sdr-cockpit] { --cp-queue-w: 340px; }
 @media (min-width: 1280px) {
     :root[data-sdr-cockpit] .cp-main { padding-right: 0; }
 }
@@ -6144,6 +6144,13 @@ textarea::placeholder {
         margin-inline: auto;
     }
 }
+/* The cockpit is a fixed frame: the queue and the pane scroll inside it, the frame
+   never does, and no scrollbar is drawn (wheel, touch and keyboard still scroll). */
+.cp-main.cp-main-fill { overflow: hidden; }
+:root[data-sdr-cockpit] :is(.cp-main, .cp-docked-pane),
+:root[data-sdr-cockpit] :is(.cp-main, .cp-docked-pane) * { scrollbar-width: none; }
+:root[data-sdr-cockpit] :is(.cp-main, .cp-docked-pane)::-webkit-scrollbar,
+:root[data-sdr-cockpit] :is(.cp-main, .cp-docked-pane) *::-webkit-scrollbar { display: none; }
 
 /* Inside the docked pane the activity feed and the account map are sections of
    the pane, not cards inside it: no frame, quieter header, a flat timeline. */
