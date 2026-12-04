@@ -12,7 +12,6 @@ import { useSdrMeetingFilters } from "../_hooks/useSdrMeetingFilters";
 import { useSdrDetailDrawer } from "../_hooks/useSdrDetailDrawer";
 import { SdrMeetingsHeader } from "./SdrMeetingsHeader";
 import { AbsentRdvBanner } from "./AbsentRdvBanner";
-import { SdrStatTiles } from "./SdrStatTiles";
 import { SdrFilterPills } from "./SdrFilterPills";
 import { MeetingList } from "./MeetingList";
 import { DetailDrawer } from "./DetailDrawer";
@@ -200,12 +199,13 @@ export function SdrMeetingsShell() {
     ];
 
     return (
-        <div className="min-h-full bg-canvas px-4 py-7 pb-20 sm:px-6 animate-fade-in">
-            <div className="mx-auto max-w-7xl space-y-6">
+        <div className="pb-16 animate-fade-in">
+            <div className="mx-auto w-full max-w-[1120px] space-y-5">
                 <SdrMeetingsHeader
                     query={filters.query}
                     onQueryChange={filters.setQuery}
                     onImport={() => setImportModalOpen(true)}
+                    period={<SdrMonthPicker value={period} onChange={setPeriod} />}
                 />
 
                 <AbsentRdvBanner
@@ -216,13 +216,10 @@ export function SdrMeetingsShell() {
                     onShowSetAside={() => filters.setStatusFilter("setAside")}
                 />
 
-                <div className="flex justify-end">
-                    <SdrMonthPicker value={period} onChange={setPeriod} />
+                {/* One filter row: each status with its count (the counts used to be repeated as tiles). */}
+                <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:none]">
+                    <SdrFilterPills statusFilter={filters.statusFilter} onSelect={filters.setStatusFilter} counts={filters.stats} />
                 </div>
-
-                <SdrStatTiles stats={filters.stats} statusFilter={filters.statusFilter} onSelect={filters.setStatusFilter} />
-
-                <SdrFilterPills statusFilter={filters.statusFilter} onSelect={filters.setStatusFilter} counts={filters.stats} />
 
                 <MeetingList
                     meetings={filters.filteredMeetings}
