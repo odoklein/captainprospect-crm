@@ -13,7 +13,7 @@ import {
   ChevronDown,
   ChevronRight,
   Brain,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { cn } from "@/lib/utils";
 import type {

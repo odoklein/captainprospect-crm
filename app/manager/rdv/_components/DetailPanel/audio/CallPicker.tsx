@@ -15,7 +15,7 @@ import {
   Search,
   Sparkles,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   ORIGIN_META,
   SOURCE_ORDER,

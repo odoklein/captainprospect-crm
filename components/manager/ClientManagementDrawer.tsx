@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, Copy, KeyRound, Loader2, Plus, Save, ShieldCheck, Users, X } from "lucide-react";
+import { Building2, Check, Copy, KeyRound, Loader2, Plus, Save, ShieldCheck, Users, X } from "@/components/icons";
 import { Drawer } from "@/components/ui/Drawer";
 import { ConfirmModal, useToast } from "@/components/ui";
 import { CLIENTS_QUERY_KEY, clientDetailQueryKey } from "@/lib/query-keys";

@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/shadcn/dropdown-menu";
 import { SearchInput } from "./shared/SearchInput";
 import { downloadCSV } from "../_lib/csv-export";
-import { List, CalendarDays, Download, Plus, Upload, Mic, SortAsc, SortDesc, X, Clock, CheckCircle2, XCircle, MessageSquare, Search, Ellipsis, Filter } from "lucide-react";
+import { List, CalendarDays, Download, Plus, Upload, Mic, SortAsc, SortDesc, X, Clock, CheckCircle2, XCircle, MessageSquare, Search, Ellipsis, Filter } from "@/components/icons";
 import { AddRdvModal } from "./modals/AddRdvModal";
 import { PeriodPicker } from "./PeriodPicker";
 import { ImportRdvModal } from "./modals/ImportRdvModal";

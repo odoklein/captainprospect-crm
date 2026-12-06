@@ -6,7 +6,7 @@ import { useToast } from "@/components/ui";
 import {
     BarChart3, Check, ChevronDown, Copy, Download, Eye, FileText, Lightbulb, Link2, Loader2, Mic, Printer,
     Target, TrendingDown, TrendingUp, Trophy, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import type { ReportData, ReportingOverview } from "@/lib/reporting/types";
 import s from "./reporting.module.css";
 import { useBrand } from "@/lib/brand/client";

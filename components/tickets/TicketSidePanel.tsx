@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CalendarDays, User2, Building2, Globe2, ShieldCheck, AlertTriangle } from "lucide-react";
+import { Check, CalendarDays, User2, Building2, Globe2, ShieldCheck, AlertTriangle } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, Input, Modal, ModalFooter, useToast } from "@/components/ui";
 import { TICKET_STATUS_TRANSITIONS, TICKET_STATUS_LABELS, USER_ROLE_LABELS } from "@/lib/tickets/constants";

@@ -6,7 +6,7 @@
  */
 
 import { useState } from "react";
-import { Building2, Loader2 } from "lucide-react";
+import { Building2, Loader2 } from "@/components/icons";
 import type { FolderCard } from "@/lib/assistant/api-contract";
 import { Button, buttonVariants } from "@/components/ui/shadcn/button";
 import {

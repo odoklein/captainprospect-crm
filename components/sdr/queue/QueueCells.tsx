@@ -7,7 +7,7 @@
 // ============================================
 
 import type { MouseEvent } from "react";
-import { Building2, ChevronRight, Copy, Phone, Smartphone } from "lucide-react";
+import { Building2, ChevronRight, Copy, Phone, Smartphone } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { displayPhone, nextStep, relativeDay, rowInitials, type NextStepTone } from "@/lib/sdr-queue/display";
 import { shortLabel } from "@/components/drawers/ResultPicker";

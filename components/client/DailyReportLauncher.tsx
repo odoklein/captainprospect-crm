@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { ArrowRight, ChevronLeft, ChevronRight, FileBarChart2, RefreshCw, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, FileBarChart2, RefreshCw, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { DailyReportPanel } from "./DailyReportPanel";
 import type { DailyInsight, DailyReport } from "@/lib/client/daily-report-types";

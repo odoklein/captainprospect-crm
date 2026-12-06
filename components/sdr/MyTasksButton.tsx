@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ListTodo } from "lucide-react";
+import { Check, ListTodo } from "@/components/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn";
 import { useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";

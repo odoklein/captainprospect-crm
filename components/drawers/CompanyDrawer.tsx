@@ -24,7 +24,7 @@ import {
     Linkedin,
     Loader2,
     Plus,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { QuickEmailModal } from "@/components/email/QuickEmailModal";
 import { EmailHistoryPanel } from "@/components/email/EmailHistoryPanel";

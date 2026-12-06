@@ -2,7 +2,7 @@
 
 import type { Meeting } from "../_types";
 import { downloadCSV } from "../_lib/csv-export";
-import { Check, Download, Trash2, X, XCircle } from "lucide-react";
+import { Check, Download, Trash2, X, XCircle } from "@/components/icons";
 
 interface RdvBulkActionsProps {
   selectedMeetings: Meeting[];

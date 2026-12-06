@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, CheckCircle2, Clock, MessageSquare, MicOff, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, Clock, MessageSquare, MicOff, type LucideIcon } from "@/components/icons";
 
 export interface Meeting {
   id: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, MessagesSquare, Search, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, MessagesSquare, Search, Sparkles } from "@/components/icons";
 import { parseSummary, parseTranscript } from "./call-model";
 
 function useCopy(): [boolean, (text: string) => void] {

@@ -24,7 +24,7 @@ import {
     Target,
     Trash2,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Badge,
     Button,

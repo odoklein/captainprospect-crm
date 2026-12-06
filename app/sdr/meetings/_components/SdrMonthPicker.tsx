@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays } from "lucide-react";
+import { CalendarDays } from "@/components/icons";
 import type { SdrMeetingsPeriod } from "../_hooks/useSdrMeetingsQuery";
 
 interface SdrMonthPickerProps {

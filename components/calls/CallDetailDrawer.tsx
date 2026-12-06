@@ -8,7 +8,7 @@
 // ============================================
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Clock, FileText, Headphones, Phone, PhoneIncoming, User, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, FileText, Headphones, Phone, PhoneIncoming, User, X } from "@/components/icons";
 import { Drawer, Kbd } from "@/components/ui";
 import type { CallDetail } from "@/lib/calls-journal/types";
 import { CALL_SOURCE_LABELS } from "@/lib/calls-journal/filters";

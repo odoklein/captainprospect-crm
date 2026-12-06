@@ -9,7 +9,7 @@ import {
     Archive,
     Loader2,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Input, Card, PageHeader, Badge } from "@/components/ui";
 import Link from "next/link";
 

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { Inbox, Send, Archive, Trash2, Star, Tag, MailOpen, ChevronRight, Layers } from "lucide-react";
+import { Inbox, Send, Archive, Trash2, Star, Tag, MailOpen, ChevronRight, Layers } from "@/components/icons";
 import { fetchJson } from "./inbox-utils";
 
 // ============================================

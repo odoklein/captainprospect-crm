@@ -1,8 +1,8 @@
 "use client";
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Building2, ChevronDown, Flag, Globe2, Landmark, Loader2, Map as MapIcon, MapPin, Plus, Scissors, Search, X } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Building2, ChevronDown, Flag, Globe2, Landmark, Loader2, Map as MapIcon, MapPin, Plus, Scissors, Search, X } from "@/components/icons";
+import type { LucideIcon } from "@/components/icons";
 import { Checkbox, SegmentedControl } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

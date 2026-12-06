@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Phone, PhoneCall, PhoneOff, Loader2, CheckCircle2, Search, Copy } from "lucide-react";
+import { Phone, PhoneCall, PhoneOff, Loader2, CheckCircle2, Search, Copy } from "@/components/icons";
 import { Modal, Button, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Check, Minus, Search, X } from "lucide-react";
+import { Check, Minus, Search, X } from "@/components/icons";
 import { REGIONS } from "@/lib/sourcing/france";
 import {
     ALL_CODES, departementName, departementsOf, normalizeCodes, regionCover, regionOf, searchPlaces, toggleDepartement, toggleRegion,

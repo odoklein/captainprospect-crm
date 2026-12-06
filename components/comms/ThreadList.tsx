@@ -10,7 +10,7 @@ import {
     Users,
     MessageCircle,
     Megaphone,
-} from "lucide-react";
+} from "@/components/icons";
 import type {
     CommsThreadListItem,
     CommsChannelType,

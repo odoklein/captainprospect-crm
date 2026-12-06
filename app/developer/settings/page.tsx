@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
-import { User, Bell, Moon, Lock, Loader2, Camera, Check, Shield, Palette } from "lucide-react";
+import { User, Bell, Moon, Lock, Loader2, Camera, Check, Shield, Palette } from "@/components/icons";
 
 // ============================================
 // CHANGE PASSWORD FORM

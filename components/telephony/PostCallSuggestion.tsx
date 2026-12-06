@@ -14,7 +14,7 @@
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Pencil, Sparkles, PhoneMissed } from "lucide-react";
+import { Check, Pencil, Sparkles, PhoneMissed } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { CallSuggestion } from "@/lib/telephony/suggestion";
 import type { SoftphoneCall } from "./SoftphoneProvider";

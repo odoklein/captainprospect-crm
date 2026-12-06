@@ -15,7 +15,7 @@ import {
     Layers,
     ChevronDown,
     ChevronUp
-} from "lucide-react";
+} from "@/components/icons";
 
 export interface ArtifactSection {
     id: string;

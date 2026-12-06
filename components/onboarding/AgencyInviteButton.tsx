@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Link2 } from "lucide-react";
+import { Copy, Link2 } from "@/components/icons";
 import { Button, Input, Modal } from "@/components/ui";
 
 export function AgencyInviteButton() {

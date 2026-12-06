@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui";
-import { Loader2, PhoneCall, Search, X, Building2, Clock, Filter, ChevronDown, RefreshCw, CalendarCheck2, Timer, ListFilter } from "lucide-react";
+import { Loader2, PhoneCall, Search, X, Building2, Clock, Filter, ChevronDown, RefreshCw, CalendarCheck2, Timer, ListFilter } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 interface CallItem {

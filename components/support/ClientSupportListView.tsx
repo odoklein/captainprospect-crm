@@ -14,7 +14,7 @@ import {
     Clock,
     CheckCircle2,
     Sparkles,
-} from "lucide-react";
+} from "@/components/icons";
 import { SUP_LIGHT } from "./supportStyles";
 import { INTENT_CARD_CONFIG } from "@/lib/support/constants";
 import { getIntentLucideIcon } from "./SupportIntentSelector";

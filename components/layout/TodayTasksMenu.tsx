@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Building2, ChevronDown, FileText, ListChecks, Receipt, Sparkles } from "lucide-react";
+import { ArrowRight, Building2, ChevronDown, FileText, ListChecks, Receipt, Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 import { CheckboxTodoList, type TodoListItem } from "@/components/ui/CheckboxTodoList";

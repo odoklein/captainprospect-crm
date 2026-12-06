@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, XCircle } from "@/components/icons";
 import { Modal } from "@/components/ui/Modal";
 import { HrDayDecision } from "@/lib/hr/hr-types";
 import { formatDayKey } from "@/lib/hr/hr-rules";

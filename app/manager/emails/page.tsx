@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCw } from "lucide-react";
+import { RotateCw } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { EmailHubPage } from "@/components/email/EmailHubPage";
 import { useOverview } from "@/components/email/dashboard/useOverview";

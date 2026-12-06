@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { CARD, FOCUS, Shimmer } from "@/components/accueil/AccueilUI";
 

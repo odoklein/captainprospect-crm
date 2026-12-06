@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Maximize2, Pin, PinOff } from "lucide-react";
+import { AlertTriangle, Maximize2, Pin, PinOff } from "@/components/icons";
 import type { StoredVisual } from "@/lib/assistant/visuals/spec";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";

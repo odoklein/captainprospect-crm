@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Monitor, Smartphone, Braces, X, RefreshCw } from "lucide-react";
+import { Monitor, Smartphone, Braces, X, RefreshCw } from "@/components/icons";
 import { EmailBlock } from "@/lib/broadcast/types";
 import { useBrand } from "@/lib/brand/client";
 

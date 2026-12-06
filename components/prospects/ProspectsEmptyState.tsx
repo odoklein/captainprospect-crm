@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Card, Button } from "@/components/ui";
-import { Users, Plus, BookOpen, ListChecks } from "lucide-react";
+import { Users, Plus, BookOpen, ListChecks } from "@/components/icons";
 import Link from "next/link";
 
 // ============================================

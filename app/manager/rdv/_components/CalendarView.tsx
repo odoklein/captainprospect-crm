@@ -5,7 +5,7 @@ import type { Meeting } from "../_types";
 import { WeekView } from "./WeekView";
 import { buildCalendarMeetings, buildCalendarDays } from "../_lib/calendar-utils";
 import { contactName, meetingStatus, statusColor, meetingTypeIcon } from "../_lib/formatters";
-import { ChevronLeft, ChevronRight, Check, X, Mail, Phone, Linkedin } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, X, Mail, Phone, Linkedin } from "@/components/icons";
 
 interface CalendarViewProps {
   meetings: Meeting[];

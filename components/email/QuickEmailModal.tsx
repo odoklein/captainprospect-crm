@@ -10,7 +10,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
-import { Send, User, Building2, Inbox, FileText, RefreshCw } from "lucide-react";
+import { Send, User, Building2, Inbox, FileText, RefreshCw } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { Button, Callout, Chip, EmptyState, Modal, ModalFooter, Skeleton, useToast } from "@/components/ui";
 import { AiEmailDraftDialog } from "@/components/email/AiEmailDraftDialog";

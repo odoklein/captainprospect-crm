@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { Gauge, Loader2, Rocket, Telescope } from "lucide-react";
+import { Gauge, Loader2, Rocket, Telescope } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AiMark } from "@/components/ui/AiMark";
 import { FOCUS_RING } from "@/components/ui/recipes";

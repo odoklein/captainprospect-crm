@@ -7,7 +7,7 @@ import {
     Activity, Settings, Plus, Loader2, Calendar,
     Users, CheckCircle2, Clock, AlertTriangle, FolderKanban,
     FileText, MoreHorizontal, Download
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { cn } from "@/lib/utils";
 import { PageHeader, Badge, Tabs, Modal, ModalFooter, LoadingState, ConfirmModal, useToast } from "@/components/ui";

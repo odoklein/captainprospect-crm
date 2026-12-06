@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Loader2, Plus, ShieldCheck } from "lucide-react";
+import { KeyRound, Loader2, Plus, ShieldCheck } from "@/components/icons";
 import { Badge, Button, Input, Modal, ModalFooter, PageHeader, Select, useToast } from "@/components/ui";
 import AssistantProjetPanel from "@/components/assistant-ui/EmbeddedAssistant";
 import VaultCredentialList, { type VaultCredential } from "@/components/vault/VaultCredentialList";

@@ -28,7 +28,7 @@ import {
   Briefcase,
   Globe,
   Users,
-} from "lucide-react";
+} from "@/components/icons";
 
 interface DetailTabProps {
   meeting: Meeting;

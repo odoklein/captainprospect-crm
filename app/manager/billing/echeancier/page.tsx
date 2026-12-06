@@ -9,7 +9,7 @@ import {
     MoreHorizontal,
     Power,
     Settings2,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Badge,
     Button,

@@ -13,7 +13,7 @@ import {
     FileText,
     Tag,
     AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons";
 import type { SupportConversationDetailDTO } from "@/lib/support/types";
 
 interface ConvertSupportToTicketModalProps {

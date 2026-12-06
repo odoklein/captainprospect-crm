@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons";
 import { Chip, IconButton } from "@/components/ui";
 
 interface LabelSectionProps {

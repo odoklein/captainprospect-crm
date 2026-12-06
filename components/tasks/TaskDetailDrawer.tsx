@@ -5,7 +5,7 @@ import {
     X, Calendar, Clock, User, GitBranch, MessageSquare, FileText,
     Activity, Plus, Check, Trash2, Loader2, ChevronRight,
     AlertCircle, Tag
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Drawer } from "@/components/ui/Drawer";
 import { AiMark } from "@/components/ui/AiMark";

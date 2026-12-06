@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Card, Button, Modal, ModalFooter, Select, Tabs, useToast } from "@/components/ui";
-import { MessageSquare, Loader2 } from "lucide-react";
+import { MessageSquare, Loader2 } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { CreateMissionInput } from "@/app/actions/mission-wizard";
 import { Channel } from "@prisma/client";

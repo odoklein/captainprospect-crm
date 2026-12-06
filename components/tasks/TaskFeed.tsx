@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Check, CheckCircle2, ListChecks, PhoneCall, Plus, TriangleAlert, Users } from "lucide-react";
+import { ArrowUpRight, Check, CheckCircle2, ListChecks, PhoneCall, Plus, TriangleAlert, Users } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";

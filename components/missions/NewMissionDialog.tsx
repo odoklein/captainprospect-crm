@@ -23,7 +23,7 @@ import {
     FileText,
     ArrowRight,
     Check,
-} from "lucide-react";
+} from "@/components/icons";
 import { PitchBlockEditor, StrategyArtifactViewer } from "@/components/strategy";
 import { AiMark } from "@/components/ui/AiMark";
 

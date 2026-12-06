@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode, type KeyboardEvent } from "react";
-import { ChevronDown, FileText, type LucideIcon } from "lucide-react";
+import { ChevronDown, FileText, type LucideIcon } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { Chip } from "@/components/ui/Chip";
 import { Field } from "@/components/ui/Field";

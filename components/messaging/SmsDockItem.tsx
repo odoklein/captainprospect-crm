@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText } from "@/components/icons";
 import { useDockItem } from "@/components/layout/FloatingDock";
 import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
 

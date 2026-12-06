@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, Eye, Pencil, RefreshCw } from "lucide-react";
+import { Copy, Eye, Pencil, RefreshCw } from "@/components/icons";
 import { Button, Callout, Checkbox, Modal, ModalFooter, SegmentedControl, Textarea, useToast } from "@/components/ui";
 import type { WeeklyBilanStats } from "@/lib/reporting/weekly-bilan-render";
 

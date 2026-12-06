@@ -24,7 +24,7 @@ import {
     MoreHorizontal,
     RotateCcw,
     SearchX,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { Calendar } from "@/components/ui/Calendar";

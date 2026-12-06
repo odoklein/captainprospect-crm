@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Search, Building2, Loader2, Plus, MapPin, Hash, X, UserCheck, Users, Briefcase } from "lucide-react";
+import { Search, Building2, Loader2, Plus, MapPin, Hash, X, UserCheck, Users, Briefcase } from "@/components/icons";
 import { Input, Button, useToast } from "@/components/ui";
 
 interface BillingClient {

@@ -9,7 +9,7 @@ import {
     RefreshCw,
     CheckCircle,
     AlertCircle,
-} from "lucide-react";
+} from "@/components/icons";
 import { ProspectPipelineStep, ProspectStatus } from "@prisma/client";
 
 // ============================================

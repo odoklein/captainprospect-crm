@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, Loader2, Plus } from "lucide-react";
+import { Check, ExternalLink, Loader2, Plus } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { MailboxManagerDialog } from "@/components/email/inbox/MailboxManagerDialog";

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PhoneCall } from "lucide-react";
+import { PhoneCall } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { EmailHubPage } from "@/components/email/EmailHubPage";

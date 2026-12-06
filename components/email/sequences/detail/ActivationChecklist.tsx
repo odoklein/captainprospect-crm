@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Circle, Play } from "lucide-react";
+import { Check, Circle, Play } from "@/components/icons";
 import { Button, Card } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

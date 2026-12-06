@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Clock, CornerDownLeft, FileText, Globe, MessageSquare, SearchX, SquarePen } from "lucide-react";
+import { ArrowUpRight, Clock, CornerDownLeft, FileText, Globe, MessageSquare, SearchX, SquarePen } from "@/components/icons";
 import type { FolderKind } from "@/lib/assistant/api-contract";
 import { SEARCH_MIN_CHARS, ensureClientFolder, useAssistantSearch, useFolderList } from "@/lib/assistant/client/folder-hooks";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/shadcn/command";

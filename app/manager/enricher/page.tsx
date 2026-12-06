@@ -3,7 +3,7 @@
 
 import React, { useCallback, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { Download, FileSpreadsheet, Pause, Phone, Play, X } from 'lucide-react';
+import { Download, FileSpreadsheet, Pause, Phone, Play, X } from "@/components/icons";
 
 const MAX_CONCURRENCY = 5;
 const MAX_RETRIES = 2;

@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { PanelLeftOpen } from "lucide-react";
+import { PanelLeftOpen } from "@/components/icons";
 import type { FolderCard } from "@/lib/assistant/api-contract";
 import { useFolders, useThreadActions } from "@/lib/assistant/client/thread-hooks";
 import { cn } from "@/lib/utils";

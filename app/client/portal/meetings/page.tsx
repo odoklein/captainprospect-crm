@@ -9,7 +9,7 @@ import {
   MessageSquare, Edit3, Clock, FileSpreadsheet, AlertTriangle,
   CalendarClock, Send, Building2, MapPin, Trash2, Video,
   UserCog, type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { getMeetingCancellationLabel, MEETING_CANCELLATION_REASONS } from "@/lib/constants/meetingCancellationReasons";
 import { MeetingsSkeleton } from "@/components/client/skeletons";

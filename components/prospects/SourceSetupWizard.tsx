@@ -18,7 +18,7 @@ import {
     Copy,
     CheckCircle,
     XCircle,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { ProspectSourceType } from "@prisma/client";
 import { useBrand } from "@/lib/brand/client";

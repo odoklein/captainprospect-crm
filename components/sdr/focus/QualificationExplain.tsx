@@ -9,7 +9,7 @@
 // ============================================
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CircleHelp, Phone, ShieldAlert, Sparkles, Target, User } from "lucide-react";
+import { CircleHelp, Phone, ShieldAlert, Sparkles, Target, User } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { QualificationState, QualificationView, Reason } from "@/lib/qualification/types";
 

@@ -1,4 +1,4 @@
-import { Briefcase, CalendarClock, MapPin, Phone, Video } from "lucide-react";
+import { Briefcase, CalendarClock, MapPin, Phone, Video } from "@/components/icons";
 import { formatScheduledDate, getDisplayNote } from "../_lib/formatters";
 import { MeetingFeedbackPanel } from "./MeetingFeedbackPanel";
 import type { Meeting, RdvHistoryEntry } from "../_types";

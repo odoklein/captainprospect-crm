@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CalendarX, RotateCcw } from "lucide-react";
+import { CalendarX, RotateCcw } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /**

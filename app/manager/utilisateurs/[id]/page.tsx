@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
     ChevronLeft, ChevronRight, Download, Eye, FileBarChart2, Key, LogOut, MapPin, Monitor,
     Pencil, RefreshCw, RotateCcw, Shield, Trash2,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 import { ConfirmModal } from "@/components/ui/Modal";

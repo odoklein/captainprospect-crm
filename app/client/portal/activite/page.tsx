@@ -16,7 +16,7 @@ import {
     Activity,
     Target,
     TrendingUp,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";

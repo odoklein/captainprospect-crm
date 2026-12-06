@@ -17,7 +17,7 @@ import {
     RotateCcw,
     X,
     AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons";
 import { Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { ACTION_RESULT_LABELS } from "@/lib/types";

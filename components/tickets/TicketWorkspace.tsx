@@ -15,7 +15,7 @@ import {
     Columns3,
     Inbox,
     UserPlus,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, Input, EmptyState, LoadingState, useToast } from "@/components/ui";
 import { TicketStatusBadge, TicketPriorityBadge, TicketCategoryBadge } from "./TicketBadges";

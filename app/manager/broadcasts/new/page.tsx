@@ -16,7 +16,7 @@ import {
   Eye,
   Check,
   RefreshCw,
-} from "lucide-react";
+} from "@/components/icons";
 import { EmailBlock } from "@/lib/broadcast/types";
 import { broadcastVariablesRegistry } from "@/lib/broadcast/types";
 import { VisualEmailEditor } from "@/components/broadcast/VisualEmailEditor";

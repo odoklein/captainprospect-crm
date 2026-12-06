@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, type MouseEvent } from "react";
-import { CalendarCheck2, Loader2, Phone, PhoneMissed, Search, ThumbsUp, TimerReset, X } from "lucide-react";
+import { CalendarCheck2, Loader2, Phone, PhoneMissed, Search, ThumbsUp, TimerReset, X } from "@/components/icons";
 import { ContextSelect } from "@/components/sdr/ActionQueueToolbar";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

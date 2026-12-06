@@ -19,7 +19,7 @@ import {
     Globe,
     Shield,
     Plug,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Input, Badge } from "@/components/ui";
 import Link from "next/link";
 import { useRuntimeConfig } from "@/lib/runtime-config/client";

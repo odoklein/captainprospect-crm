@@ -10,7 +10,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useSession } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImageUp, Loader2, Minus, Move, Plus } from "lucide-react";
+import { ImageUp, Loader2, Minus, Move, Plus } from "@/components/icons";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
 import { myAvatarQueryKey } from "@/lib/query-keys";

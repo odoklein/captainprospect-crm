@@ -6,7 +6,7 @@
 // from --ds-* through those classes: never add Tailwind colour utilities here.
 
 import { forwardRef, type ButtonHTMLAttributes, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { AlertTriangle, Check, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, Loader2, RefreshCw } from "@/components/icons";
 
 export type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 

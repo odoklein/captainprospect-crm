@@ -6,7 +6,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { cn } from "@/lib/utils";
-import { Bold, Italic, Code, AtSign, Smile } from "lucide-react";
+import { Bold, Italic, Code, AtSign, Smile } from "@/components/icons";
 
 export interface MentionOption {
     id: string;

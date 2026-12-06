@@ -14,7 +14,7 @@ import {
     ArrowRight,
     Server,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 
 // ============================================

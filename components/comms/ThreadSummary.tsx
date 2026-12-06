@@ -13,7 +13,7 @@ import {
     CheckCircle,
     Users,
     List,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 
 interface ThreadSummaryData {

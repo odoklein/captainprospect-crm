@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Trash2, Loader2, Check, Link2, User, MapPin, Briefcase, Building2 } from "lucide-react";
+import { Plus, Trash2, Loader2, Check, Link2, User, MapPin, Briefcase, Building2 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 
 // ── Types ──────────────────────────────────────────────────────────────────

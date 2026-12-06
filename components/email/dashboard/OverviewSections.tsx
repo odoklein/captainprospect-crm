@@ -24,7 +24,7 @@ import {
     Eye,
     RotateCw,
     type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Callout, EmptyState, KpiCard, Section, SegmentedControl, Skeleton, StatusDot, Tooltip } from "@/components/ui";
 import { FOCUS_RING, TONE_SOFT, TONE_TEXT, type Tone } from "@/components/ui/recipes";

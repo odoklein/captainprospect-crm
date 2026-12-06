@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Users } from "lucide-react";
+import { Search, Users } from "@/components/icons";
 import { Badge, Button, Callout, Checkbox, Drawer, EmptyState, Field, Input, Select, Skeleton, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { apiJson, errorMessage } from "../api";

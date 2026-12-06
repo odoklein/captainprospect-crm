@@ -14,7 +14,7 @@ import {
     Eye,
     X,
     Mail,
-} from "lucide-react";
+} from "@/components/icons";
 
 // ============================================
 // TYPES

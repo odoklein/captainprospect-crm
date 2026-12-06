@@ -31,7 +31,7 @@ import {
     Keyboard,
     Rows3,
     PanelsLeftRight,
-} from "lucide-react";
+} from "@/components/icons";
 import { isCallActive, useIslandExtra, useSoftphone, type IslandAction } from "@/components/telephony/SoftphoneProvider";
 import { useCallQualified } from "@/components/telephony/PostCallSuggestion";
 import { Badge, Button, EmptyState, DataTable, useToast, TableSkeleton, Modal } from "@/components/ui";

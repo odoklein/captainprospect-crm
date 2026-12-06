@@ -10,7 +10,7 @@ import {
     Loader2,
     X,
     Check,
-} from "lucide-react";
+} from "@/components/icons";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { BrandAscii, useBrandAscii } from "@/components/brand/BrandAscii";
 import { useBrand } from "@/lib/brand/client";

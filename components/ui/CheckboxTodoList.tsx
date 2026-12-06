@@ -11,7 +11,7 @@
  * own Button / Checkbox / Badge.
  */
 
-import { Check, CheckCircle2, ListTodo, Trash2, type LucideIcon } from "lucide-react";
+import { Check, CheckCircle2, ListTodo, Trash2, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface TodoListItem {

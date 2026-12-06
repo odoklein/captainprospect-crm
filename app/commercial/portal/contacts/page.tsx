@@ -17,7 +17,7 @@ import {
     ShieldAlert,
     ExternalLink,
     RefreshCw,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

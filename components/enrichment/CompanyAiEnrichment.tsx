@@ -14,7 +14,7 @@ import {
     RotateCcw,
     X,
     type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { Modal, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";

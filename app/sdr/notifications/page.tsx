@@ -23,7 +23,7 @@ import {
     Settings,
     Loader2,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui";
 import Link from "next/link";

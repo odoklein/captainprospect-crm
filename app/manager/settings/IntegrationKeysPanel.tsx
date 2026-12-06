@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Cpu, Database, Layers, Lock, Mic, PhoneCall, type LucideIcon } from "lucide-react";
+import { ArrowRight, Cpu, Database, Layers, Lock, Mic, PhoneCall, type LucideIcon } from "@/components/icons";
 import { Drawer } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FOCUS, Shimmer } from "@/components/accueil/AccueilUI";

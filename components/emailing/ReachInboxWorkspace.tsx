@@ -25,7 +25,7 @@ import {
     RefreshCw,
     Reply,
     Send,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Button,
     Callout,

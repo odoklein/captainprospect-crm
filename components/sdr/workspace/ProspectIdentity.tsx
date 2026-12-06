@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ArrowUpRight, Building2 } from "lucide-react";
+import { ArrowUpRight, Building2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 export function websiteDomain(website?: string | null): string | null {
     if (!website?.trim()) return null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "@/components/icons";
 import type { RdvBucket, RdvOverview } from "../_types";
 import type { OverviewBreakdownRow } from "@/lib/rdv/overview";
 import { Skeleton } from "./shared/Skeleton";

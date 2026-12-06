@@ -15,7 +15,7 @@ import {
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   Fragment,
   type ReactNode,

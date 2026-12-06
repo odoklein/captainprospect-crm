@@ -41,7 +41,7 @@ import {
     MapPin, ChevronDown, ChevronUp, Mic, Clock,
     AlertCircle, RefreshCw, Send, Eye, List, Hash, ArrowUpRight,
     PenLine, Download,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import Link from "next/link";
 import { cn } from "@/lib/utils";

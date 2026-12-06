@@ -8,7 +8,7 @@ import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import type { NavItem, NavSection } from "@/lib/navigation/config";
 import { findActiveNav, writeLastTab } from "@/lib/navigation/active";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons";
 
 interface SectionTabsProps {
     navigation: NavSection[];

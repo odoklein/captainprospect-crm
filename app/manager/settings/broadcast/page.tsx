@@ -22,7 +22,7 @@ import {
   X,
   Check,
   Building2,
-} from "lucide-react";
+} from "@/components/icons";
 
 // ============================================
 // TYPES

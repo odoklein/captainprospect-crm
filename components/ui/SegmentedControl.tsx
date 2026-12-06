@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING, FOCUS_RING_INVERSE } from "./recipes";
 

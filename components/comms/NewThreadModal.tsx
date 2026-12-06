@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { X, Target, Building2, FileText, Users, MessageCircle, Megaphone, Search, Loader2, Send, ArrowLeft } from "lucide-react";
+import { X, Target, Building2, FileText, Users, MessageCircle, Megaphone, Search, Loader2, Send, ArrowLeft } from "@/components/icons";
 import { Modal, Input, Button } from "@/components/ui";
 import type { CommsChannelType, CreateThreadRequest } from "@/lib/comms/types";
 

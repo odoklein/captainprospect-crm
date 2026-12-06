@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Download, Edit, Eye, MoreHorizontal, RefreshCw, ScanSearch, Trash2, Upload, X } from "lucide-react";
+import { Archive, ArchiveRestore, Download, Edit, Eye, MoreHorizontal, RefreshCw, ScanSearch, Trash2, Upload, X } from "@/components/icons";
 import { ConfirmModal, ContextMenu, useContextMenu, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { fetchBulkHealth, listsHealthBulkKey } from "@/components/lists/ListHealthDashboard";

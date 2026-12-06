@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Brush, ChevronLeft, ChevronRight, Copy, Loader2, X } from 'lucide-react';
+import { Brush, ChevronLeft, ChevronRight, Copy, Loader2, X } from "@/components/icons";
 import { addDaysToKey, isWeekendKey, keysInRange, type BoardOp, type BoardSnapshot } from '@/lib/planning/board-shared';
 import { buildIndex, cellKey, formatLongDate, formatShortDate, resolveIntent, stateFromSnapshot } from './engine';
 import type { BoardTransport } from './usePlanningBoard';

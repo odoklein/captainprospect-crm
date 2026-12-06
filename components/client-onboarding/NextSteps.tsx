@@ -5,7 +5,7 @@
 // documents (still saved automatically, the questionnaire itself is locked).
 
 import { useState, type ComponentType, type ReactNode } from "react";
-import { Ban, CalendarClock, CalendarDays, Check, CheckCircle2, ChevronDown, ExternalLink, FileText } from "lucide-react";
+import { Ban, CalendarClock, CalendarDays, Check, CheckCircle2, ChevronDown, ExternalLink, FileText } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { nextStepDone, type Answers, type NextStepKey } from "@/lib/client-onboarding/questionnaire";
 import type { PortalView } from "@/lib/client-onboarding/service";

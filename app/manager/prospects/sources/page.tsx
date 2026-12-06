@@ -19,7 +19,7 @@ import {
     Code,
     Users,
     Link as LinkIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 
 // ============================================

@@ -10,7 +10,7 @@ import {
     Star, ArrowRight, AlertCircle, Info, BookOpen, Award, Shield,
     Lightbulb, BarChart2, Activity, ThumbsUp, ThumbsDown, Filter,
     History, Loader2, XCircle, ArrowUpRight, ArrowDownRight,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AiMark } from "@/components/ui/AiMark";
 import { Tabs } from "@/components/ui/Tabs";

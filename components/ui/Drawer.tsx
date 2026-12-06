@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { registerDialogLayer } from "./dialogStack";

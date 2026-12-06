@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from "react";
 import type { Meeting, LinkContactResult } from "../../_types";
 import { Avatar } from "../shared/Avatar";
-import { Search, Building2, UserPlus, Loader2, AlertCircle, ArrowRight } from "lucide-react";
+import { Search, Building2, UserPlus, Loader2, AlertCircle, ArrowRight } from "@/components/icons";
 import { Modal, ModalFooter } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
 

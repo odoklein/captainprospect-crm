@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, CircleDot, Minus, Target } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, CircleDot, Minus, Target } from "@/components/icons";
 import {
     dayMonth, formatPercent, formatRate, funnelSteps, nextAction, pace, paceLabel, weakestStep,
     type FunnelBenchmark, type FunnelCounts, type NextActionKind, type PaceVerdict,

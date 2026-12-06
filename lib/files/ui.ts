@@ -11,7 +11,7 @@ import {
   Folder,
   Link2,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 
 export type FileSource = "crm" | "client" | "google_drive";
 export type FileKind =

@@ -17,7 +17,7 @@ import {
     UserPlus,
     UserRound,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { CallerCandidate, CallerDossier, PhoneHistoryCall } from "@/lib/incoming-calls/caller-lookup";
 import { formatDuration, formatPhone, initials, type IncomingCall } from "./useIncomingCalls";

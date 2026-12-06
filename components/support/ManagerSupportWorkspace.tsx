@@ -27,7 +27,7 @@ import {
     Calendar,
     BarChart3,
     Sparkles,
-} from "lucide-react";
+} from "@/components/icons";
 import { SUP_LIGHT, SupportStyles } from "./supportStyles";
 import { AvatarRing, SupportBubble } from "./SupportBubble";
 import {

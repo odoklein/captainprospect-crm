@@ -39,7 +39,7 @@ import {
     Target,
     Users,
     type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import type { FolderDetail } from "@/lib/assistant/api-contract";
 import { useFolderMutations } from "@/lib/assistant/client/folder-hooks";
 import {

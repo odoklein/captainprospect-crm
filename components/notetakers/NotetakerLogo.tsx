@@ -1,4 +1,4 @@
-import { Mic } from "lucide-react";
+import { Mic } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { NOTETAKERS } from "@/lib/notetakers/catalog";
 import { notetakerLogo } from "@/lib/notetakers/guide";

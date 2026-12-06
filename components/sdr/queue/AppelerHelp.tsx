@@ -11,7 +11,7 @@
 // ============================================
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Keyboard, X } from "lucide-react";
+import { Check, Keyboard, X } from "@/components/icons";
 import { Kbd, Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { CALL_APP_GUIDE_URL } from "@/lib/guides";

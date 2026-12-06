@@ -33,7 +33,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     AlertTriangle, CalendarX2, CheckCircle2, Clock, Loader2, RefreshCw,
     Search, UserX, Users, Building2, Send, CalendarClock, X, PauseCircle, PlayCircle, Ban,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Badge, Button, Input, Modal, ModalFooter, StatCard, Tabs, useToast,
 } from "@/components/ui";

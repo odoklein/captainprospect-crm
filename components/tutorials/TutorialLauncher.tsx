@@ -5,7 +5,7 @@
 import { Suspense, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
-import { CirclePlay } from "lucide-react";
+import { CirclePlay } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { findTutorial } from "@/lib/tutorials/match";

@@ -1,4 +1,4 @@
-import { Circle } from "lucide-react";
+import { Circle } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { RdvStatus } from "../_types";
 

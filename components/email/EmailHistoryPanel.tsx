@@ -9,7 +9,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { ArrowDownLeft, ArrowUpRight, Mail, RefreshCw } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Mail, RefreshCw } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Skeleton } from "@/components/ui";
 import { formatSmartDate, threadHref, type OutreachStatus, type ThreadSummary } from "@/components/email/inbox/inbox-utils";

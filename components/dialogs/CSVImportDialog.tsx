@@ -11,7 +11,7 @@ import {
     ScanSearch,
     Table,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 
 // ============================================
 // TYPES

@@ -1,4 +1,4 @@
-import { Ban, MessageSquareQuote, PauseCircle, RotateCcw } from "lucide-react";
+import { Ban, MessageSquareQuote, PauseCircle, RotateCcw } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { MeetingFeedbackData } from "../_types";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, RotateCcw, X } from "lucide-react";
+import { AlertCircle, RotateCcw, X } from "@/components/icons";
 import { Button } from "@/components/ui/shadcn/button";
 
 /**

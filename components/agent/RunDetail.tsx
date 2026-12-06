@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Ban, Bot, CheckCircle2, Circle, Download, Loader2, MessageSquare, TriangleAlert } from "lucide-react";
+import { Ban, Bot, CheckCircle2, Circle, Download, Loader2, MessageSquare, TriangleAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/shadcn/button";

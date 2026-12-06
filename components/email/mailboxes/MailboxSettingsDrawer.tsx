@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, RefreshCw, Target, Trash2, Building2, X } from "lucide-react";
+import { Check, Copy, ExternalLink, RefreshCw, Target, Trash2, Building2, X } from "@/components/icons";
 import {
     Badge,
     Button,

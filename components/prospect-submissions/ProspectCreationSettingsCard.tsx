@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, ShieldCheck, Zap } from "lucide-react";
+import { Ban, ShieldCheck, Zap } from "@/components/icons";
 import { RadioCardGroup, useToast } from "@/components/ui";
 import type { RadioCardOption } from "@/components/ui";
 import type { ProspectCreationMode } from "@/lib/prospect-submissions/types";

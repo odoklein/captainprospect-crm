@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { HelpCircle, ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
+import { HelpCircle, ChevronDown, ChevronUp, ArrowRight } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
 

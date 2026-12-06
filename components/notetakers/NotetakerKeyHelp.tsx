@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { NOTETAKERS } from "@/lib/notetakers/catalog";
 import { NOTETAKER_GUIDES, type NotetakerGuide } from "@/lib/notetakers/guide";

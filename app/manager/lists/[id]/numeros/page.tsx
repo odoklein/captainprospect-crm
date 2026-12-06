@@ -9,7 +9,7 @@
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, Loader2, Search, X } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

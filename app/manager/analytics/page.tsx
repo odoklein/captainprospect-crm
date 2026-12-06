@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Download, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Download, Loader2, RefreshCw } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { Tabs } from "@/components/ui/Tabs";
 import { AiMark } from "@/components/ui/AiMark";

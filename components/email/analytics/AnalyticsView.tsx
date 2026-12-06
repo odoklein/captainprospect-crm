@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
-import { ArrowUpRight, BarChart3, Clock, Eye, Inbox, MailWarning, Reply, RotateCw, Send, Workflow, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, Clock, Eye, Inbox, MailWarning, Reply, RotateCw, Send, Workflow, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, Callout, EmptyState, Input, KpiCard, Section, SegmentedControl, Select, Skeleton, Tooltip } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";

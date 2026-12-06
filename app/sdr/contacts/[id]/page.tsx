@@ -13,7 +13,7 @@ import {
     Linkedin,
     Loader2,
     ExternalLink,
-} from "lucide-react";
+} from "@/components/icons";
 
 interface ContactDetail {
     id: string;

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, Link2, Loader2, RefreshCw, Send } from "lucide-react";
+import { Check, Copy, ExternalLink, Link2, Loader2, RefreshCw, Send } from "@/components/icons";
 import type { LinkInfo } from "@/lib/client-onboarding/service";
 import { goalsSummary, icpSummary, parseExclusions, pitchSummary } from "@/lib/client-onboarding/questionnaire";
 

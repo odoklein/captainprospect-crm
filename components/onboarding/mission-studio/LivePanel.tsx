@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type ReactNode } from "react";
-import { CalendarDays, Check, Linkedin, Mail, MapPin, Phone, Target, Users } from "lucide-react";
+import { CalendarDays, Check, Linkedin, Mail, MapPin, Phone, Target, Users } from "@/components/icons";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { MISSION_TYPE_LABEL, SECTOR_LABEL, SIZE_LABEL } from "@/lib/client-onboarding/questionnaire";
 import { completion, type Channel, type StudioState } from "@/lib/onboarding/mission-studio";

@@ -12,7 +12,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ExternalLink, Link2, Loader2, Plus, Upload, X } from "lucide-react";
+import { ExternalLink, Link2, Loader2, Plus, Upload, X } from "@/components/icons";
 import { Button, Card, ConfirmModal, Input, useToast } from "@/components/ui";
 import {
   CLIENT_FILES_QUERY_KEY,

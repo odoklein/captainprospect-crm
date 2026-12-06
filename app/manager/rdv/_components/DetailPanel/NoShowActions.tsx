@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Ban, Loader2, PauseCircle, PlayCircle, RefreshCw, UserX } from "lucide-react";
+import { Ban, Loader2, PauseCircle, PlayCircle, RefreshCw, UserX } from "@/components/icons";
 import { Modal, ModalFooter, useToast } from "@/components/ui";
 import type { Meeting } from "../../_types";
 

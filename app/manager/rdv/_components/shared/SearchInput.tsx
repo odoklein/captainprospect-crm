@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, useEffect, useRef } from "react";
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons";
 
 export const SearchInput = memo(function SearchInput({
   initialSearch,

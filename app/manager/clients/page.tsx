@@ -26,7 +26,7 @@ import {
     Pause,
     PlayCircle,
     Ban,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { ClientOnboardingModal } from "@/components/manager/ClientOnboardingModal";
 import { AgencyInviteButton } from "@/components/onboarding/AgencyInviteButton";

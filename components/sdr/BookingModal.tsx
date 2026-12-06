@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Modal, Button, useToast } from "@/components/ui";
-import { Loader2, Calendar, CheckCircle2 } from "lucide-react";
+import { Loader2, Calendar, CheckCircle2 } from "@/components/icons";
 
 // ============================================
 // BOOKING MODAL PROPS

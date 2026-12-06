@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ChevronRight, Loader2, Send } from "lucide-react";
+import { AlertCircle, ChevronRight, Loader2, Send } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

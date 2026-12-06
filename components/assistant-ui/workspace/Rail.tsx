@@ -39,7 +39,7 @@ import {
     SquarePen,
     Trash2,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { ASSISTANT_API, type ConversationCard, type ConversationsResponse, type FolderCard, type VirtualClientFolder } from "@/lib/assistant/api-contract";
 import { apiGet } from "@/lib/assistant/client/fetcher";
 import { useAgentOverview, useFolders, useThreadActions, useUsage } from "@/lib/assistant/client/thread-hooks";

@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import { AlertTriangle, Check, KeyRound, Loader2, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Check, KeyRound, Loader2, X, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/shadcn/button";
 import { Card } from "@/components/ui/shadcn/card";

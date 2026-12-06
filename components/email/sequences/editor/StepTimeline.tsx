@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, CornerDownRight, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownRight, Plus, Trash2 } from "@/components/icons";
 import { IconButton } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { dayLabels, delayLabel, findBracketPlaceholders, pct } from "../types";

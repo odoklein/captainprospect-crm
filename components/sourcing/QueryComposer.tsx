@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Briefcase, Check, Loader2, MapPin, Play, Plus, X } from "lucide-react";
+import { Briefcase, Check, Loader2, MapPin, Play, Plus, X } from "@/components/icons";
 import { Button, SegmentedControl, Switch } from "@/components/ui";
 import { FOCUS_RING, EYEBROW } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

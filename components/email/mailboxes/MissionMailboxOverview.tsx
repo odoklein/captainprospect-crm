@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

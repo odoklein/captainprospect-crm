@@ -6,7 +6,7 @@
 
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 
 interface MessageSuggestion {

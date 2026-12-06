@@ -17,7 +17,7 @@
  */
 
 import { memo, useMemo, useState } from "react";
-import { ArrowRight, Check, Copy, FileDown, Loader2, Receipt, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowRight, Check, Copy, FileDown, Loader2, Receipt, RotateCcw, ThumbsDown, ThumbsUp } from "@/components/icons";
 import type { ThreadMessage } from "@/lib/assistant/api-contract";
 import type { StoredVisual } from "@/lib/assistant/visuals/spec";
 import { splitFollowUps } from "@/lib/assistant/answer";

@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import { ChevronRight, History, Lightbulb, ListChecks, Loader2 } from "lucide-react";
+import { ChevronRight, History, Lightbulb, ListChecks, Loader2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING, TONE_SOFT } from "@/components/ui/recipes";
 import { Badge } from "@/components/ui/shadcn/badge";

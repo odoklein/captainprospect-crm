@@ -23,7 +23,7 @@ import {
     X,
     Mail,
     AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Callout, IconButton, Kbd, Modal, Skeleton, useToast } from "@/components/ui";
 import { MailboxSwitcher } from "./MailboxSwitcher";
 import { MailboxManagerDialog } from "./MailboxManagerDialog";

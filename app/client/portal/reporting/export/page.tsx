@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
 import { ReportLayout } from "@/components/reporting/ReportLayout";
 import type { ReportData } from "@/lib/reporting/types";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons";
 
 /**
  * Print-friendly report view.

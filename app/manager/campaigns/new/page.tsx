@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Modal, ModalFooter, Select, Tabs, useToast } from "@/components/ui";
-import { ArrowLeft, Target, Loader2, MessageSquare, Plus } from "lucide-react";
+import { ArrowLeft, Target, Loader2, MessageSquare, Plus } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import Link from "next/link";
 import { PitchBlockEditor } from "@/components/strategy";

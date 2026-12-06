@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import { AlertCircle, ArrowUp, Check, FileText, Loader2, Paperclip, Pencil, Square, X } from "lucide-react";
+import { AlertCircle, ArrowUp, Check, FileText, Loader2, Paperclip, Pencil, Square, X } from "@/components/icons";
 import { FILE_ACCEPT, type FolderFile } from "@/lib/assistant/api-contract";
 import { useFolderFiles } from "@/lib/assistant/client/folder-hooks";
 import { cn } from "@/lib/utils";

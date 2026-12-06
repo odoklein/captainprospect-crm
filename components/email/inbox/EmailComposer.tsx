@@ -18,7 +18,7 @@ import {
     Trash2,
     FileText,
     ChevronDown,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { Button, Callout, ConfirmModal, IconButton, Kbd, Spinner } from "@/components/ui";
 import { AiEmailDraftDialog } from "@/components/email/AiEmailDraftDialog";

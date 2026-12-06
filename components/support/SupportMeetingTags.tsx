@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calendar, X } from "lucide-react";
+import { Calendar, X } from "@/components/icons";
 import { SUP_LIGHT } from "./supportStyles";
 import { supportApi, type UpcomingMeetingDTO } from "@/lib/support/api";
 

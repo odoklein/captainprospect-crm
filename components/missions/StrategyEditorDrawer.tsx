@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Drawer, useToast } from "@/components/ui";
-import { Loader2, Save, CheckCircle2, AlertCircle, Target, Users, FileText, MessageSquare } from "lucide-react";
+import { Loader2, Save, CheckCircle2, AlertCircle, Target, Users, FileText, MessageSquare } from "@/components/icons";
 import { PitchBlockEditor, ScriptBlockEditor } from "@/components/strategy";
 
 interface ListSummary {

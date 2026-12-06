@@ -17,7 +17,7 @@ import {
     Target,
     UserCheck,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { AiMark } from "@/components/ui/AiMark";

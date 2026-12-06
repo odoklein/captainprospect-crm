@@ -3,7 +3,7 @@
 import React from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { AlertTriangle, PhoneCall, Copy, History, Building2, User, Calendar, MessageSquare, ArrowRight } from "lucide-react";
+import { AlertTriangle, PhoneCall, Copy, History, Building2, User, Calendar, MessageSquare, ArrowRight } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface AlreadyContactedInfo {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Pause, Play, Search, UserMinus, UserPlus, Users } from "lucide-react";
+import { Pause, Play, Search, UserMinus, UserPlus, Users } from "@/components/icons";
 import { Button, Callout, Card, ConfirmModal, EmptyState, IconButton, Input, SegmentedControl, Skeleton, Tooltip, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { apiJson, errorMessage } from "../api";

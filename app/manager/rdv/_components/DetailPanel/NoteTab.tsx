@@ -2,7 +2,7 @@
 
 import type { Meeting } from "../../_types";
 import type { UseNoteAutosaveReturn } from "../../_hooks/useNoteAutosave";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons";
 
 interface NoteTabProps {
   meeting: Meeting;

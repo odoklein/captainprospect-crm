@@ -7,7 +7,7 @@
 import { useCallback, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { cn } from "@/lib/utils";
-import { Paperclip, X, FileText, Image } from "lucide-react";
+import { Paperclip, X, FileText, Image } from "@/components/icons";
 
 const MAX_FILES = 5;
 const MAX_SIZE = 15 * 1024 * 1024; // 15MB

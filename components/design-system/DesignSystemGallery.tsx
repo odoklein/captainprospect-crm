@@ -20,7 +20,7 @@ import {
     Target,
     Trash2,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import Button from "@/components/ui/Button";

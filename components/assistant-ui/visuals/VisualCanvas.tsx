@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Download, Image as ImageIcon, Loader2, Pin, PinOff, X } from "lucide-react";
+import { Check, Copy, Download, Image as ImageIcon, Loader2, Pin, PinOff, X } from "@/components/icons";
 import { formatValue, visualTable, type StoredVisual } from "@/lib/assistant/visuals/spec";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";

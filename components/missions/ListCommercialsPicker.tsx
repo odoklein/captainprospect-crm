@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Loader2, Star } from "lucide-react";
+import { Check, ChevronDown, Loader2, Star } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 type Interlocuteur = {

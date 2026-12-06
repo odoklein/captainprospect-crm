@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { PilotagePayload } from "@/lib/manager-pilotage/types";
 import { hhmm } from "@/lib/manager-pilotage/team";

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Select, useToast } from "@/components/ui";
-import { ArrowLeft, List, Loader2 } from "lucide-react";
+import { ArrowLeft, List, Loader2 } from "@/components/icons";
 import Link from "next/link";
 import { useBrand } from "@/lib/brand/client";
 

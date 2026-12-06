@@ -24,7 +24,7 @@ import {
     User,
     X,
     type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import type { MemoryItem, MemoryKind, MemoryScope } from "@/lib/assistant/api-contract";
 import { useMemories } from "@/lib/assistant/client/folder-hooks";
 import {

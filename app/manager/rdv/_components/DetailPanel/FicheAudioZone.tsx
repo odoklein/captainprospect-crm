@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UploadCloud, RefreshCw, Check, FileAudio } from "lucide-react";
+import { UploadCloud, RefreshCw, Check, FileAudio } from "@/components/icons";
 import type { Meeting } from "../../_types";
 import type { UseFicheRdvReturn } from "../../_hooks/useFicheRdv";
 import {

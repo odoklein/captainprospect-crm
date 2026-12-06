@@ -8,7 +8,7 @@
 // ============================================
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Plug, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { Check, Copy, Plug, Plus, ShieldCheck, Trash2, TriangleAlert } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { READ_SCOPES, V1_ENDPOINT_MARKER, hasAllClientsFlag, scopesFromAllowedEndpoints, type ReadScope } from "@/lib/api-v1/scopes";

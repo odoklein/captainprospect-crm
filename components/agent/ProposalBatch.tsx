@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { CheckCheck, Loader2, ShieldAlert } from "lucide-react";
+import { CheckCheck, Loader2, ShieldAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import {
     AlertDialog,

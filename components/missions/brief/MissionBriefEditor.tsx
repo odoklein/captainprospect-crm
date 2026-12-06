@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenText, Eye, Loader2, PenLine } from "lucide-react";
+import { BookOpenText, Eye, Loader2, PenLine } from "@/components/icons";
 import { Button, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { BriefText, briefUpdatedLabel, missionBriefKey, type MissionBriefPayload } from "./BriefText";

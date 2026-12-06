@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, Info, OctagonAlert, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, OctagonAlert, type LucideIcon } from "@/components/icons";
 import { AiMark } from "./AiMark";
 import { cn } from "@/lib/utils";
 import { TONE_SOFT, TONE_TEXT, type Tone } from "./recipes";

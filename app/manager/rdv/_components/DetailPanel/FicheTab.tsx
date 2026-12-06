@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Meeting } from "../../_types";
 import type { UseFicheRdvReturn } from "../../_hooks/useFicheRdv";
-import { Check, RefreshCw, Copy, CheckCheck, AlertCircle } from "lucide-react";
+import { Check, RefreshCw, Copy, CheckCheck, AlertCircle } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { FicheAudioZone } from "./FicheAudioZone";
 

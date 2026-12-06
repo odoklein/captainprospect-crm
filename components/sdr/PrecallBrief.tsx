@@ -7,7 +7,7 @@
 // ============================================
 
 import { useEffect, useState } from "react";
-import { HelpCircle, MessageSquareQuote, RefreshCw, ShieldAlert, Sparkles, Target } from "lucide-react";
+import { HelpCircle, MessageSquareQuote, RefreshCw, ShieldAlert, Sparkles, Target } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 interface Brief {

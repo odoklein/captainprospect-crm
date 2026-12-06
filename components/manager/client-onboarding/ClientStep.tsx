@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, Plus, StickyNote, Trash2, UserRound } from "lucide-react";
+import { Building2, Plus, StickyNote, Trash2, UserRound } from "@/components/icons";
 import Button from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Checkbox } from "@/components/ui/Checkbox";

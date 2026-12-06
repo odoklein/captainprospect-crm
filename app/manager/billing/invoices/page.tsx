@@ -17,7 +17,7 @@ import {
     Zap,
     X,
     CalendarDays,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Badge, Input, Select } from "@/components/ui";
 import Link from "next/link";
 import { format } from "date-fns";

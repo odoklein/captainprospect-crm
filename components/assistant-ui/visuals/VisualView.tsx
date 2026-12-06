@@ -10,7 +10,7 @@
 
 import { memo, useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Minus } from "lucide-react";
+import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Minus } from "@/components/icons";
 import { formatValue, type ValueFormat, type VisualRow, type VisualSpec } from "@/lib/assistant/visuals/spec";
 import { cn } from "@/lib/utils";
 

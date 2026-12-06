@@ -26,7 +26,7 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { LayoutGrid, type LucideIcon } from "lucide-react";
+import { LayoutGrid, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export type DockTone = "neutral" | "danger" | "live" | "idea";

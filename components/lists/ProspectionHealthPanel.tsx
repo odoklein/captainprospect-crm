@@ -6,7 +6,7 @@ import {
     TrendingUp, Users, Gauge,
     Calendar, Target, AlertTriangle, CheckCircle2, Info,
     ChevronDown, ChevronUp, Loader2, HelpCircle,
-} from "lucide-react";
+} from "@/components/icons";
 import type { ListHealthMetrics, ActionableHint } from "@/lib/types/health";
 import {
     ProspectionHealthBadge,

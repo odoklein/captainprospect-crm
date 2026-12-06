@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Card, Button } from "@/components/ui";
-import { ShieldX } from "lucide-react";
+import { ShieldX } from "@/components/icons";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import { PlanningBoard } from "@/app/manager/planning/board/PlanningBoard";
 

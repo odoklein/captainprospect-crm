@@ -23,7 +23,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, Download, Layers, Mic, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, Download, Layers, Mic, RefreshCw, X } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { ACTION_RESULT_LABELS } from "@/lib/types";

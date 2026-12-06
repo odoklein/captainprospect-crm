@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Trash2, Plus, GripVertical, Package } from "lucide-react";
+import { Trash2, Plus, GripVertical, Package } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 
 export interface InvoiceItem {

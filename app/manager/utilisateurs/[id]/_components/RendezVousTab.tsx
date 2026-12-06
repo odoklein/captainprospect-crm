@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Download } from "lucide-react";
+import { Download } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { CONTROL_HEIGHT, FIELD_BASE } from "@/components/ui/recipes";

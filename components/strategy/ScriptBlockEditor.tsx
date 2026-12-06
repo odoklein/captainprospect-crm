@@ -14,7 +14,7 @@ import {
     FileText, 
     Eye,
     EyeOff
-} from "lucide-react";
+} from "@/components/icons";
 import { StrategyArtifactViewer } from "./StrategyArtifactViewer";
 import { AiMark } from "@/components/ui/AiMark";
 

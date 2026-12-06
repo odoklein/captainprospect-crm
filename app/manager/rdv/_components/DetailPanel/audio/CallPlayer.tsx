@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Pause, Play, RotateCcw, RotateCw } from "lucide-react";
+import { Download, Pause, Play, RotateCcw, RotateCw } from "@/components/icons";
 import { formatClock } from "./call-model";
 
 const BARS = 64;

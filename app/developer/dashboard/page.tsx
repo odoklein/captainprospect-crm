@@ -15,7 +15,7 @@ import {
     LayoutDashboard,
     AlertCircle,
     Send,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 
 interface Stats {

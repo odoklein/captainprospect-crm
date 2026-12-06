@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpenText, X } from "lucide-react";
+import { BookOpenText, X } from "@/components/icons";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/shadcn";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

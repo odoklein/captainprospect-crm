@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3 } from "lucide-react";
+import { BarChart3 } from "@/components/icons";
 import { Callout, Card, EmptyState } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { ENROLLMENT_STATUS_META, pct, type EnrollmentStatus, type SequenceDetail } from "../types";

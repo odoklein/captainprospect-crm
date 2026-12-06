@@ -13,7 +13,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { ArrowLeft, Coins, Info, Lightbulb, ListChecks, Loader2, OctagonAlert, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Coins, Info, Lightbulb, ListChecks, Loader2, OctagonAlert, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AiMark } from "@/components/ui/AiMark";
 import { FOCUS_RING } from "@/components/ui/recipes";

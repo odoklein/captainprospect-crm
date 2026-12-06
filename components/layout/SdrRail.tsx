@@ -22,8 +22,8 @@
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
-import { CalendarDays, CheckCircle2, ClipboardCheck, History, MessagesSquare, Phone, Search, UserRound } from "lucide-react";
+import type { LucideIcon } from "@/components/icons";
+import { CalendarDays, CheckCircle2, ClipboardCheck, History, MessagesSquare, Phone, Search, UserRound } from "@/components/icons";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { SidebarUserMenu } from "./SidebarUserMenu";
 import { useDockItems } from "./FloatingDock";

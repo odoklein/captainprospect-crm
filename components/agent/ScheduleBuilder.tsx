@@ -9,7 +9,7 @@
  */
 
 import { useId, useState } from "react";
-import { CalendarClock } from "lucide-react";
+import { CalendarClock } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/shadcn/input";
 import { Label } from "@/components/ui/shadcn/label";

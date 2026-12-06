@@ -19,7 +19,7 @@ import {
     Check,
     Power,
     PowerOff,
-} from "lucide-react";
+} from "@/components/icons";
 import { StrategyEditorDrawer } from "./StrategyEditorDrawer";
 
 interface ListItem {

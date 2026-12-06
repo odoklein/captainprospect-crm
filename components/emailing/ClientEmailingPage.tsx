@@ -7,7 +7,7 @@
 // ============================================
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Megaphone, Send } from "lucide-react";
+import { Megaphone, Send } from "@/components/icons";
 import { Tabs } from "@/components/ui";
 import { ReachInboxWorkspace } from "./ReachInboxWorkspace";
 import { ClientSentEmails } from "./ClientSentEmails";

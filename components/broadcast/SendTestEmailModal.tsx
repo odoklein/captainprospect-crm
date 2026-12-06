@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Mail, Send, CheckCircle2, AlertCircle, RefreshCw, X } from "lucide-react";
+import { Mail, Send, CheckCircle2, AlertCircle, RefreshCw, X } from "@/components/icons";
 import { EmailBlock } from "@/lib/broadcast/types";
 
 interface SendTestEmailModalProps {

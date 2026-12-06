@@ -13,7 +13,7 @@ import {
     Plus,
     X,
     Play,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { ProspectPipelineStep } from "@prisma/client";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Loader2, Target, FileText, Info, ChevronDown, Copy, Check, Users, Link2, CheckCircle2, AlertCircle } from "lucide-react";
+import { BookOpen, Loader2, Target, FileText, Info, ChevronDown, Copy, Check, Users, Link2, CheckCircle2, AlertCircle } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { StrategyArtifactViewer } from "@/components/strategy";

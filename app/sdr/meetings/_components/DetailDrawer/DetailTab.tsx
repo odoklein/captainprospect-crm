@@ -10,7 +10,7 @@ import {
     RotateCcw,
     User,
     Video,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, DateTimePicker, Select } from "@/components/ui";
 import { getMeetingCancellationLabel } from "@/lib/constants/meetingCancellationReasons";
 import { formatScheduledDate } from "../../_lib/formatters";

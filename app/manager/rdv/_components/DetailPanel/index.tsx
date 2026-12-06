@@ -39,7 +39,7 @@ import {
   ExternalLink,
   CalendarClock,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons";
 import { downloadICS, proximityLabel } from "../../_lib/formatters";
 import { useBrand } from "@/lib/brand/client";
 import { DetailTab } from "./DetailTab";

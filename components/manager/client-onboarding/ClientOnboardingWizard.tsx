@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, RotateCcw, X } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import Button from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";

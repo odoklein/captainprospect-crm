@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { LifeBuoy } from "lucide-react";
+import { LifeBuoy } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { ManagerSupportWorkspace } from "./ManagerSupportWorkspace";
 import { SUP_DARK, SupportStyles } from "./supportStyles";

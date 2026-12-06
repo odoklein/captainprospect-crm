@@ -22,7 +22,7 @@ import {
     ListChecks,
     Zap,
     Loader2,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ProspectPipelineStep, ProspectStatus } from "@prisma/client";

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 import { useSession } from "next-auth/react";
-import { ArrowRight, MessageSquareOff, Upload } from "lucide-react";
+import { ArrowRight, MessageSquareOff, Upload } from "@/components/icons";
 import {
     ASSISTANT_API,
     type FolderCard,

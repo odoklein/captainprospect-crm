@@ -4,7 +4,7 @@ import { memo } from "react";
 import type { Aggregates, ConfirmationFilter, StatusFilter, DatePreset } from "../_types";
 import { Skeleton } from "./shared/Skeleton";
 import { AnimatedNumber } from "./shared/AnimatedNumber";
-import { Clock, CheckCircle2, TrendingUp, Calendar, Users, ListChecks } from "lucide-react";
+import { Clock, CheckCircle2, TrendingUp, Calendar, Users, ListChecks } from "@/components/icons";
 
 interface IntelligenceStripProps {
   aggregates: Aggregates | null;

@@ -4,7 +4,7 @@
 // and a chapter transcript that reads on its own (and seeks the video).
 // Nothing autoplays; the video file is only requested once the viewer presses play.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Captions, ListVideo, VolumeX } from "lucide-react";
+import { Captions, ListVideo, VolumeX } from "@/components/icons";
 import { Modal } from "@/components/ui/Modal";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

@@ -21,7 +21,7 @@ import {
     CheckCheck,
     Maximize2,
     Minimize2,
-} from "lucide-react";
+} from "@/components/icons";
 import { RichTextEditor } from "./RichTextEditor";
 import { MessageContent } from "./MessageContent";
 import { MessageAttachments } from "./MessageAttachments";

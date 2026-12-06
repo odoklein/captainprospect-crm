@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, Minus, type LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Minus, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { EYEBROW, FOCUS_RING, SURFACE, TONE_SOFT, TONE_TEXT, type Tone } from "./recipes";
 

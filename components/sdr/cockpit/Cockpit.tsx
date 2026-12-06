@@ -10,7 +10,7 @@
 // ============================================
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowRight, Play } from "lucide-react";
+import { ArrowRight, Play } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

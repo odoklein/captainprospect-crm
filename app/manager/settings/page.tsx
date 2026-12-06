@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
-import { Code2, Link2, ListOrdered, Mail, Palette, PhoneCall, ScrollText, ShieldCheck, Target, User, UserCog } from "lucide-react";
+import { Code2, Link2, ListOrdered, Mail, Palette, PhoneCall, ScrollText, ShieldCheck, Target, User, UserCog } from "@/components/icons";
 import { PhonePrefsPanel } from "@/components/settings/PhonePrefsPanel";
 import {
     SettingsLinkRow, SettingsShell, useSettingsSection, type SectionAliases, type SettingsSectionDef,

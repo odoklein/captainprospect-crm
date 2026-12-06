@@ -21,7 +21,7 @@ import {
   formatDuration,
 } from "../_lib/formatters";
 import type { ConfirmationFilter } from "../_types";
-import { Copy, Linkedin, RefreshCw, Check, X, Mic, ChevronUp, ChevronDown } from "lucide-react";
+import { Copy, Linkedin, RefreshCw, Check, X, Mic, ChevronUp, ChevronDown } from "@/components/icons";
 import type { SortField, SortDir } from "../_types";
 import { BUCKET_META, bucketSwatch, meetingBucket } from "../_lib/buckets";
 import { ORIGIN_META, originOfRecording } from "./DetailPanel/audio/call-model";

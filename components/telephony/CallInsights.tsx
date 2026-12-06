@@ -6,7 +6,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Copy, ListChecks, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Copy, ListChecks, ShieldAlert, Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { QUALIFICATION_LABELS, type CallAiSummary, type Qualification, type SummaryState } from "@/lib/telephony/summary-shape";
 import { StatusLabel } from "@/components/calls/StatusLabel";

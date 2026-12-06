@@ -13,7 +13,7 @@ import {
     Briefcase,
     Loader2,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 

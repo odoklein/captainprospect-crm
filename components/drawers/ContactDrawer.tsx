@@ -26,7 +26,7 @@ import {
     Trash2,
     Video,
     MapPin,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { BookingDrawer } from "@/components/sdr/BookingDrawer";
 import { QuickEmailModal } from "@/components/email/QuickEmailModal";

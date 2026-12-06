@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import {
     Ban, CalendarDays, ClipboardCheck, FileUp, Flag, Globe, Linkedin, Mail, Phone, Plus, Radar, Search, Target,
     Trash2, UserRound, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import {
     CHANNELS, MAX_COLLABORATORS, MEETING_CRITERIA, MISSION_TYPES, WEEKDAYS, parseExclusions,

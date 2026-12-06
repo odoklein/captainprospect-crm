@@ -1,7 +1,7 @@
 "use client";
 
 import { signOut } from "next-auth/react";
-import { ShieldX, LogOut, Mail } from "lucide-react";
+import { ShieldX, LogOut, Mail } from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 
 export default function BlockedPage() {

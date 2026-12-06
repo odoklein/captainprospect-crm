@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
-import { CheckIcon, MinusIcon } from "lucide-react";
+import { CheckIcon, MinusIcon } from "@/components/icons";
 
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";

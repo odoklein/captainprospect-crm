@@ -17,7 +17,7 @@ import {
     Code2,
     User,
     ChevronRight,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { useBrand } from "@/lib/brand/client";

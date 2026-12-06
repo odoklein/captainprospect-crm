@@ -25,7 +25,7 @@ import {
     ShieldQuestion,
     Trash2,
     Unlock,
-} from "lucide-react";
+} from "@/components/icons";
 import { Badge, Button, useToast } from "@/components/ui";
 import { SecretCard, type RevealedSecret } from "./SecretCard";
 

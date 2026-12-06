@@ -1,4 +1,4 @@
-import { Check, FileText, History, Loader2, MessageSquare, Save, X } from "lucide-react";
+import { Check, FileText, History, Loader2, MessageSquare, Save, X } from "@/components/icons";
 import { Button, Drawer } from "@/components/ui";
 import { formatScheduledDate, getAvatarColor, getInitials, getRdvStatus } from "../../_lib/formatters";
 import { StatusBadge } from "../StatusBadge";

@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Select, useToast } from "@/components/ui";
-import { ArrowLeft, Save, Loader2, CheckCircle2, PauseCircle } from "lucide-react";
+import { ArrowLeft, Save, Loader2, CheckCircle2, PauseCircle } from "@/components/icons";
 import Link from "next/link";
 
 // ============================================

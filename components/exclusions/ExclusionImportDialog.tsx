@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { Ban, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Ban, Download, FileSpreadsheet, Upload } from "@/components/icons";
 import { Badge, Button, Modal, ModalFooter, useToast } from "@/components/ui";
 import {
     EXCLUSION_DURATIONS,

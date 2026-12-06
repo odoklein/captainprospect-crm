@@ -17,7 +17,7 @@ import {
     BriefcaseBusiness,
     FolderKanban,
     CalendarDays,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Modal, ModalFooter, ConfirmModal } from "@/components/ui/Modal";

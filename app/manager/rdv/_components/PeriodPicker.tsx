@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
-import { CalendarRange, Check, ChevronDown } from "lucide-react";
+import { CalendarRange, Check, ChevronDown } from "@/components/icons";
 import type { DateField, DatePreset } from "../_types";
 import { PERIOD_OPTIONS, toLocalDateInput } from "../_lib/formatters";
 

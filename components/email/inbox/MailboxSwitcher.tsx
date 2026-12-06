@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MailboxManagerDialog } from "./MailboxManagerDialog";
 import { cn } from "@/lib/utils";
-import { ChevronDown, Mail, Users, Check, Plus, Settings } from "lucide-react";
+import { ChevronDown, Mail, Users, Check, Plus, Settings } from "@/components/icons";
 import { Avatar, StatusDot } from "@/components/ui";
 import { TEAM_MAILBOX, type InboxMailbox } from "./inbox-utils";
 

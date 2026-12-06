@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FileText, Search } from "lucide-react";
+import { FileText, Search } from "@/components/icons";
 import { Button, Callout, EmptyState, Input, Modal, ModalFooter, Skeleton } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { apiJson, errorMessage } from "../api";

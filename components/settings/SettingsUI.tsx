@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, ChevronDown, ChevronRight, Loader2, Search, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Loader2, Search, Undo2, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { CARD, FOCUS, type AccueilTone } from "@/components/accueil/AccueilUI";
 

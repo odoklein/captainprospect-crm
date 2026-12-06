@@ -25,7 +25,7 @@ import {
     Zap,
     ChevronDown,
     ChevronUp,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Badge, Card } from "@/components/ui";
 import { InvoiceItemsTable, InvoiceItem } from "@/components/billing/InvoiceItemsTable";
 import { PaymentSection } from "@/components/billing/PaymentSection";

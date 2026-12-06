@@ -9,7 +9,7 @@ import Link from "next/link";
 import {
     Activity, ArrowUpRight, Bell, Building2, Calendar, CalendarCheck, ChevronDown, Flame, Loader2,
     Plus, RefreshCw, Star, Target, TrendingUp, Trophy, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";

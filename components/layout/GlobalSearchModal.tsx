@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Search, Target, User, Calendar, FileText, X } from "lucide-react";
+import { Search, Target, User, Calendar, FileText, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import type { NavSection } from "@/lib/navigation/config";

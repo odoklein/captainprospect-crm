@@ -25,7 +25,7 @@ import {
     Shield,
     Tag,
     CalendarDays,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Card } from "@/components/ui";
 import Link from "next/link";
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";

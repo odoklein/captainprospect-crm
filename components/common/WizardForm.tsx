@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Tabs, Button } from "@/components/ui";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "@/components/icons";
 
 export interface WizardStep {
     id: string;

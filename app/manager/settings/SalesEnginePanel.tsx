@@ -9,7 +9,7 @@
 // ============================================
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Bot, Clock, Gauge, PhoneOutgoing, Rows3, ShieldCheck } from "lucide-react";
+import { Activity, Bot, Clock, Gauge, PhoneOutgoing, Rows3, ShieldCheck } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/accueil/AccueilUI";

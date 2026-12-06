@@ -1,4 +1,4 @@
-import { CalendarClock, Loader2 } from "lucide-react";
+import { CalendarClock, Loader2 } from "@/components/icons";
 import { Button, DateTimePicker, Modal } from "@/components/ui";
 
 interface RescheduleMeetingModalProps {

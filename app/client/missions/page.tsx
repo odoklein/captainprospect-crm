@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Check, Plus, Target } from "lucide-react";
+import { ArrowUpRight, Check, Plus, Target } from "@/components/icons";
 import { Button } from "@/components/ui";
 import type { MissionBrief } from "@/lib/onboarding/self-service-schema";
 import "@/components/onboarding/self-service.css";

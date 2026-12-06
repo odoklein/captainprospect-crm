@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { CalendarCheck2, Mail, Phone, ArrowRightLeft, Sparkles, Clock3, ChevronDown } from "lucide-react";
+import { CalendarCheck2, Mail, Phone, ArrowRightLeft, Sparkles, Clock3, ChevronDown } from "@/components/icons";
 import { useMailboxActivity } from "./useMailboxActivity";
 import { cn } from "@/lib/utils";
 export interface ActivityEvent { id: string; at: string; kind: "call" | "email" | "meeting" | "status"; title: string; actor?: string | null; note?: string | null; summary?: string | null; duration?: number | null; status?: string | null; contactName?: string | null; scheduledAt?: string | null; scheduledLabel?: string | null; }

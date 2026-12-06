@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Save, RotateCcw, Shield, KeyRound } from "lucide-react";
+import { ArrowLeft, Save, RotateCcw, Shield, KeyRound } from "@/components/icons";
 import {
   PASSWORD_OTP_TEMPLATE_VARIABLES,
   PASSWORD_RECOVERY_TEMPLATE_VARIABLES,

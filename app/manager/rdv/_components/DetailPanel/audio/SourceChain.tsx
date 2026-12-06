@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
-import { AlertTriangle, Check, ChevronRight, Loader2, Minus, Radio } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Loader2, Minus, Radio } from "@/components/icons";
 import { ORIGIN_META, SOURCE_ORDER, type CallSourceKey, type ChainStepState } from "./call-model";
 
 export interface ChainStep {

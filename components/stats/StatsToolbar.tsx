@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Briefcase, Building2, Database, FilterX, UserRound } from "lucide-react";
+import { Briefcase, Building2, Database, FilterX, UserRound } from "@/components/icons";
 import type { StatsFilterOptions } from "@/app/api/analytics/filters/route";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cn } from "@/lib/utils";

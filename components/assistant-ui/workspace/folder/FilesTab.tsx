@@ -21,7 +21,7 @@ import {
     Trash2,
     UploadCloud,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { FILE_ACCEPT, FILE_MAX_BYTES, type FolderFile } from "@/lib/assistant/api-contract";
 import { uploadFolderFile, useFolderFiles } from "@/lib/assistant/client/folder-hooks";
 import {

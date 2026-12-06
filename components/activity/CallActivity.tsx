@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Briefcase, CalendarCheck, ChevronDown, Clock, Mail, Phone } from "lucide-react";
+import { Briefcase, CalendarCheck, ChevronDown, Clock, Mail, Phone } from "@/components/icons";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
 import { clientResultColor } from "@/lib/client-status-display";
 import { cn } from "@/lib/utils";

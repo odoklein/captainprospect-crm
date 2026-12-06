@@ -8,7 +8,7 @@
 // ============================================
 
 import { useRef, useState } from "react";
-import { ChevronDown, CircleCheck, CircleX, ExternalLink, KeyRound, Loader2 } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleX, ExternalLink, KeyRound, Loader2 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/accueil/AccueilUI";

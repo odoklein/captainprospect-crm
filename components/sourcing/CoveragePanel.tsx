@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, CheckCircle2, Layers } from "lucide-react";
+import { ArrowDownToLine, CheckCircle2, Layers } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { SourcingDepth, SourcingQuery } from "@/lib/sourcing/types";

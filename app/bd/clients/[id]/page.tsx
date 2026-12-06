@@ -20,7 +20,7 @@ import {
     Loader2,
     ChevronRight,
     Send,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { Card, Button, Badge, LoadingState, EmptyState } from "@/components/ui";
 import { cn } from "@/lib/utils";

@@ -11,7 +11,7 @@ import {
     Loader2,
     Shield,
     KeyRound
-} from "lucide-react";
+} from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 
 export default function ForgotPasswordPage() {

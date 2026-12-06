@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, Clock, History, XCircle } from "lucide-react";
+import { CalendarClock, CheckCircle2, Clock, History, XCircle } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { StatCard } from "@/components/ui";
 import type { StatusFilter } from "../_types";

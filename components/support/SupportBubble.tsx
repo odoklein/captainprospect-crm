@@ -1,6 +1,6 @@
 "use client";
 import { useState, type CSSProperties } from "react";
-import { Shield } from "lucide-react";
+import { Shield } from "@/components/icons";
 import { SUP_DARK, SUP_LIGHT } from "./supportStyles";
 import { SupportAttachmentGallery } from "./SupportAttachments";
 import type { SupportMessageDTO } from "@/lib/support/types";

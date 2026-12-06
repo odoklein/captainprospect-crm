@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, Mail, MessageSquareText, Plus, Target, Trash2 } from "lucide-react";
+import { Database, Mail, MessageSquareText, Plus, Target, Trash2 } from "@/components/icons";
 import Button from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { IconButton } from "@/components/ui/IconButton";

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, OctagonAlert, X } from "lucide-react";
+import { AlertTriangle, OctagonAlert, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import Button from "./Button";
 import { FOCUS_RING } from "./recipes";

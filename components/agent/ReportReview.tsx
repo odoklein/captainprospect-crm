@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import { ArrowLeft, Download, FileText, Loader2, PanelRightOpen } from "lucide-react";
+import { ArrowLeft, Download, FileText, Loader2, PanelRightOpen } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AnswerBody } from "@/components/assistant-ui/AnswerBody";
 import { useToast } from "@/components/ui/Toast";

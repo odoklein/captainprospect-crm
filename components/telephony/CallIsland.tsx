@@ -17,7 +17,7 @@
 // ============================================
 
 import { useEffect, useState } from "react";
-import { Grid3x3, Headphones, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Sparkles, X } from "lucide-react";
+import { Grid3x3, Headphones, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Sparkles, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { formatClock, formatDuration, formatPhone } from "@/components/incoming-calls/useIncomingCalls";
 import { TELEPHONY_STATUS_LABELS } from "@/lib/telephony/status";

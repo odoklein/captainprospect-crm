@@ -1,5 +1,5 @@
 "use client";
-import { ArrowUpRight, Check, Users, UserRoundSearch } from "lucide-react";
+import { ArrowUpRight, Check, Users, UserRoundSearch } from "@/components/icons";
 import { ProspectIdentity } from "./ProspectIdentity";
 import { cn } from "@/lib/utils";
 interface AccountContact { id:string;firstName?:string|null;lastName?:string|null;title?:string|null;status?:string; }

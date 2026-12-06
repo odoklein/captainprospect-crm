@@ -10,7 +10,7 @@ import {
     AlertTriangle,
     Loader2,
     CalendarDays,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Card, PageHeader, Badge } from "@/components/ui";
 import Link from "next/link";
 import { format } from "date-fns";

@@ -12,7 +12,7 @@ import {
     Phone,
     Video,
     XCircle,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { getAvatarColor, getDisplayNote, getInitials, getMeetingDisplayDate, getRdvStatus, formatCardMonth, formatCardTime, isOpenNoShow, isSetAsideNoShow } from "../_lib/formatters";

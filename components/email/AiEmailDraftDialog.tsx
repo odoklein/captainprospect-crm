@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect } from "react";
-import { Copy, Check, RefreshCw } from "lucide-react";
+import { Copy, Check, RefreshCw } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { Button, Callout, Chip, Modal, ModalFooter, Textarea } from "@/components/ui";
 

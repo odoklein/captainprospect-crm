@@ -29,7 +29,7 @@ import {
     ChevronLeft,
     ChevronRight,
     FileText,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { ClientOnboardingModal } from "@/components/manager/ClientOnboardingModal";
 import { OnboardingReadinessGauge } from "@/components/common/OnboardingReadinessGauge";

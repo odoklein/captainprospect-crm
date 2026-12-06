@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet } from "@/components/icons";
 import { Badge, Button, Card, LoadingState, Modal, ModalFooter, useToast } from "@/components/ui";
 import { EXCLUSION_DURATIONS, IMPORT_ROW_STATUS_LABELS } from "@/lib/exclusions/constants";
 import type { ImportRowStatus } from "@/lib/exclusions/import";

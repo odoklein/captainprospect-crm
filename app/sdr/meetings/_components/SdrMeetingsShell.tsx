@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { ContextMenu, useContextMenu, useToast } from "@/components/ui";
-import { Eye, CalendarClock, XCircle, Trash2 } from "lucide-react";
+import { Eye, CalendarClock, XCircle, Trash2 } from "@/components/icons";
 import { useRdvKeyboardNavigation } from "@/lib/rdv/hooks/useRdvKeyboardNavigation";
 import { useSdrMeetingsQuery } from "../_hooks/useSdrMeetingsQuery";
 import { SdrMonthPicker } from "./SdrMonthPicker";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, createContext, useContext, ReactNode } from "react";
-import { X, ChevronRight, ChevronLeft, SkipForward } from "lucide-react";
+import { X, ChevronRight, ChevronLeft, SkipForward } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import Button from "./Button";
 

@@ -9,7 +9,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, MessageSquarePlus, MessageSquareText, Phone, Search } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, MessageSquareText, Phone, Search } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/components/incoming-calls/useIncomingCalls";
 import { useSoftphone } from "@/components/telephony/SoftphoneProvider";

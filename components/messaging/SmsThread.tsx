@@ -11,7 +11,7 @@
 // ============================================
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowUp, Ban, Check, CheckCheck, Clock3, Loader2, MessageSquareText, PhoneOff } from "lucide-react";
+import { AlertCircle, ArrowUp, Ban, Check, CheckCheck, Clock3, Loader2, MessageSquareText, PhoneOff } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { smsLength } from "@/lib/messaging/segments";
 import { formatPhone } from "@/components/incoming-calls/useIncomingCalls";

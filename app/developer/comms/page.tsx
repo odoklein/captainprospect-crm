@@ -2,7 +2,7 @@
 
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CommsInbox } from "@/components/comms";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare } from "@/components/icons";
 
 export default function DeveloperCommsPage() {
     return (

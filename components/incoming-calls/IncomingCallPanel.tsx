@@ -17,7 +17,7 @@ import {
     PhoneMissed,
     PhoneOff,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useTelLinkHandler } from "@/components/telephony/SoftphoneProvider";
 import { DOCK_POPOVER_POSITION, useDockItem } from "@/components/layout/FloatingDock";

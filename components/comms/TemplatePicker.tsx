@@ -15,7 +15,7 @@ import {
     X,
     Star,
     Globe,
-} from "lucide-react";
+} from "@/components/icons";
 
 interface MessageTemplate {
     id: string;

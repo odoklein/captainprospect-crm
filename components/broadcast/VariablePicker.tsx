@@ -2,7 +2,7 @@
 
 import React from "react";
 import { BroadcastVariable } from "@/lib/broadcast/types";
-import { Braces } from "lucide-react";
+import { Braces } from "@/components/icons";
 
 interface VariablePickerProps {
   variables: BroadcastVariable[];

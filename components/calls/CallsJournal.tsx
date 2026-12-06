@@ -18,7 +18,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ChevronRight, Headphones, Pause, Phone, PhoneIncoming, Play, RefreshCw } from "lucide-react";
+import { ChevronRight, Headphones, Pause, Phone, PhoneIncoming, Play, RefreshCw } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { activeFilterCount, journalQuery, parseJournalFilters, recordingPath, resolveSearchTokens, todayParis, type JournalFilters } from "@/lib/calls-journal/filters";
 import type { JournalResponse, JournalRow } from "@/lib/calls-journal/types";

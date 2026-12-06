@@ -11,7 +11,7 @@
 // ============================================
 
 import { useState, type ReactNode } from "react";
-import { Ban, Building2, Check, ChevronDown, Copy, Pencil, Phone, Plus, UserX, Users } from "lucide-react";
+import { Ban, Building2, Check, ChevronDown, Copy, Pencil, Phone, Plus, UserX, Users } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { displayPhone } from "@/lib/sdr-queue/display";
 

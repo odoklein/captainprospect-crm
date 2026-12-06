@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Headphones, Loader2, Mic, MicOff, Pause, PhoneOff, Play, Power, Rows3, Sparkles } from "lucide-react";
+import { ArrowRight, Headphones, Loader2, Mic, MicOff, Pause, PhoneOff, Play, Power, Rows3, Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
 import { PostCallSuggestion } from "@/components/telephony/PostCallSuggestion";

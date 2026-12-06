@@ -10,7 +10,7 @@
 
 import { forwardRef, useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, ChevronDown, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronDown, Search, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 

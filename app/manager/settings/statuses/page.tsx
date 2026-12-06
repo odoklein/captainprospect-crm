@@ -24,7 +24,7 @@ import {
     Info,
     ToggleLeft,
     ToggleRight,
-} from "lucide-react";
+} from "@/components/icons";
 
 // ============================================
 // TYPES

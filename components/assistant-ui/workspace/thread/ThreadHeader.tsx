@@ -27,7 +27,7 @@ import {
     Target,
     Trash2,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import type { FolderCard, ThreadResponse } from "@/lib/assistant/api-contract";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/shadcn/badge";

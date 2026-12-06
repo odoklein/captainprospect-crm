@@ -11,7 +11,7 @@
 // ============================================
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { parseStrategySections } from "@/components/strategy/StrategyArtifactViewer";
 import { fillScript, shortSectionTitle, type ScriptVars } from "@/lib/sdr-queue/script-fill";

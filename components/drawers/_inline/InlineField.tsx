@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, ReactNode, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Pencil, X } from "lucide-react";
+import { Check, ChevronDown, Pencil, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 // ============================================================================

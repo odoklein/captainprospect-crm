@@ -21,7 +21,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronDown, Minus, type LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronDown, Minus, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING, FOCUS_RING_INVERSE } from "@/components/ui/recipes";
 

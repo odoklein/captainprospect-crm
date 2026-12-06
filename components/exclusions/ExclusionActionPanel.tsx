@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Ban, Building2, User } from "lucide-react";
+import { AlertTriangle, Ban, Building2, User } from "@/components/icons";
 import { EXCLUSION_DURATIONS, EXCLUSION_REASON_PRESETS } from "@/lib/exclusions/constants";
 import { cn } from "@/lib/utils";
 

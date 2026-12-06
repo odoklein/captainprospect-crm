@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     Briefcase, Building2, Check, Crosshair, Database, Layers, Loader2, MapPin, Plus, Sparkles, ThumbsDown, ThumbsUp, Trash2, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import {
     DATABASE_SOURCES, JOB_TITLE_GROUPS, MAX_SEGMENTS, SECTORS, SIZES, newSegment,

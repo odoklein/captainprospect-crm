@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, ChevronDown, ChevronUp, RotateCcw, XCircle } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, RotateCcw, XCircle } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { daysSinceMissed } from "../_lib/formatters";
 import type { Meeting } from "../_types";

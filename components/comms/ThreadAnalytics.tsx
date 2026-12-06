@@ -6,7 +6,7 @@
 
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { Clock, MessageSquare, Users, BarChart3, Loader2 } from "lucide-react";
+import { Clock, MessageSquare, Users, BarChart3, Loader2 } from "@/components/icons";
 
 interface ThreadAnalyticsData {
     threadId: string;
@@ -129,6 +129,6 @@ function StatCard({
     );
 }
 
-import { CheckCircle } from "lucide-react";
+import { CheckCircle } from "@/components/icons";
 
 export default ThreadAnalytics;

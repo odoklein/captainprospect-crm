@@ -11,7 +11,7 @@ import {
     Target,
     Play,
     Pause,
-} from "lucide-react";
+} from "@/components/icons";
 import { Card, Badge, LoadingState, EmptyState, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

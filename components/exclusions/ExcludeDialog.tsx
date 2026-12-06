@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Ban, Building2, User } from "lucide-react";
+import { AlertTriangle, Ban, Building2, User } from "@/components/icons";
 import { Button, Modal, ModalFooter } from "@/components/ui";
 import {
     EXCLUSION_DURATIONS,

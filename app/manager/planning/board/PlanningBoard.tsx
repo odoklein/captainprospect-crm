@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { CalendarPlus, ChevronLeft, ChevronRight, CircleHelp, Loader2, Redo2, RotateCcw, X } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, CircleHelp, Loader2, Redo2, RotateCcw, X } from "@/components/icons";
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';

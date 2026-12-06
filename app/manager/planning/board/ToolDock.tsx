@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Brush as BrushIcon, CheckCircle2, Eraser, Search } from 'lucide-react';
+import { Brush as BrushIcon, CheckCircle2, Eraser, Search } from "@/components/icons";
 import { cn } from '@/lib/utils';
 import type { BoardMission } from '@/lib/planning/board-shared';
 import { describeProgress, formatDays, missionColor, missionProgress, type MissionColor } from './engine';

@@ -7,7 +7,7 @@
 // ============================================
 
 import { useMemo, useState } from "react";
-import { Linkedin, Mail, Phone, Search, X } from "lucide-react";
+import { Linkedin, Mail, Phone, Search, X } from "@/components/icons";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
 

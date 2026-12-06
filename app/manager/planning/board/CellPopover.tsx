@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Search, Trash2, X } from "@/components/icons";
 import { cn } from '@/lib/utils';
 import { ABSENCE_LABELS, type AbsenceKind, type BoardMission, type BoardSdr, type Slot } from '@/lib/planning/board-shared';
 import {

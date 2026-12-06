@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, BarChart3, Wrench, MessageSquare, HelpCircle } from "lucide-react";
+import { Calendar, BarChart3, Wrench, MessageSquare, HelpCircle } from "@/components/icons";
 import { SUP_LIGHT } from "./supportStyles";
 import { INTENT_CARD_CONFIG } from "@/lib/support/constants";
 import type { SupportIntent } from "@/lib/support/types";

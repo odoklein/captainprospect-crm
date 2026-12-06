@@ -23,7 +23,7 @@ import {
     Pencil,
     Trash2,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { InlineText } from "../_inline/InlineField";
 

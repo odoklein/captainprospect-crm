@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Card, Select, Button, Input } from "@/components/ui";
-import { Loader2, Users, Building2, Globe, AlertCircle, CheckCircle2, Info, Search, Zap } from "lucide-react";
+import { Loader2, Users, Building2, Globe, AlertCircle, CheckCircle2, Info, Search, Zap } from "@/components/icons";
 import { searchCompanies, getMarketStats } from "@/app/actions/mission-wizard";
 import { ExploriumSearchFilters, ExploriumSearchResult } from "@/lib/explorium";
 

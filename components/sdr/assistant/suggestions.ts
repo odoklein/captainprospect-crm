@@ -1,4 +1,4 @@
-import { BellRing, CalendarClock, CircleHelp, ListChecks, Mail, Phone, CalendarRange, type LucideIcon } from "lucide-react";
+import { BellRing, CalendarClock, CircleHelp, ListChecks, Mail, Phone, CalendarRange, type LucideIcon } from "@/components/icons";
 
 /**
  * Tone of the icon chip. Mapped to brand roles in the panel:

@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, FileText, Pencil } from "lucide-react";
+import { Check, Copy, FileText, Pencil } from "@/components/icons";
 import type { ThreadMessage } from "@/lib/assistant/api-contract";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";

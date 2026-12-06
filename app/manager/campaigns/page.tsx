@@ -14,7 +14,7 @@ import {
     Loader2,
     ChevronRight,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 
 // ============================================

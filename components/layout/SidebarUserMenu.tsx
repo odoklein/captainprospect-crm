@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
-import { BellRing, ChevronUp, Headphones, LogOut, Settings2, ShieldCheck, User } from "lucide-react";
+import { BellRing, ChevronUp, Headphones, LogOut, Settings2, ShieldCheck, User } from "@/components/icons";
 import type { UserRole } from "@prisma/client";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";

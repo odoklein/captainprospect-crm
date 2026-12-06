@@ -22,7 +22,7 @@ import {
   Minus,
   Code2,
   LayoutTemplate,
-} from "lucide-react";
+} from "@/components/icons";
 import { useBrandHelpers } from "@/lib/brand/client";
 
 interface VisualEmailEditorProps {

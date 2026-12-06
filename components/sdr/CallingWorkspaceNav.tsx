@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Headphones, Phone } from "lucide-react";
+import { Headphones, Phone } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const pages = [

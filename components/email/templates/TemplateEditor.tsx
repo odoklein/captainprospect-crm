@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Code2, Copy, Save, Trash2, Type } from "lucide-react";
+import { Code2, Copy, Save, Trash2, Type } from "@/components/icons";
 import {
     AiMark,
     Button,

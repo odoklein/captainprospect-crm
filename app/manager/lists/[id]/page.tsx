@@ -22,7 +22,7 @@ import {
     RefreshCw,
     Plus,
     Phone,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { ProspectionHealthPanel } from "@/components/lists/ProspectionHealthPanel";
 import { ExclusionBadge } from "@/components/exclusions/ExclusionBadge";

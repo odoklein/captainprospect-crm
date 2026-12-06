@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
     AlertTriangle, ArrowRight, AudioLines, CalendarRange, Check, CheckCircle2, ChevronDown, Copy, History, Loader2, PhoneIncoming, Sparkles, UserCheck, UserX, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FOCUS, Shimmer } from "@/components/accueil/AccueilUI";

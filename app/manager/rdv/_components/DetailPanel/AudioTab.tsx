@@ -15,7 +15,7 @@ import {
   Search,
   Unlink,
   Upload,
-} from "lucide-react";
+} from "@/components/icons";
 import type { Meeting } from "../../_types";
 import type { UseFicheRdvReturn } from "../../_hooks/useFicheRdv";
 import { useToast } from "@/components/ui";

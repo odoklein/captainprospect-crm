@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, RotateCcw, UserX } from "lucide-react";
+import { ArrowRight, RotateCcw, UserX } from "@/components/icons";
 import { Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

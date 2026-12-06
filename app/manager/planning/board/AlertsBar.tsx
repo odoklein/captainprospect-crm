@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Copy, Info, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Copy, Info, X } from "@/components/icons";
 import { cn } from '@/lib/utils';
 import { describeProgress, formatShortDate, missionColor, type BoardAlerts, type MissionColor, type ViewMode } from './engine';
 

@@ -24,7 +24,7 @@ import {
     User,
     Workflow,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Callout, Chip, EmptyState, IconButton, Input, SegmentedControl, Select, Skeleton, useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";

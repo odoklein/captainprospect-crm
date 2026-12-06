@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Input, Select, useToast } from "@/components/ui";
-import { ArrowLeft, Save, Loader2 } from "lucide-react";
+import { ArrowLeft, Save, Loader2 } from "@/components/icons";
 import { ProspectSourceType } from "@prisma/client";
 
 interface Source {

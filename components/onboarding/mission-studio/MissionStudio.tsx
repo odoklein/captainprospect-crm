@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, ClipboardCheck, Linkedin, Mail, Phone, Plus, Radar, Search, Send, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ClipboardCheck, Linkedin, Mail, Phone, Plus, Radar, Search, Send, X } from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 import { JOB_TITLE_GROUPS, MISSION_TYPES, SECTORS, SIZES, type Answers, type MissionTypeKey } from "@/lib/client-onboarding/questionnaire";
 import {

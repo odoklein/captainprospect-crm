@@ -4,7 +4,7 @@
 // not guessed: each prerequisite, then what Twilio delivered for the last calls.
 
 import { useState } from "react";
-import { Check, Minus, Stethoscope, X } from "lucide-react";
+import { Check, Minus, Stethoscope, X } from "@/components/icons";
 import { Drawer } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { TELEPHONY_STATUS_LABELS, type TelephonyStatus } from "@/lib/telephony/status";

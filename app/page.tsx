@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions, getRedirectPath } from "@/lib/auth";
 import { getBrand } from "@/lib/brand/server";
 import { Button } from "@/components/ui";
-import { Zap, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Zap, ArrowRight, CheckCircle2 } from "@/components/icons";
 import Link from "next/link";
 import {
     SDRIllustration,

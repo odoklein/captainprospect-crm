@@ -20,7 +20,7 @@ import {
     Megaphone,
     X,
     AlertCircle,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Input, EmptyState, Skeleton } from "@/components/ui";
 import { ThreadList } from "./ThreadList";
 import { ThreadView } from "./ThreadView";

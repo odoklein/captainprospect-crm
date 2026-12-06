@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Card, Button, useToast } from "@/components/ui";
-import { Linkedin, User, Building2, Loader2, ChevronRight } from "lucide-react";
+import { Linkedin, User, Building2, Loader2, ChevronRight } from "@/components/icons";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
 import { LINKEDIN_RESULT_CODES } from "@/lib/constants/actionStatusPresets";
 import type { ProspectionActionData } from "./ProspectionChannelWorkspace";

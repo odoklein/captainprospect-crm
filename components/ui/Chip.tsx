@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { X, type LucideIcon } from "lucide-react";
+import { X, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "./recipes";
 

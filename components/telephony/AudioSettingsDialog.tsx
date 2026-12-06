@@ -17,7 +17,7 @@
 // ============================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BellRing, CircleAlert, Headphones, Mic, Play, Square, Volume2 } from "lucide-react";
+import { BellRing, CircleAlert, Headphones, Mic, Play, Square, Volume2 } from "@/components/icons";
 import { Modal, ModalFooter } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
 import {

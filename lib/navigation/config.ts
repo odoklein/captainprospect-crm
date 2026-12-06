@@ -47,7 +47,7 @@ import {
   ListChecks,
   Headphones,
   MessageSquareText,
-} from "lucide-react";
+} from "@/components/icons";
 import { UserRole } from "@prisma/client";
 import { AiMark } from "@/components/ui/AiMark";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, AlertCircle, ArrowRight, Circle } from "lucide-react";
+import { CheckCircle2, AlertCircle, ArrowRight, Circle } from "@/components/icons";
 
 interface ReadinessPanelProps {
     readiness?: {

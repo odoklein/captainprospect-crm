@@ -43,7 +43,7 @@ import {
     PhoneCall,
     PlusCircle,
     type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
 

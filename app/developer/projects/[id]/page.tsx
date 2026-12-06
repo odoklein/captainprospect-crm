@@ -13,7 +13,7 @@ import {
     Loader2,
     Plus,
     MoreHorizontal,
-} from "lucide-react";
+} from "@/components/icons";
 import { NewTaskModal } from "@/components/tasks/NewTaskModal";
 
 interface ProjectDetail {

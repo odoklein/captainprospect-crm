@@ -8,7 +8,7 @@
  * styling and their approval is confirmed in an AlertDialog (ProposalBatch).
  */
 
-import { AlertTriangle, Check, Clock, Loader2, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Loader2, ShieldAlert, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AiMark } from "@/components/ui/AiMark";
 import { Badge } from "@/components/ui/shadcn/badge";

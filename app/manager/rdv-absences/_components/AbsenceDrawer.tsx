@@ -21,7 +21,7 @@ import {
     Building2, CalendarClock, CalendarDays, Ban, Check, Clock, Globe, History,
     Linkedin, Mail, MapPin, MessageSquareQuote, PauseCircle, PlayCircle, Phone, RefreshCw,
     Sparkles, User, Users, Video, Briefcase,
-} from "lucide-react";
+} from "@/components/icons";
 import { Avatar, Badge, Button, Callout, Drawer, useToast } from "@/components/ui";
 import { EYEBROW } from "@/components/ui/recipes";
 import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";

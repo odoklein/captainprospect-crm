@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText, Loader2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { Badge } from "@/components/ui/shadcn/badge";

@@ -22,7 +22,7 @@ import {
     RefreshCw,
     Eye,
     MoreHorizontal,
-} from "lucide-react";
+} from "@/components/icons";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import { AiMark } from "@/components/ui/AiMark";

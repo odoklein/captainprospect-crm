@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { NotetakerConnectButton } from "@/components/notetakers/NotetakerConnectButton";
-import { ClipboardPaste, Clock, ExternalLink, Mic, PenLine, Plug, RefreshCw, Search, Users } from "lucide-react";
+import { ClipboardPaste, Clock, ExternalLink, Mic, PenLine, Plug, RefreshCw, Search, Users } from "@/components/icons";
 import { NotetakerLogo, NotetakerLogoStack } from "@/components/notetakers/NotetakerLogo";
 import { Badge } from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";

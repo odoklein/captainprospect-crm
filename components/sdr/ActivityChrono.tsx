@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Clock, Play, Pause } from "lucide-react";
+import { Clock, Play, Pause } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 // ============================================

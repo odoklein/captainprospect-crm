@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { AlertTriangle, History as HistoryIcon, Maximize2, Minimize2, SquarePen, X } from "lucide-react";
+import { AlertTriangle, History as HistoryIcon, Maximize2, Minimize2, SquarePen, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";
 import { useBrand } from "@/lib/brand/client";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
-import { Check, Loader2, Lock, ShieldCheck, X } from "lucide-react";
+import { Check, Loader2, Lock, ShieldCheck, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 

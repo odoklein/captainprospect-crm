@@ -20,7 +20,7 @@ import {
     RotateCcw,
     Square,
     Trash2,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";
 import { BrandLogo } from "@/components/brand/BrandLogo";

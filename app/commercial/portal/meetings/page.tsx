@@ -7,7 +7,7 @@ import {
   Mail, Phone, Linkedin, Download, Check, Loader2, Eye,
   MessageSquare, Edit3, Clock, FileSpreadsheet,
   Building2, MapPin, Video, Send, type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import {
   hasMeetingStarted,

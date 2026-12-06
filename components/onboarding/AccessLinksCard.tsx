@@ -5,7 +5,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { ClientVaultWorkspace } from "@/components/manager/ClientVaultWorkspace";
 import ManagerFilesWorkspace from "@/components/files/ManagerFilesWorkspace";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, FolderOpen, KeyRound } from "lucide-react";
+import { ExternalLink, FolderOpen, KeyRound } from "@/components/icons";
 
 interface Credential {
     id: string;

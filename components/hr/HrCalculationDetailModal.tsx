@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Calculator, CheckCircle2, ChevronLeft, ChevronRight, CircleHelp, Lock, RefreshCw, Save } from "lucide-react";
+import { Calculator, CheckCircle2, ChevronLeft, ChevronRight, CircleHelp, Lock, RefreshCw, Save } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";

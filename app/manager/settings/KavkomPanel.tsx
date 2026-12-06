@@ -10,7 +10,7 @@
 // ============================================
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Headphones, Loader2, PhoneCall, PhoneIncoming, UserCheck, UserX, Users, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Headphones, Loader2, PhoneCall, PhoneIncoming, UserCheck, UserX, Users, Wand2 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FormStatus, Notice, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/settings/SettingsUI";

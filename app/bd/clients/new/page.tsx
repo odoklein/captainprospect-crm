@@ -17,7 +17,7 @@ import {
     Upload,
     Plus,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { Card, Button, Badge, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

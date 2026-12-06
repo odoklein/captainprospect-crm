@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useToast, Button } from "@/components/ui";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/icons";
 import Link from "next/link";
 import { WizardForm, WizardStep } from "@/components/common/WizardForm";
 import { MissionDetails } from "./_components/MissionDetails";

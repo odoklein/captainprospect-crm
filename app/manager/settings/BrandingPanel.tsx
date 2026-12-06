@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
     AlertTriangle, Building2, Globe, ImageIcon, Languages, Loader2, Palette, RotateCcw, Trash2, Type, Upload,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { Shimmer, StatusPill } from "@/components/accueil/AccueilUI";

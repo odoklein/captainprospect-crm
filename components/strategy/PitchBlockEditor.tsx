@@ -19,7 +19,7 @@ import {
     Bold,
     List,
     HelpCircle
-} from "lucide-react";
+} from "@/components/icons";
 import { StrategyArtifactViewer } from "./StrategyArtifactViewer";
 import { AiMark } from "@/components/ui/AiMark";
 

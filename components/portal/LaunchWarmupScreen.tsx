@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, Check, Clock3, ShieldCheck } from "lucide-react";
+import { BarChart3, CalendarDays, Check, Clock3, ShieldCheck } from "@/components/icons";
 
 export interface PortalLaunchMission {
   id: string;

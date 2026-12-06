@@ -6,7 +6,7 @@ import {
     ArrowLeft, LayoutDashboard, Columns3, List, BarChart3,
     Activity, Settings, Plus, Loader2, Calendar,
     Users, CheckCircle2, Clock, AlertTriangle, FolderKanban,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { cn } from "@/lib/utils";
 import { Badge, Tabs, Modal, ModalFooter, LoadingState } from "@/components/ui";

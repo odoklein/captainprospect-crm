@@ -12,8 +12,8 @@
 // ============================================
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { LucideIcon } from "lucide-react";
-import { CalendarCheck2, CalendarClock, Check, ChevronDown, CircleDot, CircleX, Mail, MoreHorizontal, PhoneMissed, ShieldHalf, Sparkles } from "lucide-react";
+import type { LucideIcon } from "@/components/icons";
+import { CalendarCheck2, CalendarClock, Check, ChevronDown, CircleDot, CircleX, Mail, MoreHorizontal, PhoneMissed, ShieldHalf, Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface ResultOption {

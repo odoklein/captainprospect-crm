@@ -19,7 +19,7 @@ import {
     ChevronRight,
     Copy,
     CheckCircle2,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { Card, Button, Badge, Modal, ModalFooter, LoadingState, EmptyState, Tabs } from "@/components/ui";
 import { cn } from "@/lib/utils";

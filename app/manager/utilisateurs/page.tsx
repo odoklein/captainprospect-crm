@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Copy, KeyRound, LayoutGrid, List, Plus } from "lucide-react";
+import { Check, ChevronRight, Copy, KeyRound, LayoutGrid, List, Plus } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 import { Modal, ModalFooter } from "@/components/ui/Modal";

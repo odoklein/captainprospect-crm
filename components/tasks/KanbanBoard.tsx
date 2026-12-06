@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import { Plus, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { TaskCard } from "./TaskCard";
 

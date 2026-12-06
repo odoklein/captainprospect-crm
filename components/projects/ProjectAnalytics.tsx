@@ -5,7 +5,7 @@ import {
     PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip,
     ResponsiveContainer, Legend
 } from "recharts";
-import { AlertTriangle, CheckCircle2, Clock, TrendingUp } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, TrendingUp } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 interface TaskStats {

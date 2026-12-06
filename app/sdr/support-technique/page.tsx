@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { LifeBuoy, Paperclip, Plus, Send } from "lucide-react";
+import { LifeBuoy, Paperclip, Plus, Send } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, Drawer, Input, Select, EmptyState, LoadingState, useToast } from "@/components/ui";
 import { TicketAttachmentsField, useTicketAttachments } from "@/components/tickets/TicketAttachmentsField";

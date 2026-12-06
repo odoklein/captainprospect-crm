@@ -3,7 +3,7 @@
 import { Card, Input, Select } from "@/components/ui";
 import { CreateMissionInput } from "@/app/actions/mission-wizard";
 import { PitchBlockEditor } from "@/components/strategy";
-import { Linkedin, Mail, Phone } from "lucide-react";
+import { Linkedin, Mail, Phone } from "@/components/icons";
 
 interface Client {
     id: string;

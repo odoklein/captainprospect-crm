@@ -2,7 +2,7 @@
 
 import type { Meeting } from "../../_types";
 import type { UseFeedbackReturn } from "../../_hooks/useFeedback";
-import { ThumbsUp, ThumbsDown, Minus, UserX, Check, FileText } from "lucide-react";
+import { ThumbsUp, ThumbsDown, Minus, UserX, Check, FileText } from "@/components/icons";
 import { useRouter } from "next/navigation";
 
 interface FeedbackTabProps {

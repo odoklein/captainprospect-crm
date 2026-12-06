@@ -15,7 +15,7 @@ import {
     Copy,
     ChevronRight,
     Save,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 // ============================================

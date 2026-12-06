@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, Clock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, Clock } from "@/components/icons";
 import type { AttentionEntry, AttentionTone } from "@/lib/manager/attention";
 import type { MissionReadiness } from "@/lib/missions/readiness";
 

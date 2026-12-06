@@ -1,4 +1,4 @@
-import { Loader2, XCircle } from "lucide-react";
+import { Loader2, XCircle } from "@/components/icons";
 import { Button, Modal, Select } from "@/components/ui";
 import { MEETING_CANCELLATION_REASONS } from "@/lib/constants/meetingCancellationReasons";
 

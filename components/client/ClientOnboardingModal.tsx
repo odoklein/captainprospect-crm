@@ -9,7 +9,7 @@ import {
     Compass,
     ChevronLeft,
     ChevronRight,
-} from "lucide-react";
+} from "@/components/icons";
 import { Modal, ModalFooter } from "@/components/ui/Modal";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/utils";

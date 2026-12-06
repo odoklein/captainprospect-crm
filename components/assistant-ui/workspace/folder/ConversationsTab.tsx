@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUp, ArrowUpRight, Download, Lock, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, Search, SquarePen, Users, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Download, Lock, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, Search, SquarePen, Users, X } from "@/components/icons";
 import type { ConversationCard, FolderDetail } from "@/lib/assistant/api-contract";
 import { useFolderConversations } from "@/lib/assistant/client/folder-hooks";
 import { useThreadActions } from "@/lib/assistant/client/thread-hooks";

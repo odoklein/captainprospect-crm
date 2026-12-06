@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Archive, Calendar, CheckCircle2, Download, FileSpreadsheet, FileText,
     Filter, Layers, Loader2, Phone, Mail, Linkedin, RotateCcw, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { buildExportQuery } from "@/lib/prospection-export/filters";

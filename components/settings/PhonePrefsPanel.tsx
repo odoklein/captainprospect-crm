@@ -12,7 +12,7 @@
 // ============================================
 
 import { useEffect, useState } from "react";
-import { FileText, Headphones, MessageSquareText, PhoneIncoming, Voicemail, Volume2 } from "lucide-react";
+import { FileText, Headphones, MessageSquareText, PhoneIncoming, Voicemail, Volume2 } from "@/components/icons";
 import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
 import { cleanLabel } from "@/lib/telephony/audio-prefs";
 import { describeLine } from "@/lib/telephony/line-state";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { X, Search, BookOpen, HelpCircle, ChevronRight, ExternalLink } from "lucide-react";
+import { X, Search, BookOpen, HelpCircle, ChevronRight, ExternalLink } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import Button from "./Button";
 

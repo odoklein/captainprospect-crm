@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, MessageSquare, MoreHorizontal, Pencil, Pin, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, MessageSquare, MoreHorizontal, Pencil, Pin, RefreshCw, Trash2 } from "@/components/icons";
 import type { PinItem } from "@/lib/assistant/api-contract";
 import type { StoredVisual } from "@/lib/assistant/visuals/spec";
 import { usePins } from "@/lib/assistant/client/folder-hooks";

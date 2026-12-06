@@ -7,7 +7,7 @@ import {
     ArrowLeft,
     List,
     Save,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { useBrand } from "@/lib/brand/client";
 

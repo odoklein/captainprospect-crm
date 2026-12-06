@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, X, Clock, Loader2, Banknote, ArrowRight, ShieldCheck } from "lucide-react";
+import { Check, X, Clock, Loader2, Banknote, ArrowRight, ShieldCheck } from "@/components/icons";
 import { Button, Badge } from "@/components/ui";
 import { useToast } from "@/components/ui";
 import { format } from "date-fns";

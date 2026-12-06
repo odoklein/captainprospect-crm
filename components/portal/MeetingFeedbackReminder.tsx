@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarClock, MessageSquare } from "lucide-react";
+import { CalendarClock, MessageSquare } from "@/components/icons";
 import { Badge, Button, Callout, Modal, ModalFooter } from "@/components/ui";
 import { formatNoShowCountdown } from "@/lib/meetings/feedbackReminder";
 

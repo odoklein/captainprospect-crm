@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Calendar, MessageSquare, GitBranch, Clock } from "lucide-react";
+import { Calendar, MessageSquare, GitBranch, Clock } from "@/components/icons";
 
 interface TaskCardProps {
     task: {

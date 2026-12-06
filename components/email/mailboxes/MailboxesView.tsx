@@ -11,7 +11,7 @@
 import { MissionMailboxOverview } from "./MissionMailboxOverview";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Mail, Plus, RefreshCw, Settings2, Target } from "lucide-react";
+import { Mail, Plus, RefreshCw, Settings2, Target } from "@/components/icons";
 import {
     Badge,
     Button,

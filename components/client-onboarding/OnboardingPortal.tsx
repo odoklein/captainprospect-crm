@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CloudOff, Info, ListChecks, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CloudOff, Info, ListChecks, Loader2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { useBrand } from "@/lib/brand/client";

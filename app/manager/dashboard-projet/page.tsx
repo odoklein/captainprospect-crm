@@ -18,7 +18,7 @@ import {
     LayoutDashboard, Users, AlertTriangle, CheckCircle2, Download,
     Search, Pencil, Check, X as XIcon, Loader2, Phone, Mail, Briefcase,
     Lightbulb, Clock, UserCog,
-} from "lucide-react";
+} from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { DataTable, StatCard, Badge, Button, Input, Drawer, useToast, EmptyState, type Column } from "@/components/ui";
 import { TableSkeleton } from "@/components/ui/Skeleton";

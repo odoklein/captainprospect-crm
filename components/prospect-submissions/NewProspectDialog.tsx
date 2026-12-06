@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Building2, ExternalLink, UserPlus } from "lucide-react";
+import { Building2, ExternalLink, UserPlus } from "@/components/icons";
 import { Button, Callout, Input, Modal, ModalFooter, RadioCardGroup, Select, Textarea, useToast } from "@/components/ui";
 import type { RadioCardOption } from "@/components/ui";
 import { DUPLICATE_REASON_LABELS, type DuplicateMatch } from "@/lib/prospect-submissions/matching";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Clock } from "lucide-react";
+import { Ban, Clock } from "@/components/icons";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { cn } from "@/lib/utils";

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Plus, X, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Plus, X, CheckCircle2 } from "@/components/icons";
 import { SUP_LIGHT } from "./supportStyles";
 
 const T = SUP_LIGHT;

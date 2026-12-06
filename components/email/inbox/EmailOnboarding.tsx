@@ -15,7 +15,7 @@ import {
     AlertCircle,
     Eye,
     EyeOff,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useBrand } from "@/lib/brand/client";
 

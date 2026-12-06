@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, FileText, Send } from "lucide-react";
+import { AlertTriangle, FileText, Send } from "@/components/icons";
 import { Button, Callout, Card, Checkbox, Chip, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { apiJson, errorMessage } from "../api";

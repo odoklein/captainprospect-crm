@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Meeting } from "../../_types";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { AlertTriangle, Trash2 } from "@/components/icons";
 
 interface DeleteRdvConfirmDialogProps {
   isOpen: boolean;

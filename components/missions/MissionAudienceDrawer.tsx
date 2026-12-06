@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { Building2, ChevronRight, Database, Loader2, Plus, Search } from "lucide-react";
+import { Building2, ChevronRight, Database, Loader2, Plus, Search } from "@/components/icons";
 import { Drawer } from "@/components/ui/Drawer";
 import { CompanyDrawer } from "@/components/drawers/CompanyDrawer";
 import { useToast } from "@/components/ui";

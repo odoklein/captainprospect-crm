@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { CheckCircle2, MessageSquarePlus } from "lucide-react";
+import { CheckCircle2, MessageSquarePlus } from "@/components/icons";
 import type { ClientEvolutions, RoadmapItem } from "@/lib/tickets/public";
 import s from "./evolutions.module.css";
 

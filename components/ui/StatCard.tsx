@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { ArrowDownRight, ArrowUpRight, LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, LucideIcon } from "@/components/icons";
 import { HTMLAttributes, ReactNode } from "react";
 
 interface StatCardProps extends HTMLAttributes<HTMLDivElement> {

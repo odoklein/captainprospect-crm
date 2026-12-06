@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleStop, Loader2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleStop, Loader2, XCircle } from "@/components/icons";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { cn } from "@/lib/utils";
 import { SOURCE_BY_ID } from "@/lib/sourcing/catalog";

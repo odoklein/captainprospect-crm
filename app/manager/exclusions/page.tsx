@@ -14,7 +14,7 @@ import {
     Upload,
     User,
     Users,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Badge,
     Button,

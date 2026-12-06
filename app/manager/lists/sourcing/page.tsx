@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Combine, ListPlus, MapPinned, RotateCcw, ScanSearch, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Combine, ListPlus, MapPinned, RotateCcw, ScanSearch, X } from "@/components/icons";
 import { Button, PageHeader } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

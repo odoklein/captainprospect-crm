@@ -5,7 +5,7 @@ import {
     Plus, FolderKanban, LayoutGrid, LayoutList, Search,
     MoreHorizontal, Copy, Archive, Trash2,
     CheckCircle2, Clock, AlertTriangle, Loader2, X
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { PageHeader, Badge, Modal, ModalFooter, EmptyState, LoadingState } from "@/components/ui";
 

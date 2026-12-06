@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2, CheckCircle2, Loader2, Phone, UserRound } from "lucide-react";
+import { ArrowRight, Building2, CheckCircle2, Loader2, Phone, UserRound } from "@/components/icons";
 import { Button, Callout, Checkbox, Drawer, Field, Input, SegmentedControl, Select, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { suggestListName } from "@/lib/sourcing/merge";

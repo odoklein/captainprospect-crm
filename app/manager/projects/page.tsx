@@ -7,7 +7,7 @@ import {
     CheckCircle2, Clock, AlertTriangle, Loader2, Activity,
     X, TrendingUp, ArrowUpRight, Briefcase, ListTodo,
     BarChart3, Target, Filter,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { PageHeader, Badge, Modal, ModalFooter, ConfirmModal, EmptyState, LoadingState, useToast } from "@/components/ui";

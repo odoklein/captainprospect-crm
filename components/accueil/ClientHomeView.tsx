@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, Database, PhoneCall } from "lucide-react";
+import { ArrowRight, Database, PhoneCall } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { formatPercent, paceLabel, type PaceVerdict } from "@/lib/missions/pulse";
 import { formatEuros, formatMultiple, type ClientLetter, type LetterUpcomingMeeting } from "@/lib/client-portal/letter";

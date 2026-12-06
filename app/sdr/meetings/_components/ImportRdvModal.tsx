@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Upload, FileSpreadsheet, X, ChevronRight, ChevronLeft, Check, AlertCircle, Video, MapPin } from "lucide-react";
+import { Upload, FileSpreadsheet, X, ChevronRight, ChevronLeft, Check, AlertCircle, Video, MapPin } from "@/components/icons";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

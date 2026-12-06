@@ -7,7 +7,7 @@
 // ============================================
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, MailOpen, MousePointerClick, Reply, RotateCcw, Search, Send } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, MailOpen, MousePointerClick, Reply, RotateCcw, Search, Send } from "@/components/icons";
 import { Badge, Button, Callout, EmptyState, IconButton, Input, KpiCard, Select, Skeleton } from "@/components/ui";
 import { FIELD_BASE } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

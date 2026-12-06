@@ -13,7 +13,7 @@ import {
     X,
     Users,
     Calendar,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { Card, Badge, LoadingState, EmptyState, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";

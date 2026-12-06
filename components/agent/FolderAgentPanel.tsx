@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarCheck, Loader2 } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, Loader2 } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/shadcn/button";

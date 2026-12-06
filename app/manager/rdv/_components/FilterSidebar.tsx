@@ -17,7 +17,7 @@ import {
   Filter, ChevronLeft, ChevronDown, ChevronUp, SortAsc, SortDesc, Zap,
   AlertTriangle, Ban, CheckCircle2, Linkedin, Mail, MapPin, MessageSquare, MessageSquareOff, Mic, MinusCircle,
   PauseCircle, Phone, UserX, Video, XCircle, type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { FilterSection } from "./shared/FilterSection";
 import { FilterChip } from "./shared/FilterChip";
 import { hashColor, PERIOD_OPTIONS } from "../_lib/formatters";

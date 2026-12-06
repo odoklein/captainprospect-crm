@@ -9,7 +9,7 @@
 // ============================================
 
 import { useState } from "react";
-import { Check, CircleHelp, Quote, Sparkles, X } from "lucide-react";
+import { Check, CircleHelp, Quote, Sparkles, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface FollowUpProposal {

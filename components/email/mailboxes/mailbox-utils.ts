@@ -1,6 +1,6 @@
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Mail, Megaphone, Server, type LucideIcon } from "lucide-react";
+import { Mail, Megaphone, Server, type LucideIcon } from "@/components/icons";
 import type { Tone } from "@/components/ui/recipes";
 
 export type MailboxProvider = "GMAIL" | "OUTLOOK" | "CUSTOM" | "REACHINBOX";

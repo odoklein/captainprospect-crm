@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ConfirmModal, useToast } from "@/components/ui";
 import { DayToggleChips, type DayOfWeek } from "./DayToggleChips";
-import { Calendar, Loader2, UserPlus, X } from "lucide-react";
+import { Calendar, Loader2, UserPlus, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const FREQUENCY_OPTIONS = [

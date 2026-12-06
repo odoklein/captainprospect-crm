@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Building2, SquarePen } from "lucide-react";
+import { ArrowUpRight, Building2, SquarePen } from "@/components/icons";
 import { ASSISTANT_API, type ConversationsResponse, type FolderCard } from "@/lib/assistant/api-contract";
 import { apiGet, withQuery } from "@/lib/assistant/client/fetcher";
 import { useThreadActions } from "@/lib/assistant/client/thread-hooks";

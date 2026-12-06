@@ -19,7 +19,7 @@ import {
     ChevronDown,
     Bookmark,
     Trash2,
-} from "lucide-react";
+} from "@/components/icons";
 import type { CommsChannelType, CommsThreadStatus } from "@/lib/comms/types";
 
 // Types matching API response

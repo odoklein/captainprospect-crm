@@ -9,7 +9,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Building2 } from "lucide-react";
+import { Building2 } from "@/components/icons";
 import { PageHeader } from "@/components/ui";
 import { PendingProspectSubmissionsPanel } from "@/components/prospect-submissions/PendingProspectSubmissionsPanel";
 

@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Crosshair, Mic, MicOff, Phone, Play, Rows3, Zap } from "lucide-react";
+import { Check, Crosshair, Mic, MicOff, Phone, Play, Rows3, Zap } from "@/components/icons";
 import { Kbd, SegmentedControl } from "@/components/ui";
 import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
 import { cleanLabel } from "@/lib/telephony/audio-prefs";

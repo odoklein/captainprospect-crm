@@ -28,7 +28,7 @@ import {
   Trash2,
   Upload,
   UserPlus,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   Badge,
   Button,

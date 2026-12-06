@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, ShieldCheck } from "@/components/icons";
 
 export const SECRET_TTL_MS = 120_000;
 

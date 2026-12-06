@@ -23,7 +23,7 @@ import {
     ChevronDown,
     UserCheck,
     ExternalLink,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { getGoogleMapsUrl } from "@/lib/google-maps";
 import { trackMeetingBooked } from "@/lib/openreplay/events";

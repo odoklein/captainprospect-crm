@@ -14,7 +14,7 @@ import {
     AlertTriangle, Bell, BellOff, BellRing, Building2, CalendarClock, Camera, Check, ClipboardCheck, Eye, EyeOff,
     Globe, Key, KeyRound, Loader2, Lock, LogIn, LogOut, Mail, MapPin, Monitor, Phone, ShieldCheck,
     Smartphone, Target, Trash2, User,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { myProfileQueryKey } from "@/lib/query-keys";

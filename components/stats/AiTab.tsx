@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, PhoneOff, Target, ThumbsUp, UserX } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, PhoneOff, Target, ThumbsUp, UserX } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { cn } from "@/lib/utils";
 import { EmptyBlock, FOCUS, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/accueil/AccueilUI";

@@ -5,7 +5,7 @@ import {
     Bell, Check, CheckCheck, Info, AlertTriangle, XCircle,
     CheckCircle2, RefreshCw, Inbox, Clock, ChevronRight,
     Loader2, ArrowRight, Calendar, FileText, Trophy,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";

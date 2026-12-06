@@ -13,7 +13,7 @@ import {
     UserRound,
     Users,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Card, Badge, Button, useToast, DataTable, ConfirmModal } from "@/components/ui";
 import type { Column } from "@/components/ui/DataTable";
 import { RuleWizard } from "@/components/prospects/RuleWizard";
-import { Plus, RefreshCw, Edit, Trash2, Workflow, CheckCircle, XCircle } from "lucide-react";
+import { Plus, RefreshCw, Edit, Trash2, Workflow, CheckCircle, XCircle } from "@/components/icons";
 import { ProspectPipelineStep } from "@prisma/client";
 
 interface ProspectRule {

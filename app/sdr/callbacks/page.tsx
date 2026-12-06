@@ -37,7 +37,7 @@ import {
     Eye,
     PhoneOff,
     BarChart2,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { formatCallbackDateTime } from "@/lib/utils/parseDateFromNote";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";

@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Loader2, PackageOpen } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, PackageOpen } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { useToast } from "@/components/ui/Toast";

@@ -12,7 +12,7 @@
 // ============================================
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ExternalLink, Loader2, Minus, Phone, PhoneCall, PhoneIncoming, RefreshCw, Users } from "lucide-react";
+import { Check, ExternalLink, Loader2, Minus, Phone, PhoneCall, PhoneIncoming, RefreshCw, Users } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { Shimmer, StatusPill } from "@/components/accueil/AccueilUI";

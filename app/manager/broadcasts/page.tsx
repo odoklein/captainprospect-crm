@@ -30,7 +30,7 @@ import {
   Check,
   RefreshCw,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import type { BroadcastItemView } from "@/lib/broadcast/service";
 import {
   broadcastVariablesRegistry,

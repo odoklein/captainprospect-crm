@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { signIn, signOut, useSession } from "next-auth/react";
-import { ArrowRight, Building2 } from "lucide-react";
+import { ArrowRight, Building2 } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { useBrand } from "@/lib/brand/client";
 import { registrationSchema } from "@/lib/onboarding/self-service-schema";

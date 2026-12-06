@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarClock, Info, Receipt, Rocket, Sparkles, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Info, Receipt, Rocket, Sparkles, Wrench, type LucideIcon } from "@/components/icons";
 import { Drawer } from "@/components/ui/Drawer";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

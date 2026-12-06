@@ -11,7 +11,7 @@ import {
     Globe,
     Loader2,
     ChevronRight,
-} from "lucide-react";
+} from "@/components/icons";
 
 interface ContactInCompany {
     id: string;

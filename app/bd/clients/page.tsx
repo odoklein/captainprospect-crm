@@ -16,7 +16,7 @@ import {
     CheckCircle2,
     AlertCircle,
     Filter,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { Card, Button, Badge, LoadingState, EmptyState, PageHeader } from "@/components/ui";
 import { OnboardingReadinessGauge } from "@/components/common/OnboardingReadinessGauge";

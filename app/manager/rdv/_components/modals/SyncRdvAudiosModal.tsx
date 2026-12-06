@@ -5,7 +5,7 @@ import type { Meeting } from "../../_types";
 import { Modal } from "@/components/ui";
 import { ORIGIN_META, type CallSourceKey, type SourceAttempt } from "../DetailPanel/audio/call-model";
 import "../DetailPanel/audio/audio.css";
-import { Loader2, Mic, RefreshCw } from "lucide-react";
+import { Loader2, Mic, RefreshCw } from "@/components/icons";
 
 interface SyncRdvAudiosModalProps {
   isOpen: boolean;

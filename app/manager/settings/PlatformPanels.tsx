@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     AlertTriangle, Code2, Eye, Inbox, Key, Link2, Loader2, Mail, Megaphone, PhoneCall, RotateCcw,
     ShieldCheck, PenLine, Variable,
-} from "lucide-react";
+} from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { RDV_TEMPLATE_VARIABLES } from "@/lib/email/templates/rdv-notification";

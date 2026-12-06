@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Video, MapPin, Phone, Calendar, ThumbsUp, ThumbsDown, Minus, UserX } from "lucide-react";
+import { Video, MapPin, Phone, Calendar, ThumbsUp, ThumbsDown, Minus, UserX } from "@/components/icons";
 import type { Meeting, ConfirmationFilter, MeetingFilters } from "../_types";
 import { brand as defaultBrand, brandIcsProdId, type Brand } from "@/lib/brand";
 

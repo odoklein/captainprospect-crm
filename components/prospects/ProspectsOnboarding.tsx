@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Tour } from "@/components/ui/Tour";
 import { getTourSteps } from "@/lib/prospects/tours";
 import { Button, Card } from "@/components/ui";
-import { PlayCircle } from "lucide-react";
+import { PlayCircle } from "@/components/icons";
 
 // ============================================
 // PROSPECTS ONBOARDING

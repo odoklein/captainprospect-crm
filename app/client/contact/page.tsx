@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { CommsInbox } from "@/components/comms/CommsInbox";
 import { PageHeader } from "@/components/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { MessageSquare, Send, Wifi } from "lucide-react";
+import { MessageSquare, Send, Wifi } from "@/components/icons";
 
 export default function ClientContactPage() {
     const [inboxReady, setInboxReady] = useState(false);

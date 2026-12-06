@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle, ArrowDown, ArrowUp, Check, CheckSquare, ChevronRight, Copy, FileText, GripVertical, Heading2, Heading3,
     Link2, List, Loader2, Megaphone, Minus, PhoneCall, Quote, RefreshCw, Trash2, Type,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
     DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,

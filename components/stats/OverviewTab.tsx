@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
     AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Info, Lightbulb, TrendingDown, TrendingUp,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis,
 } from "recharts";

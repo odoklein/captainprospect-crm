@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, MessageSquare, Pencil, Rocket, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Loader2, MessageSquare, Pencil, Rocket, SlidersHorizontal, Trash2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, Drawer, LoadingState, ConfirmModal, useToast } from "@/components/ui";
 import { TicketStatusBadge, TicketPriorityBadge, TicketCategoryBadge } from "./TicketBadges";

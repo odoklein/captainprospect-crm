@@ -30,7 +30,7 @@ import {
     Calendar,
     Clock,
     ChevronDown,
-} from "lucide-react";
+} from "@/components/icons";
 import { formatCallbackDateTime } from "@/lib/utils/parseDateFromNote";
 import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";
 import type { ActionResult, Channel } from "@/lib/types";

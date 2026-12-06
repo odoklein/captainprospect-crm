@@ -8,7 +8,7 @@ import {
     Search, Loader2,
     Target, Activity, PieChart, CalendarCheck,
     Clock, ChevronRight, Info, ChevronDown, RotateCw,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { Button } from "@/components/ui";
 import {

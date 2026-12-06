@@ -1,8 +1,8 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
-import { Briefcase, ChevronDown, ListChecks, Phone, Search, SlidersHorizontal, X } from "lucide-react";
+import type { LucideIcon } from "@/components/icons";
+import { Briefcase, ChevronDown, ListChecks, Phone, Search, SlidersHorizontal, X } from "@/components/icons";
 import { Kbd, MultiSelect, SegmentedControl } from "@/components/ui";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

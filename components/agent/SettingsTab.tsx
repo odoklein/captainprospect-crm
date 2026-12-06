@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react";
-import { AlertTriangle, CalendarClock, Loader2, MoreHorizontal, Pencil, Play, Plus, Settings2, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, Loader2, MoreHorizontal, Pencil, Play, Plus, Settings2, Trash2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 import {

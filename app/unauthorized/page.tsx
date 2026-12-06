@@ -1,5 +1,5 @@
 import { Card, Button } from "@/components/ui";
-import { ShieldX, ArrowLeft, Home } from "lucide-react";
+import { ShieldX, ArrowLeft, Home } from "@/components/icons";
 import Link from "next/link";
 
 export default function UnauthorizedPage() {

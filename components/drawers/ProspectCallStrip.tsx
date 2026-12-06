@@ -9,7 +9,7 @@
 // ============================================
 
 import { useState } from "react";
-import { Check, Copy, Globe, Linkedin, Mail, Phone, PhoneOff } from "lucide-react";
+import { Check, Copy, Globe, Linkedin, Mail, Phone, PhoneOff } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { displayPhone } from "@/lib/sdr-queue/display";
 

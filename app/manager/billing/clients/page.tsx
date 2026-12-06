@@ -12,7 +12,7 @@ import {
     Loader2,
     MapPin,
     FileText,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Input, Card, PageHeader, Badge } from "@/components/ui";
 import Link from "next/link";
 import { format } from "date-fns";

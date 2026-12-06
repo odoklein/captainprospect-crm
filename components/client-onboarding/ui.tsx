@@ -4,7 +4,7 @@
 // brand (bg-primary, bg-primary-50…), so every agency's portal wears its own.
 
 import { forwardRef, useId, type ComponentType, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2";

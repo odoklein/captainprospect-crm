@@ -17,7 +17,7 @@ import Link from "next/link";
 import {
     AlertTriangle, CalendarClock, Crosshair, ExternalLink, FileText, History, Keyboard,
     LogOut, Pause, Phone, PhoneOff, Play, RefreshCw, SkipForward, X,
-} from "lucide-react";
+} from "@/components/icons";
 import { Kbd, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { isCallActive, useSoftphone } from "@/components/telephony/SoftphoneProvider";

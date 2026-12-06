@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Layers, Loader2, Map as MapIcon, Radar } from "lucide-react";
+import { Layers, Loader2, Map as MapIcon, Radar } from "@/components/icons";
 import { SegmentedControl } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Search, Upload, X } from "lucide-react";
+import { Search, Upload, X } from "@/components/icons";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
 

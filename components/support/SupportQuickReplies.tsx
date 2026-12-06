@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles, X } from "lucide-react";
+import { Sparkles, X } from "@/components/icons";
 import { SUP_LIGHT } from "./supportStyles";
 import { DEFAULT_QUICK_REPLIES } from "@/lib/support/constants";
 

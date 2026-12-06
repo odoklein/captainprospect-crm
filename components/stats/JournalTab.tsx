@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ChevronDown, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown, Search, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { EmptyBlock, FOCUS } from "@/components/accueil/AccueilUI";
 import { OUTCOME_META, OUTCOME_ORDER, outcomeOf, prettyResult, type OutcomeKey } from "@/lib/manager-home/outcomes";

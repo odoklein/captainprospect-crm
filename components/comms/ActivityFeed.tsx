@@ -15,7 +15,7 @@ import {
     CheckCircle,
     Flag,
     Loader2,
-} from "lucide-react";
+} from "@/components/icons";
 import type { CommsChannelType } from "@/lib/comms/types";
 import { CHANNEL_TYPE_LABELS } from "@/lib/comms/types";
 

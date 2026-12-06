@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Pencil, Plus, Rocket, Trash2 } from "@/components/icons";
 import { Button, Callout, Checkbox, IconButton, Input, Select, useToast } from "@/components/ui";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { cn } from "@/lib/utils";

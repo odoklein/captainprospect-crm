@@ -12,7 +12,7 @@ import {
     Loader2,
     ArrowRight,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 
 interface Project {
     id: string;

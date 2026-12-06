@@ -1,4 +1,4 @@
-import { Calendar } from "lucide-react";
+import { Calendar } from "@/components/icons";
 import { EmptyState, LoadingState } from "@/components/ui";
 import { MeetingCard } from "./MeetingCard";
 import type { Meeting, StatusFilter } from "../_types";

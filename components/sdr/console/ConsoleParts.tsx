@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { JournalRow } from "@/lib/calls-journal/types";

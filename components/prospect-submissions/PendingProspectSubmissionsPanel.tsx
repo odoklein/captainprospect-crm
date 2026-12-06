@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Inbox, X } from "lucide-react";
+import { Check, Inbox, X } from "@/components/icons";
 import { Button, Callout, EmptyState, Modal, ModalFooter, Select, Textarea, useToast } from "@/components/ui";
 import { DUPLICATE_REASON_LABELS } from "@/lib/prospect-submissions/matching";
 import { PROSPECT_SOURCE_LABELS } from "@/lib/prospect-submissions/types";

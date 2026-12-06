@@ -4,7 +4,7 @@ import { use } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/icons";
 import { MissionStudio, type StudioMission } from "@/components/onboarding/mission-studio/MissionStudio";
 import "@/components/onboarding/self-service.css";
 

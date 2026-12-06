@@ -10,7 +10,7 @@
 
 import { useState, type Ref } from "react";
 import Link from "next/link";
-import { Linkedin, Mail, Mic, Phone, SlidersHorizontal } from "lucide-react";
+import { Linkedin, Mail, Mic, Phone, SlidersHorizontal } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { isLive, type BoardEntry, type MissionPulseSdr, type VerdictTone } from "@/lib/missions/board";

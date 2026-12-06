@@ -2,7 +2,7 @@
 
 import { Card } from "@/components/ui";
 import { CreateMissionInput } from "@/app/actions/mission-wizard";
-import { CheckCircle2, Target, Calendar, MessageSquare, Users } from "lucide-react";
+import { CheckCircle2, Target, Calendar, MessageSquare, Users } from "@/components/icons";
 import { StrategyArtifactViewer } from "@/components/strategy";
 
 interface ReviewLaunchProps {

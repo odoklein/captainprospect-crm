@@ -12,7 +12,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, ScrollText, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, ScrollText, X } from "@/components/icons";
 import { Button, PageHeader, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Card, Button, useToast } from "@/components/ui";
-import { Mail, User, Building2, Loader2, ChevronRight } from "lucide-react";
+import { Mail, User, Building2, Loader2, ChevronRight } from "@/components/icons";
 import { QuickEmailModal } from "@/components/email/QuickEmailModal";
 import type { ProspectionActionData } from "./ProspectionChannelWorkspace";
 

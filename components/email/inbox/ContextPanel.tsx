@@ -17,7 +17,7 @@ import {
     MessageSquare,
     Wand2,
     X,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Avatar,
     Button,

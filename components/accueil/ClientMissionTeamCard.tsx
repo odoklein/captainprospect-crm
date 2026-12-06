@@ -5,7 +5,7 @@
 // who works on my account, where is the mission at, and is anyone working right now.
 // Pure view over GET /api/client/team; every line is read from real data.
 
-import { Linkedin, Mail, MessageSquareText, PhoneCall, Users, type LucideIcon } from "lucide-react";
+import { Linkedin, Mail, MessageSquareText, PhoneCall, Users, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { openClientSupport } from "@/lib/support/events";
 import { BAR, CARD, Initials, PILL, ProgressBar, SECONDARY_BUTTON, SectionHeader, Shimmer, formatInt, relativeTime, type AccueilTone } from "./AccueilUI";

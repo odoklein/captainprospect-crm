@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Edit, Trash2, Eye, Copy, Download, MoreHorizontal } from "lucide-react";
+import { Edit, Trash2, Eye, Copy, Download, MoreHorizontal } from "@/components/icons";
 
 // ============================================
 // TYPES

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import LoginForm from "./LoginForm";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons";
 
 export default function LoginPage() {
     return (

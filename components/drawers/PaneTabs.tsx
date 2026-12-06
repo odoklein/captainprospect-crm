@@ -8,7 +8,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface PaneTab<T extends string> {

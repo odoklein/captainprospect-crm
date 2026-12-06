@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef } from "react";
-import { Brain, FileText, FolderX, LayoutGrid, MessageSquare, type LucideIcon } from "lucide-react";
+import { Brain, FileText, FolderX, LayoutGrid, MessageSquare, type LucideIcon } from "@/components/icons";
 import { useFolderDetail } from "@/lib/assistant/client/folder-hooks";
 import { FOLDER_TABS, resolveTab, tabCountLabel, visibleTabs, type FolderTabId } from "@/lib/assistant/client/folder-logic";
 import { Badge } from "@/components/ui/shadcn/badge";

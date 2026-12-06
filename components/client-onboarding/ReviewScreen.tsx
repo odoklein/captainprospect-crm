@@ -4,7 +4,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import {
     AlertCircle, ArrowRight, Briefcase, CalendarCheck, Check, CheckCircle2, Crosshair, Database, Flag, Layers, Loader2,
     MessageSquareQuote, Pencil, Rocket, Target, UserRound, Users,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import {
     CHANNEL_LABEL, DATABASE_LABEL, MISSION_TYPE_LABEL, SECTOR_LABEL, SIZE_LABEL, definedSegments, missingScreens,

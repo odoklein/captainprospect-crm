@@ -15,7 +15,7 @@ import {
     RefreshCw,
     ArchiveRestore,
     Target,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, EmptyState, IconButton, Skeleton, Callout } from "@/components/ui";
 import {
     contactName,

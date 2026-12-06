@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FAMILY_DOT, type StatusFamily } from "@/lib/workspace/status-family";
 

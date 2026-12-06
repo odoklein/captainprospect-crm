@@ -19,7 +19,7 @@
 // ============================================
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { CalendarRange, RotateCcw, Search, X } from "lucide-react";
+import { CalendarRange, RotateCcw, Search, X } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

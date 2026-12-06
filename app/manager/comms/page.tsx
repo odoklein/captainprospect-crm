@@ -21,7 +21,7 @@ import {
     PanelLeftClose,
     PanelLeft,
     Loader2,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { CommsPageHeader } from "@/components/comms/CommsPageHeader";
 import { ThreadList } from "@/components/comms/ThreadList";

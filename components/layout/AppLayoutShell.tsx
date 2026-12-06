@@ -26,7 +26,7 @@ import { Modal } from "@/components/ui";
 import { DailyReportModal } from "@/components/sdr/DailyReportModal";
 import { useSdrDailyReport } from "@/components/sdr/useSdrDailyReport";
 import { cn } from "@/lib/utils";
-import { RefreshCw, AlertTriangle, BellRing, CheckCircle2, PhoneCall, Search } from "lucide-react";
+import { RefreshCw, AlertTriangle, BellRing, CheckCircle2, PhoneCall, Search } from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 
 interface AppLayoutShellProps {

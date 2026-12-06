@@ -23,7 +23,7 @@ import {
   TrendingUp,
   Calendar,
   Zap
-} from "lucide-react";
+} from "@/components/icons";
 import Button from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Modal, ModalFooter } from "@/components/ui/Modal";

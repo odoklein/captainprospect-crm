@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Ban, Plus } from 'lucide-react';
+import { Ban, Plus } from "@/components/icons";
 import { cn } from '@/lib/utils';
 import { ABSENCE_LABELS, isWeekendKey, isoWeekday, type BoardAbsence, type BoardSdr } from '@/lib/planning/board-shared';
 import {

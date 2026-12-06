@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import { Upload, X, FileText, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Upload, X, FileText, AlertCircle, CheckCircle2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 // ============================================

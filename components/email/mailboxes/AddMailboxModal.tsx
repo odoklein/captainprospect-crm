@@ -7,7 +7,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ChevronRight, Mail, Megaphone, PlugZap, Server, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronRight, Mail, Megaphone, PlugZap, Server, XCircle, type LucideIcon } from "@/components/icons";
 import { Button, Callout, Input, Modal, ModalFooter, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 

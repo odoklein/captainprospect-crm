@@ -13,7 +13,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/icons";
 import { useDockItem } from "@/components/layout/FloatingDock";
 import { useBrand } from "@/lib/brand/client";
 

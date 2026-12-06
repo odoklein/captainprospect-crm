@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, ClipboardCheck, ListChecks, Rocket } from "lucide-react";
+import { CalendarDays, Check, ClipboardCheck, ListChecks, Rocket } from "@/components/icons";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
 import { Field } from "@/components/ui/Field";

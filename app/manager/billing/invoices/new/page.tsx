@@ -13,7 +13,7 @@ import {
     ShoppingBag,
     StickyNote,
     CreditCard,
-} from "lucide-react";
+} from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { ClientSearch } from "@/components/billing/ClientSearch";
 import { InvoiceItemsTable, InvoiceItem } from "@/components/billing/InvoiceItemsTable";

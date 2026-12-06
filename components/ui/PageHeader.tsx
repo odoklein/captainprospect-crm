@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/icons";
 import { ReactNode } from "react";
 import { FOCUS_RING } from "./recipes";
 

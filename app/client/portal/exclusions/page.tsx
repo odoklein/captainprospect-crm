@@ -12,7 +12,7 @@ import {
     ShieldCheck,
     Upload,
     User,
-} from "lucide-react";
+} from "@/components/icons";
 import {
     Badge,
     Button,

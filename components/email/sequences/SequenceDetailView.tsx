@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, ArchiveRestore, Copy, ListOrdered, MoreHorizontal, Pause, Play, Trash2, UserPlus } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, ListOrdered, MoreHorizontal, Pause, Play, Trash2, UserPlus } from "@/components/icons";
 import {
     Button,
     Callout,

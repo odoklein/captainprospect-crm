@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useEffect } from "react";
-import { Send, Paperclip, Copy, Check, GitBranch } from "lucide-react";
+import { Send, Paperclip, Copy, Check, GitBranch } from "@/components/icons";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";

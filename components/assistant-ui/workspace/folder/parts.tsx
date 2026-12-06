@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Loader2, RotateCw, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCw, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/shadcn/button";
 import { EYEBROW } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";

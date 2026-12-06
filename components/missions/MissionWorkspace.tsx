@@ -39,7 +39,7 @@ import {
     Maximize2,
     Minimize2,
     AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ClientMissionBrief } from "@/components/onboarding/ClientMissionBrief";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { BarChart3, Phone, CalendarCheck, TrendingUp, Building2, Users, Briefcase, type LucideIcon } from "lucide-react";
+import { BarChart3, Phone, CalendarCheck, TrendingUp, Building2, Users, Briefcase, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import {
     BADGE, CARD, EmptyBlock, FOCUS, IconTile, ROW, SectionHeader, SegmentedControl, Shimmer, StatTile, formatInt,

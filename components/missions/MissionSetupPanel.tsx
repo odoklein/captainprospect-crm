@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, CircleAlert, Pencil, Save, Target, Users } from "lucide-react";
+import { Check, CircleAlert, Pencil, Save, Target, Users } from "@/components/icons";
 
 const CHANNELS = { CALL: "Appel", EMAIL: "E-mail", LINKEDIN: "LinkedIn" } as const;
 type Channel = keyof typeof CHANNELS;

@@ -3,7 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { CalendarCheck, ExternalLink, Link2, Loader2 } from "lucide-react";
+import { CalendarCheck, ExternalLink, Link2, Loader2 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "@/components/accueil/AccueilUI";

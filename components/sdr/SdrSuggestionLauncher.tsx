@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useDockItem } from "@/components/layout/FloatingDock";
-import { Lightbulb, X, Send, AlertCircle, CheckCircle2, Wrench, FolderOpen, MessageSquare } from "lucide-react";
+import { Lightbulb, X, Send, AlertCircle, CheckCircle2, Wrench, FolderOpen, MessageSquare } from "@/components/icons";
 
 export function SdrSuggestionLauncher() {
     const [isOpen, setIsOpen] = useState(false);

@@ -5,7 +5,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, KeyRound, Search, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, KeyRound, Search, ShieldCheck } from "@/components/icons";
 import { Badge, Button, Input, Select, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { FIELD_BASE } from "@/components/ui/recipes";

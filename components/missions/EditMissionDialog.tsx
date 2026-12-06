@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Modal, Button, Select, useToast } from "@/components/ui";
-import { Save, Loader2 } from "lucide-react";
+import { Save, Loader2 } from "@/components/icons";
 import { MISSION_STATUS_TABS } from "@/lib/constants/missionStatus";
 import type { MissionStatusValue } from "@/lib/constants/missionStatus";
 

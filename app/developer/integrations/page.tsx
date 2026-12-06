@@ -14,7 +14,7 @@ import {
     Shield,
     Inbox,
     Server,
-} from "lucide-react";
+} from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 
 interface EmailAccount {

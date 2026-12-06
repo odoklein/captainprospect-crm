@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, UserCircle2, Target, Check, X } from "lucide-react";
+import { Calendar, UserCircle2, Target, Check, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface OnboardingReadiness {

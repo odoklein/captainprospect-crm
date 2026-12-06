@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ChevronUp, Loader2 } from "lucide-react";
+import { ArrowDown, ChevronUp, Loader2 } from "@/components/icons";
 import type { ThreadMessage } from "@/lib/assistant/api-contract";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";

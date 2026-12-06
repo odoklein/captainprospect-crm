@@ -15,7 +15,7 @@ import {
     Mail,
     Linkedin,
     RefreshCw,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useBrand } from "@/lib/brand/client";
 import Link from "next/link";
