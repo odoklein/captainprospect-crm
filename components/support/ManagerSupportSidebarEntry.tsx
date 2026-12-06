@@ -101,17 +101,16 @@ export function ManagerSupportSidebarEntry({ isExpanded }: ManagerSupportSidebar
                 type="button"
                 onClick={() => setIsWorkspaceOpen(true)}
                 aria-label={`Support — ${unread} messages non lus${alertsUnread > 0 ? `, ${alertsUnread} alertes` : ""}`}
-                className={cn("cp-nav-item w-full", !isExpanded && "justify-center px-0")}
-                style={{ marginBottom: 4 }}
-                title={!isExpanded ? `Support · ${active} actives · ${unread} non lus${alertsUnread > 0 ? ` · ${alertsUnread} alertes` : ""}` : undefined}
+                className={cn("cp-nav-item", isExpanded ? "w-full" : "w-9 justify-center")}
+                                title={!isExpanded ? `Support · ${active} actives · ${unread} non lus${alertsUnread > 0 ? ` · ${alertsUnread} alertes` : ""}` : undefined}
             >
                 <span className="cp-nav-icon-wrap relative">
-                    <LifeBuoy className="w-4 h-4" strokeWidth={1.8} />
+                    <LifeBuoy size={20} strokeWidth={1.75} absoluteStrokeWidth />
                     {!isExpanded && totalBadge > 0 && (
                         <span
                             aria-hidden="true"
                             className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full"
-                            style={{ background: T.danger, boxShadow: "0 0 0 2px var(--ds-inverse)" }}
+                            style={{ background: T.danger, boxShadow: "0 0 0 2px #f7f7f7" }}
                         />
                     )}
                 </span>
@@ -126,7 +125,7 @@ export function ManagerSupportSidebarEntry({ isExpanded }: ManagerSupportSidebar
                                 {totalBadge > 99 ? "99+" : totalBadge}
                             </span>
                         ) : active > 0 ? (
-                            <span className="text-[11px] font-normal tabular-nums text-white/45" title={`${active} conversation${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}`}>
+                            <span className="text-[11px] font-normal tabular-nums text-ink-3" title={`${active} conversation${active > 1 ? "s" : ""} active${active > 1 ? "s" : ""}`}>
                                 {active}
                             </span>
                         ) : null}

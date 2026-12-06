@@ -5,7 +5,8 @@ import { useSession, signOut } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-    ChevronsLeft,
+    PanelLeftClose,
+    PanelLeftOpen,
     Menu,
     X,
     Search,
@@ -64,7 +65,7 @@ function SidebarNavItem({
                     isActive && "cp-nav-icon-active"
                 )}
             >
-                <item.icon className="w-[16px] h-[16px]" strokeWidth={isActive ? 2 : 1.75} />
+                <item.icon size={20} strokeWidth={isActive ? 2 : 1.75} absoluteStrokeWidth />
             </div>
 
             <div
@@ -181,7 +182,7 @@ function SidebarHub({
                     aria-current={isCurrent && !showOpen ? "page" : undefined}
                 >
                     <div className={cn("cp-nav-icon-wrap", isCurrent && "cp-nav-icon-active")}>
-                        <item.icon className="w-[16px] h-[16px]" strokeWidth={isCurrent ? 2 : 1.75} />
+                        <item.icon size={20} strokeWidth={isCurrent ? 2 : 1.75} absoluteStrokeWidth />
                     </div>
                     <div className={cn("cp-nav-label", isExpanded ? "cp-nav-label-visible" : "cp-nav-label-hidden")}>
                         <span className="truncate">{item.label}</span>
@@ -459,22 +460,24 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                     >
                         <div className="flex items-center">
                             {isExpanded ? (
-                                <BrandLogo tone="inverse" height={40} priority />
+                                <BrandLogo height={28} priority />
                             ) : (
-                                <BrandLogo variant="mark" tone="inverse" height={34} priority />
+                                <BrandLogo variant="mark" height={28} priority />
                             )}
                         </div>
                     </Link>
 
-                    {isExpanded && (
-                        <button
-                            onClick={toggleCollapsed}
-                            className="cp-collapse-btn"
-                            aria-label="Réduire la barre latérale"
-                        >
-                            <ChevronsLeft className="w-4 h-4" />
-                        </button>
-                    )}
+                    {/* BoardUI: one control, at the top in both states (above the mark when closed). */}
+                    <button
+                        type="button"
+                        onClick={toggleCollapsed}
+                        className="cp-collapse-btn"
+                        aria-label={isCollapsed ? "Garder la barre latérale ouverte" : "Réduire la barre latérale"}
+                        aria-expanded={!isCollapsed}
+                        title={isCollapsed ? "Garder ouverte" : "Réduire"}
+                    >
+                        {isCollapsed ? <PanelLeftOpen size={20} strokeWidth={1.75} absoluteStrokeWidth /> : <PanelLeftClose size={20} strokeWidth={1.75} absoluteStrokeWidth />}
+                    </button>
 
                     <button
                         onClick={closeMobile}
@@ -492,7 +495,7 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                         className="cp-search-trigger"
                         onClick={openSearch}
                     >
-                        <Search className="w-3.5 h-3.5 text-inverse-ink-3" />
+                        <Search size={18} strokeWidth={1.75} absoluteStrokeWidth />
                         <span className="cp-search-text">Rechercher…</span>
                         <kbd className="cp-kbd">
                             <Command className="w-2.5 h-2.5" />K
@@ -505,7 +508,7 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                         onClick={openSearch}
                         aria-label="Rechercher"
                     >
-                        <Search className="w-4 h-4" />
+                        <Search size={18} strokeWidth={1.75} absoluteStrokeWidth />
                     </button>
                 )}
 
@@ -519,7 +522,7 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                             data-active={pathname === CAPTAIN_AI_HREF}
                         >
                             <span className="cp-ai-trigger-icon">
-                                <AiMark className="w-3.5 h-3.5" />
+                                <AiMark className="w-3 h-3" />
                             </span>
                             <span>{brand.assistantName}</span>
                         </Link>
@@ -532,7 +535,7 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                             aria-label={brand.assistantName}
                             title={brand.assistantName}
                         >
-                            <AiMark className="w-4 h-4" />
+                            <AiMark className="w-[18px] h-[18px]" />
                             <span className="cp-ai-trigger-dot" aria-hidden />
                         </Link>
                     ))}
@@ -556,17 +559,6 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                     {/* Manager-only support entry (sits above the profile) */}
                     {userRole === "MANAGER" && (
                         <ManagerSupportSidebarEntry isExpanded={isExpanded} />
-                    )}
-
-                    {/* Collapse toggle (when expanded, shows at bottom) */}
-                    {!isExpanded && (
-                        <button
-                            onClick={toggleCollapsed}
-                            className="cp-expand-btn"
-                            aria-label="Agrandir la barre laterale"
-                        >
-                            <ChevronsLeft className="w-4 h-4 rotate-180" />
-                        </button>
                     )}
 
                     {/* Profile button + account menu (photo, settings, sign-out) */}

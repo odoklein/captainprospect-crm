@@ -41,12 +41,12 @@ const SETTINGS: Partial<Record<UserRole, { path: string; mode: "sections" | "pag
 };
 
 const ITEM =
-    "flex items-center gap-2.5 w-full h-9 px-2.5 rounded-lg text-[12.5px] font-medium text-slate-300 text-left transition-colors " +
-    "hover:bg-white/[0.07] hover:text-white focus-visible:bg-white/[0.07] focus-visible:text-white outline-none disabled:opacity-50";
+    "flex items-center gap-2.5 w-full h-9 px-2.5 rounded-lg text-[12.5px] font-medium text-ink-2 text-left transition-colors " +
+    "hover:bg-black/[0.04] hover:text-ink focus-visible:bg-black/[0.04] focus-visible:text-ink outline-none disabled:opacity-50";
 
 const CHIP =
-    "h-7 px-2.5 rounded-md text-[12px] font-medium text-slate-200 bg-white/[0.06] border border-white/[0.08] transition-colors " +
-    "hover:bg-white/[0.12] hover:text-white focus-visible:bg-white/[0.12] focus-visible:text-white outline-none disabled:opacity-50";
+    "h-7 px-2.5 rounded-md text-[12px] font-medium text-ink-2 bg-black/[0.04] border border-black/[0.06] transition-colors " +
+    "hover:bg-black/[0.07] hover:text-ink focus-visible:bg-black/[0.07] focus-visible:text-ink outline-none disabled:opacity-50";
 
 export function SidebarUserMenu({
     isExpanded,
@@ -180,21 +180,21 @@ export function SidebarUserMenu({
                         href={href("profil")}
                         role="menuitem"
                         onClick={() => setOpen(false)}
-                        className="group flex items-center gap-3 p-2 rounded-[10px] hover:bg-white/[0.06] focus-visible:bg-white/[0.06] outline-none transition-colors"
+                        className="group flex items-center gap-3 p-2 rounded-[10px] hover:bg-black/[0.04] focus-visible:bg-black/[0.04] outline-none transition-colors"
                     >
                         <UserAvatar
                             name={name}
                             src={avatar?.url}
-                            className="w-10 h-10 rounded-xl text-[13px] ring-1 ring-white/10"
+                            className="w-10 h-10 rounded-xl text-[13px] ring-1 ring-black/5"
                             fallbackClassName="bg-primary text-white"
                         />
                         <span className="min-w-0 flex-1">
-                            <span className="block text-[13px] font-semibold text-white truncate">{name}</span>
-                            <span className="block text-[11px] text-slate-400 truncate">{email}</span>
+                            <span className="block text-[13px] font-semibold text-ink truncate">{name}</span>
+                            <span className="block text-[11px] text-ink-3 truncate">{email}</span>
                         </span>
                     </Link>
                     <div className="flex items-center gap-1.5 px-2 pt-1 pb-2">
-                        <span className="inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-white/[0.06] border border-white/[0.08] text-[10.5px] font-semibold text-slate-300">
+                        <span className="inline-flex items-center gap-1.5 h-5 px-2 rounded-full bg-black/[0.04] border border-black/[0.06] text-[10.5px] font-semibold text-ink-2">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden />
                             {roleLabel}
                         </span>
@@ -210,13 +210,13 @@ export function SidebarUserMenu({
                         )}
                     </div>
 
-                    <div className="h-px bg-white/[0.07] mx-1 my-1" role="separator" />
+                    <div className="h-px bg-black/[0.04] mx-1 my-1" role="separator" />
 
                     {/* The line: what happens to a call now, and the same choices as press-and-hold */}
                     {hasLine && (
                         <>
                             <div className="px-2.5 pt-1.5 pb-2">
-                                <p className="flex items-start gap-2 text-[12px] leading-snug text-slate-200">
+                                <p className="flex items-start gap-2 text-[12px] leading-snug text-ink-2">
                                     <span
                                         aria-hidden
                                         className={cn("mt-[5px] w-1.5 h-1.5 rounded-full flex-shrink-0", softphone.line.mode === "on" ? "bg-emerald-400" : "bg-amber-400")}
@@ -254,14 +254,14 @@ export function SidebarUserMenu({
                                             role="menuitem"
                                             disabled={lineBusy}
                                             onClick={() => void lineAction(() => softphone.resumeLine(), "Les appels sonnent de nouveau ici")}
-                                            className={cn(CHIP, "text-emerald-200")}
+                                            className={cn(CHIP, "text-emerald-700")}
                                         >
                                             Reprendre les appels
                                         </button>
                                     )}
                                 </div>
                                 {softphone.line.mode === "on" && (
-                                    <p className="mt-1.5 text-[10.5px] leading-snug text-slate-400">Ou maintenez votre photo : chaque quart de tour ajoute 15 min.</p>
+                                    <p className="mt-1.5 text-[10.5px] leading-snug text-ink-3">Ou maintenez votre photo : chaque quart de tour ajoute 15 min.</p>
                                 )}
                             </div>
                             <button
@@ -273,17 +273,17 @@ export function SidebarUserMenu({
                                 }}
                                 className={ITEM}
                             >
-                                <Headphones className="w-3.5 h-3.5 text-slate-400" aria-hidden />
+                                <Headphones className="w-3.5 h-3.5 text-ink-3" aria-hidden />
                                 <span className="truncate">
                                     Micro et écoute
-                                    <span className="text-slate-400"> · {softphone.audioPrefs.input?.label ? cleanLabel(softphone.audioPrefs.input.label) : "par défaut"}</span>
+                                    <span className="text-ink-3"> · {softphone.audioPrefs.input?.label ? cleanLabel(softphone.audioPrefs.input.label) : "par défaut"}</span>
                                 </span>
                             </button>
                         </>
                     )}
                     {takesCalls && notifications === "default" && (
-                        <button type="button" role="menuitem" onClick={() => void requestNotifications()} className={cn(ITEM, "text-amber-200")}>
-                            <BellRing className="w-3.5 h-3.5 text-amber-300" aria-hidden />
+                        <button type="button" role="menuitem" onClick={() => void requestNotifications()} className={cn(ITEM, "text-amber-800")}>
+                            <BellRing className="w-3.5 h-3.5 text-amber-600" aria-hidden />
                             Activer les alertes d&apos;appel
                         </button>
                     )}
@@ -294,46 +294,46 @@ export function SidebarUserMenu({
                         </Link>
                     )}
                     {(hasLine || (takesCalls && notifications !== "granted" && notifications !== "unsupported")) && (
-                        <div className="h-px bg-white/[0.07] mx-1 my-1" role="separator" />
+                        <div className="h-px bg-black/[0.04] mx-1 my-1" role="separator" />
                     )}
 
                     {settings && (
                         <>
                             <Link href={href("profil")} role="menuitem" onClick={() => setOpen(false)} className={ITEM}>
-                                <User className="w-3.5 h-3.5 text-slate-400" aria-hidden />
+                                <User className="w-3.5 h-3.5 text-ink-3" aria-hidden />
                                 Mon profil
                             </Link>
                             {settings.mode !== "none" && (
                                 <Link href={href("securite")} role="menuitem" onClick={() => setOpen(false)} className={ITEM}>
-                                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400" aria-hidden />
+                                    <ShieldCheck className="w-3.5 h-3.5 text-ink-3" aria-hidden />
                                     Sécurité & appareils
                                 </Link>
                             )}
                             {role === "MANAGER" && (
                                 <Link href="/manager/settings" role="menuitem" onClick={() => setOpen(false)} className={ITEM}>
-                                    <Settings2 className="w-3.5 h-3.5 text-slate-400" aria-hidden />
+                                    <Settings2 className="w-3.5 h-3.5 text-ink-3" aria-hidden />
                                     Paramètres de l&apos;agence
                                 </Link>
                             )}
-                            <div className="h-px bg-white/[0.07] mx-1 my-1" role="separator" />
+                            <div className="h-px bg-black/[0.04] mx-1 my-1" role="separator" />
                         </>
                     )}
 
                     {/* AI Consumption (small text area) — managers only */}
                     {showAiUsage && (
-                    <div className="mx-1 my-1 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.06] text-[11px]">
-                        <div className="flex items-center justify-between text-slate-300">
+                    <div className="mx-1 my-1 px-2.5 py-1.5 rounded-lg bg-black/[0.04] border border-black/[0.06] text-[11px]">
+                        <div className="flex items-center justify-between text-ink-2">
                             <span className="font-medium">IA aujourd&apos;hui</span>
-                            <span className="font-semibold tabular-nums text-slate-100">
+                            <span className="font-semibold tabular-nums text-ink">
                                 {formatTokens(usage?.today?.tokens ?? 0)} tok.
                             </span>
                         </div>
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 mt-0.5">
-                            <span>Coût : <strong className="text-slate-200">{formatEuros(usage?.today?.costEur ?? 0)}</strong></span>
-                            <span className="text-slate-500 font-mono text-[9.5px]">{usage?.defaultModel ?? "gpt-4o-mini"}</span>
+                        <div className="flex items-center justify-between text-[10px] text-ink-3 mt-0.5">
+                            <span>Coût : <strong className="text-ink-2">{formatEuros(usage?.today?.costEur ?? 0)}</strong></span>
+                            <span className="text-ink-3 font-mono text-[9.5px]">{usage?.defaultModel ?? "gpt-4o-mini"}</span>
                         </div>
                         {usage && usage.total.tokens > 0 && (
-                            <div className="flex items-center justify-between text-[9.5px] text-slate-500 mt-1 pt-1 border-t border-white/[0.04]">
+                            <div className="flex items-center justify-between text-[9.5px] text-ink-3 mt-1 pt-1 border-t border-black/[0.06]">
                                 <span>Cumul total</span>
                                 <span>{formatTokens(usage.total.tokens)} tok.</span>
                             </div>
@@ -345,7 +345,7 @@ export function SidebarUserMenu({
                         type="button"
                         role="menuitem"
                         onClick={() => signOut({ callbackUrl: "/login" })}
-                        className={cn(ITEM, "text-red-400 hover:text-red-300 hover:bg-red-500/[0.12] focus-visible:text-red-300 focus-visible:bg-red-500/[0.12]")}
+                        className={cn(ITEM, "text-red-600 hover:text-red-700 hover:bg-red-50 focus-visible:text-red-700 focus-visible:bg-red-50")}
                     >
                         <LogOut className="w-3.5 h-3.5" aria-hidden />
                         Se déconnecter
@@ -374,32 +374,32 @@ export function SidebarUserMenu({
                     "focus-visible:ring-2 focus-visible:ring-accent-400/60",
                     isExpanded ? "p-1.5 pr-2" : "p-1 justify-center",
                     // Today's AI usage lives in the menu (and beside Captain AI's history), not on the trigger.
-                    open ? "bg-white/[0.08] border-white/[0.08]" : "border-transparent hover:bg-white/[0.06]",
+                    open ? "bg-black/[0.04] border-black/[0.06]" : "border-transparent hover:bg-black/[0.04]",
                 )}
             >
                 <LineRing heldMs={hold.heldMs} notifications={notifications} showNotch={takesCalls}>
                     <UserAvatar
                         name={name}
                         src={avatar?.url}
-                        className="w-8 h-8 flex-shrink-0 rounded-lg text-[11px] ring-1 ring-white/10"
+                        className="w-8 h-8 flex-shrink-0 rounded-lg text-[11px] ring-1 ring-black/5"
                         fallbackClassName="bg-primary text-white"
                     />
                 </LineRing>
                 {isExpanded && (
                     <>
                         <span className="min-w-0 flex-1">
-                            <span className="block text-[12.5px] font-semibold text-white truncate leading-tight">{name}</span>
+                            <span className="block text-[12.5px] font-semibold text-ink truncate leading-tight">{name}</span>
                             <span
                                 className={cn(
                                     "block text-[11px] truncate leading-tight mt-0.5",
-                                    hold.pendingMinutes ? "text-white" : hasLine && softphone.line.mode !== "on" ? "text-amber-300" : "text-slate-400",
+                                    hold.pendingMinutes ? "text-ink" : hasLine && softphone.line.mode !== "on" ? "text-amber-600" : "text-ink-3",
                                 )}
                             >
                                 {hasLine ? lineCaption(softphone.line, hold.pendingMinutes) : roleLabel}
                             </span>
                         </span>
                         <ChevronUp
-                            className={cn("w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 transition-transform duration-150 flex-shrink-0", !open && "rotate-180")}
+                            className={cn("w-3.5 h-3.5 text-ink-3 group-hover:text-ink-2 transition-transform duration-150 flex-shrink-0", !open && "rotate-180")}
                             aria-hidden
                         />
                     </>

@@ -7,7 +7,7 @@ import { UserRole } from "@prisma/client";
 import { SidebarProvider, useSidebar } from "./SidebarProvider";
 import { PermissionProvider } from "@/lib/permissions/PermissionProvider";
 import { GlobalSidebar, MobileMenuButton } from "./GlobalSidebar";
-import { SdrRail, SdrSectionTabs, sdrRailGroupOf } from "./SdrRail";
+import { SdrRail, SdrSectionTabs, sdrRailGroupOf, useSdrRailOpen } from "./SdrRail";
 import { SdrShellProvider } from "./SdrShellContext";
 import { GlobalSearchModal } from "./GlobalSearchModal";
 import { CallingWorkspaceNav } from "@/components/sdr/CallingWorkspaceNav";
@@ -69,6 +69,7 @@ function InnerLayout({
     const sdrShell =
         !!userRole && (["SDR", "BUSINESS_DEVELOPER", "BOOKER"] as string[]).includes(userRole) && pathname.startsWith("/sdr");
 
+    const [railOpen, setRailOpen] = useSdrRailOpen();
     const dailyReport = useSdrDailyReport(isSdrArea);
     const [callbackAlert, setCallbackAlert] = useState<SdrCallbackAlert | null>(null);
 
@@ -246,6 +247,8 @@ function InnerLayout({
             />
             {sdrShell ? (
                 <SdrRail
+                    open={railOpen}
+                    onOpenChange={setRailOpen}
                     onSearch={openSearch}
                     report={
                         isSdrArea && dailyReport.status
@@ -265,7 +268,7 @@ function InnerLayout({
                     // Hovering a collapsed sidebar only peeks it over the page
                     // (it has its own shadow for that): pushing the page aside
                     // on every pass of the pointer reflowed the whole screen.
-                    sdrShell ? "cp-main-rail" : !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded"),
+                    sdrShell ? (railOpen ? "cp-main-rail-open" : "cp-main-rail") : !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded"),
                     // Full-height SDR pages scroll inside their own panes, never the frame.
                     sdrShell && pathname === "/sdr/action" && "cp-main-fill"
                 )}

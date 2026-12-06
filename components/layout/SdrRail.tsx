@@ -1,29 +1,42 @@
 "use client";
 
 // ============================================
-// SDR RAIL — the whole navigation of the SDR space in 72 px.
+// SDR RAIL — the whole navigation of the SDR space, in the BoardUI floating panel.
 //
-// Five destinations instead of fourteen links. Each icon goes to its main
-// page; hovering or focusing it opens a small flyout with the pages it groups
-// (Agenda: rappels, RDV, calendrier, planning…), so nothing is out of reach.
+// Five destinations instead of fourteen links. Closed (60 px, the default) each
+// icon goes to its main page and hovering or focusing it opens a small flyout with
+// the pages it groups (Agenda: rappels, RDV, calendrier, planning…). Open (260 px)
+// the destinations read as labelled rows and the current one lists its pages under
+// it. The toggle at the top switches between the two and the choice is remembered.
 // The bottom holds what the shared top bar used to: search (⌘K), the end-of-day
 // report when it is due, notifications and the profile menu.
 //
-// One light pill marks where you are and glides to the next destination, with
-// a thin edge light on the rail's border. Alt+1 to Alt+5 jump between the five
-// destinations. On short windows (laptops) the rail drops its labels and keeps
-// them as tooltips, so nothing at the bottom is cut off.
+// Alt+1 to Alt+5 jump between the five destinations. The panel is also a glance at
+// the day: a ring around the mark fills with today's calls against the goal (green
+// on track, amber behind, red late), Agenda counts the callbacks due now and Moi the
+// tasks due today or late.
 //
-// The rail is also a glance at the day: a ring around the logo fills with
-// today's calls against the goal (green on track, amber behind, red late), Agenda
-// counts the callbacks due now and Moi the tasks due today or late.
+// Panel, rows and pill: BoardUI dashboard sidebar (MIT, (c) 2026 Mertcan Dundar
+// Esmergul), restyled in app/globals.css under .cp-sidebar.
 // ============================================
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { LucideIcon } from "@/components/icons";
-import { CalendarDays, CheckCircle2, ClipboardCheck, History, MessagesSquare, Phone, Search, UserRound } from "@/components/icons";
+import {
+    CalendarDays,
+    CheckCircle2,
+    ClipboardCheck,
+    Command,
+    History,
+    MessagesSquare,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Phone,
+    Search,
+    UserRound,
+} from "@/components/icons";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { SidebarUserMenu } from "./SidebarUserMenu";
 import { useDockItems } from "./FloatingDock";
@@ -102,14 +115,40 @@ export function sdrRailGroupOf(pathname: string): RailGroup | null {
     return SDR_RAIL.find((g) => isIn(pathname, g.match)) ?? null;
 }
 
-// The rail is dark: rings use its light ink at full strength (3:1 against the rail).
-const RING_ON_DARK = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inverse-ink focus-visible:ring-offset-2 focus-visible:ring-offset-inverse";
-const ICON_BTN = `relative grid size-11 place-items-center rounded-xl transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none ${RING_ON_DARK}`;
+const RAIL_OPEN_KEY = "cp:sdr-rail-open";
+
+/** Open or closed SDR rail, remembered per browser. Closed until the first read, so the server and the first paint agree. */
+export function useSdrRailOpen(): [boolean, (open: boolean) => void] {
+    const [open, setOpenState] = useState(false);
+    useEffect(() => {
+        try {
+            if (window.localStorage.getItem(RAIL_OPEN_KEY) === "1") setOpenState(true);
+        } catch {
+            // Private mode: the rail simply starts closed.
+        }
+    }, []);
+    const setOpen = (next: boolean) => {
+        setOpenState(next);
+        try {
+            window.localStorage.setItem(RAIL_OPEN_KEY, next ? "1" : "0");
+        } catch {
+            // Not remembered, still switched.
+        }
+    };
+    return [open, setOpen];
+}
+
+const ICON = { size: 20, strokeWidth: 1.75, absoluteStrokeWidth: true } as const;
 
 export function SdrRail({
+    open,
+    onOpenChange,
     onSearch,
     report,
 }: {
+    /** Open (260 px, labelled rows) or closed (60 px, icons and flyouts). */
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
     onSearch: () => void;
     /** End-of-day report: shown once there is a status for today. */
     report?: { visible: boolean; submitted: boolean; mustFill: boolean; onOpen: () => void } | null;
@@ -118,7 +157,6 @@ export function SdrRail({
     const router = useRouter();
     const brand = useBrand();
     const active = sdrRailGroupOf(pathname);
-    const activeIndex = active ? SDR_RAIL.findIndex((g) => g.id === active.id) : -1;
     const mark = (brand.companyShortName || brand.name || "S").trim().charAt(0).toUpperCase();
     // A flyout closed with Échap stays closed until the pointer or focus leaves its item (WCAG 1.4.13).
     const [dismissed, setDismissed] = useState<string | null>(null);
@@ -165,62 +203,104 @@ export function SdrRail({
         return () => window.removeEventListener("keydown", onKey);
     }, [router]);
 
+    const toggle = (
+        <button
+            type="button"
+            onClick={() => onOpenChange(!open)}
+            className="cp-collapse-btn"
+            aria-label={open ? "Réduire la barre latérale" : "Ouvrir la barre latérale"}
+            aria-expanded={open}
+            title={open ? "Réduire" : "Ouvrir"}
+        >
+            {open ? <PanelLeftClose {...ICON} aria-hidden /> : <PanelLeftOpen {...ICON} aria-hidden />}
+        </button>
+    );
+
     return (
-        <div className="cp-sdr-rail fixed inset-y-0 left-0 z-50 flex w-[72px] flex-col items-center bg-inverse pb-3 pt-3">
+        <aside
+            className={cn("cp-sidebar cp-sdr-rail", open ? "cp-sidebar-expanded" : "cp-sidebar-collapsed cp-sidebar-rail-closed")}
+            aria-label="Navigation SDR"
+        >
             <a
                 href="#contenu"
                 className="sr-only rounded-lg bg-surface px-3 py-2 text-[14px] font-semibold text-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:shadow-overlay focus:outline-none focus:ring-2 focus:ring-focus"
             >
                 Aller au contenu
             </a>
-            <div data-rail-item className="relative mb-5" data-rail-logo-wrap>
-                <Link
-                    href="/sdr/action"
-                    aria-label={`${brand.productName || brand.name}, poste d'appel${dayLine ? `. ${dayLine}` : ""}`}
-                    data-rail-logo
-                    className={cn("cp-rail-logo relative grid size-10 place-items-center rounded-xl text-[16px] font-bold text-inverse-ink transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] motion-reduce:transition-none", RING_ON_DARK)}
-                >
-                    {mark}
-                    {ringTone && (
-                        <svg className="cp-rail-ring" data-tone={ringTone} viewBox="0 0 52 52" aria-hidden>
-                            <rect className="cp-rail-ring-track" x="2" y="2" width="48" height="48" rx="16" pathLength={100} />
-                            <rect className="cp-rail-ring-fill" x="2" y="2" width="48" height="48" rx="16" pathLength={100} style={{ strokeDasharray: `${ratio * 100} 100` }} />
-                        </svg>
+
+            {/* Header: the mark (with today's ring) and the toggle. */}
+            <div className="cp-sidebar-header">
+                <div className={cn("cp-rail-mark relative flex min-w-0 items-center gap-2.5", !open && "justify-center")}>
+                    <Link
+                        href="/sdr/action"
+                        aria-label={`${brand.productName || brand.name}, poste d'appel${dayLine ? `. ${dayLine}` : ""}`}
+                        className="cp-rail-logo relative grid size-8 shrink-0 place-items-center rounded-[10px] text-[14px] font-bold transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-500 motion-reduce:transition-none"
+                    >
+                        {mark}
+                        {ringTone && (
+                            <svg className="cp-rail-ring" data-tone={ringTone} viewBox="0 0 52 52" aria-hidden>
+                                <rect className="cp-rail-ring-track" x="2" y="2" width="48" height="48" rx="15" pathLength={100} />
+                                <rect className="cp-rail-ring-fill" x="2" y="2" width="48" height="48" rx="15" pathLength={100} style={{ strokeDasharray: `${ratio * 100} 100` }} />
+                            </svg>
+                        )}
+                    </Link>
+                    {open ? (
+                        <span className="flex min-w-0 flex-col" aria-hidden>
+                            <span className="truncate text-[14px] font-semibold leading-5 text-[#0a0a0a]">{brand.productName || brand.name}</span>
+                            {dayLine && <span className="truncate text-[12px] leading-4 text-[#737373] tabular-nums">{dayLine}</span>}
+                        </span>
+                    ) : (
+                        dayLine && (
+                            <span className="cp-tooltip" aria-hidden>
+                                <span className="cp-tooltip-inner">{dayLine}</span>
+                            </span>
+                        )
                     )}
-                </Link>
-                {dayLine && (
-                    <span className="cp-rail-tip cp-rail-tip-always" aria-hidden>
-                        {dayLine}
-                    </span>
-                )}
+                </div>
+                {toggle}
             </div>
 
-            <nav aria-label="Navigation SDR">
-                <ul className="cp-rail-list relative flex flex-col items-center gap-1" style={{ "--rail-i": Math.max(activeIndex, 0) } as CSSProperties}>
-                    {/* The pill and the edge light are one element each, moved from item to item. */}
-                    {activeIndex >= 0 && (
-                        <>
-                            <span className="cp-rail-pill" aria-hidden />
-                            <span className="cp-rail-edge" aria-hidden />
-                        </>
-                    )}
+            {open ? (
+                <button type="button" className="cp-search-trigger" onClick={onSearch} aria-keyshortcuts="Control+K">
+                    <Search {...ICON} size={18} aria-hidden />
+                    <span className="cp-search-text">Rechercher…</span>
+                    <kbd className="cp-kbd">
+                        <Command className="w-2.5 h-2.5" aria-hidden />K
+                    </kbd>
+                </button>
+            ) : (
+                <button
+                    type="button"
+                    className="cp-search-trigger-mini"
+                    onClick={onSearch}
+                    aria-label="Rechercher"
+                    aria-keyshortcuts="Control+K"
+                    title="Rechercher (Ctrl K)"
+                >
+                    <Search {...ICON} size={18} aria-hidden />
+                </button>
+            )}
+
+            <nav className="cp-nav" aria-label="Destinations">
+                <ul className="cp-nav-items">
                     {SDR_RAIL.map((g, i) => {
                         const on = active?.id === g.id;
                         const Icon = g.icon;
                         const closed = dismissed === g.id;
                         const shortcut = `Alt+${i + 1}`;
+                        const badge = badges[g.id];
+                        const showPages = open && on && g.pages.length > 1;
                         return (
                             <li
                                 key={g.id}
-                                data-rail-item
                                 data-dismissed={closed || undefined}
-                                className="group/rail relative z-[1]"
+                                className="group/rail relative"
                                 onMouseLeave={() => closed && setDismissed(null)}
                                 onBlur={(e) => {
                                     if (closed && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDismissed(null);
                                 }}
                                 onKeyDown={(e) => {
-                                    if (e.key !== "Escape" || closed) return;
+                                    if (open || e.key !== "Escape" || closed) return;
                                     e.stopPropagation();
                                     setDismissed(g.id);
                                     // Focus inside the flyout goes back to the destination link.
@@ -233,82 +313,100 @@ export function SdrRail({
                                     data-rail-link
                                     aria-current={on ? (pathname === g.href ? "page" : "true") : undefined}
                                     aria-keyshortcuts={shortcut}
-                                    className={cn(
-                                        "flex h-[58px] w-16 flex-col items-center gap-1 rounded-xl pt-1 transition-[color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none",
-                                        RING_ON_DARK,
-                                        on ? "text-inverse-ink" : "text-inverse-ink-2 hover:text-inverse-ink",
-                                    )}
+                                    aria-label={open ? undefined : g.label}
+                                    className={cn("cp-nav-item", on && !showPages && "cp-nav-item-active", showPages && "cp-nav-hub-current")}
                                 >
-                                    <span
-                                        className={cn(
-                                            "relative grid h-8 w-12 shrink-0 place-items-center rounded-full transition-[background-color,color] duration-200",
-                                            on ? "text-inverse" : "group-hover/rail:bg-inverse-raised",
-                                        )}
-                                        aria-hidden
-                                    >
-                                        <Icon size={18} strokeWidth={on ? 2 : 1.75} absoluteStrokeWidth />
-                                        {badges[g.id] && (
-                                            <span className="cp-rail-badge" data-tone={g.id === "agenda" ? "warn" : "info"}>
-                                                {badges[g.id]!.count > 9 ? "9+" : badges[g.id]!.count}
+                                    <span className={cn("cp-nav-icon-wrap", on && "cp-nav-icon-active")}>
+                                        <Icon {...ICON} strokeWidth={on ? 2 : 1.75} aria-hidden />
+                                    </span>
+                                    <span className={cn("cp-nav-label", open ? "cp-nav-label-visible" : "cp-nav-label-hidden")}>
+                                        <span className="truncate">{g.label}</span>
+                                    </span>
+                                    {badge && (
+                                        <span className={cn("cp-nav-badge", !open && "cp-nav-badge-collapsed")} data-tone={g.id === "agenda" ? "warn" : "info"} aria-hidden>
+                                            {badge.count > 9 && !open ? "9+" : badge.count > 99 ? "99+" : badge.count}
+                                        </span>
+                                    )}
+                                    {open && !badge && (
+                                        <kbd className="ml-auto text-[11px] font-medium text-[#a3a3a3] tabular-nums opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100" aria-hidden>
+                                            {`Alt ${i + 1}`}
+                                        </kbd>
+                                    )}
+                                    {badge && <span className="sr-only">, {badge.sr}</span>}
+                                    {/* Closed panel: the name of a destination without pages. */}
+                                    {!open && g.pages.length <= 1 && (
+                                        <span className="cp-tooltip" aria-hidden>
+                                            <span className="cp-tooltip-inner">
+                                                {g.label}
+                                                <kbd>{`Alt ${i + 1}`}</kbd>
                                             </span>
-                                        )}
-                                    </span>
-                                    {badges[g.id] && <span className="sr-only">, {badges[g.id]!.sr}</span>}
-                                    <span data-rail-label className={cn("text-[12px] leading-none", on ? "font-semibold" : "font-medium")}>
-                                        {g.label}
-                                    </span>
+                                        </span>
+                                    )}
                                 </Link>
 
-                                {/* Short windows only (labels hidden): the name of a destination without pages. */}
-                                {g.pages.length <= 1 && (
-                                    <span className="cp-rail-tip" aria-hidden>
-                                        {g.label}
-                                        <kbd>{`Alt ${i + 1}`}</kbd>
-                                    </span>
-                                )}
-
-                                {/* Pages of this destination: on hover, and while focus is inside the item. */}
-                                {g.pages.length > 1 && (
-                                <div
-                                    className={cn(
-                                        "absolute left-full top-0 z-10 pl-2",
-                                        "transition-[opacity,visibility,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-                                        closed
-                                            ? "invisible -translate-x-1 opacity-0"
-                                            : "invisible -translate-x-1 opacity-0 group-hover/rail:visible group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-focus-within/rail:visible group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100",
-                                    )}
-                                >
-                                    <div className="w-64 rounded-panel border border-transparent bg-surface p-2 shadow-overlay">
-                                        <p className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-[12px] font-semibold text-ink-3" aria-hidden>
-                                            {g.label}
-                                            <kbd className="rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[12px] font-medium text-ink-3 tabular-nums">{`Alt ${i + 1}`}</kbd>
-                                        </p>
-                                        <ul aria-label={`Pages ${g.label}`}>
+                                {/* Open panel: the current destination lists its pages under it. */}
+                                {showPages && (
+                                    <div className="cp-nav-children-wrap cp-nav-children-wrap-open">
+                                        <ul className="cp-nav-children" aria-label={`Pages ${g.label}`}>
                                             {g.pages.map((p) => {
-                                                const here = pathname === p.href;
+                                                const here = pathname === p.href || pathname.startsWith(`${p.href}/`);
                                                 return (
                                                     <li key={p.href}>
                                                         <Link
                                                             href={p.href}
                                                             aria-current={here ? "page" : undefined}
-                                                            className={cn(
-                                                                // 8 px inset in a 16 px panel: 8 px rows.
-                                                                "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-                                                                here ? "bg-primary-50" : "hover:bg-surface-2",
-                                                            )}
+                                                            title={p.hint}
+                                                            className={cn("cp-nav-child", here && "cp-nav-child-active")}
                                                         >
-                                                            <span className={cn("size-1.5 shrink-0 rounded-full", here ? "bg-primary" : "bg-line")} aria-hidden />
-                                                            <span className="flex min-w-0 flex-col">
-                                                                <span className={cn("text-[14px] leading-tight", here ? "font-semibold text-primary-800" : "font-medium text-ink")}>{p.label}</span>
-                                                                {p.hint && <span className="mt-0.5 text-[12px] leading-snug text-ink-3">{p.hint}</span>}
-                                                            </span>
+                                                            <span className="truncate">{p.label}</span>
                                                         </Link>
                                                     </li>
                                                 );
                                             })}
                                         </ul>
                                     </div>
-                                </div>
+                                )}
+
+                                {/* Closed panel: the pages of this destination, on hover and while focus is inside the item. */}
+                                {!open && g.pages.length > 1 && (
+                                    <div
+                                        className={cn(
+                                            "absolute left-full top-0 z-10 pl-3.5",
+                                            "transition-[opacity,visibility,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                                            closed
+                                                ? "invisible -translate-x-1 opacity-0"
+                                                : "invisible -translate-x-1 opacity-0 group-hover/rail:visible group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-focus-within/rail:visible group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100",
+                                        )}
+                                    >
+                                        <div className="w-64 rounded-2xl border border-black/[0.06] bg-white p-1.5 shadow-[0_16px_40px_-8px_rgb(0_0_0/0.18),0_4px_12px_-2px_rgb(0_0_0/0.08)]">
+                                            <p className="flex items-center justify-between px-2.5 pb-1.5 pt-1.5 text-[12px] font-medium text-[#a3a3a3]" aria-hidden>
+                                                {g.label}
+                                                <kbd className="rounded-md bg-[#f7f7f7] px-1.5 py-0.5 font-sans text-[11px] font-medium text-[#737373] tabular-nums">{`Alt ${i + 1}`}</kbd>
+                                            </p>
+                                            <ul aria-label={`Pages ${g.label}`}>
+                                                {g.pages.map((p) => {
+                                                    const here = pathname === p.href;
+                                                    return (
+                                                        <li key={p.href}>
+                                                            <Link
+                                                                href={p.href}
+                                                                aria-current={here ? "page" : undefined}
+                                                                className={cn(
+                                                                    "flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5 py-2 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500",
+                                                                    here ? "bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white shadow-[0_0_0_1px_#3b82f6,inset_0_1px_0_rgb(255_255_255/0.25)]" : "text-[#525252] hover:bg-[#f2f2f2] hover:text-[#0a0a0a]",
+                                                                )}
+                                                            >
+                                                                <span className="flex min-w-0 flex-col">
+                                                                    <span className={cn("text-[14px] leading-5", here ? "font-semibold" : "font-medium")}>{p.label}</span>
+                                                                    {p.hint && <span className={cn("text-[12px] leading-4", here ? "text-white/80" : "text-[#a3a3a3]")}>{p.hint}</span>}
+                                                                </span>
+                                                            </Link>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        </div>
+                                    </div>
                                 )}
                             </li>
                         );
@@ -316,7 +414,7 @@ export function SdrRail({
                 </ul>
             </nav>
 
-            <div data-rail-tools className="mt-auto flex flex-col items-center gap-1" role="group" aria-label="Outils">
+            <div className="cp-sidebar-footer" role="group" aria-label="Outils">
                 {/* What the floating dock used to hold (assistant, ideas, SMS, calls to handle). */}
                 {dockItems.map((d) => {
                     const DockIcon = d.icon;
@@ -327,74 +425,62 @@ export function SdrRail({
                             onClick={d.onClick}
                             aria-label={d.badge ? `${d.label}, ${d.badge}` : d.label}
                             aria-pressed={d.active ?? undefined}
-                            title={d.label}
+                            title={open ? undefined : d.label}
                             className={cn(
-                                ICON_BTN,
-                                d.active
-                                    ? "bg-inverse-ink text-inverse"
-                                    : d.tone === "danger"
-                                      ? "text-red-300 hover:bg-inverse-raised"
-                                      : d.tone === "live"
-                                        ? "text-emerald-300 hover:bg-inverse-raised"
-                                        : "text-inverse-ink-2 hover:bg-inverse-raised hover:text-inverse-ink",
+                                "cp-nav-item",
+                                open ? "w-full" : "w-9",
+                                d.active && "cp-nav-item-active",
+                                !d.active && d.tone === "danger" && "!text-red-600",
+                                !d.active && d.tone === "live" && "!text-emerald-600",
                             )}
                         >
-                            {d.pulse && <span className="absolute inset-1 rounded-xl ring-2 ring-emerald-300/70 motion-safe:animate-pulse" aria-hidden />}
-                            <DockIcon size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
+                            {d.pulse && <span className="absolute inset-0.5 rounded-[9px] ring-2 ring-emerald-400/70 motion-safe:animate-pulse" aria-hidden />}
+                            <span className="cp-nav-icon-wrap" style={d.tone && !d.active ? { color: "inherit" } : undefined}>
+                                <DockIcon {...ICON} aria-hidden />
+                            </span>
+                            <span className={cn("cp-nav-label", open ? "cp-nav-label-visible" : "cp-nav-label-hidden")}>
+                                <span className="truncate">{d.label}</span>
+                            </span>
                             {!!d.badge && (
-                                <span
-                                    className={cn(
-                                        "absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold leading-none tabular-nums ring-2 ring-inverse",
-                                        d.tone === "danger" ? "bg-red-500 text-white" : "bg-inverse-ink text-inverse",
-                                    )}
-                                    aria-hidden
-                                >
-                                    {d.badge > 9 ? "9+" : d.badge}
+                                <span className={cn("cp-nav-badge", !open && "cp-nav-badge-collapsed", d.tone === "danger" && "!bg-red-500 !text-white")} aria-hidden>
+                                    {d.badge > 9 && !open ? "9+" : d.badge}
                                 </span>
                             )}
                         </button>
                     );
                 })}
-                {dockItems.length > 0 && <span className="my-1 h-px w-8 bg-inverse-line" aria-hidden />}
-                <button
-                    type="button"
-                    onClick={onSearch}
-                    aria-label="Rechercher"
-                    aria-keyshortcuts="Control+K"
-                    title="Rechercher (Ctrl K)"
-                    className={cn(ICON_BTN, "text-inverse-ink-2 hover:bg-inverse-raised hover:text-inverse-ink")}
-                >
-                    <Search size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
-                </button>
+                {dockItems.length > 0 && <span className={cn("cp-section-divider", "!my-1")} aria-hidden />}
                 {report?.visible && (
                     <button
                         type="button"
                         onClick={report.onOpen}
                         aria-label={report.submitted ? "Retour de journée envoyé, le modifier" : report.mustFill ? "Retour de journée à faire maintenant" : "Retour de journée"}
-                        title="Retour de journée"
+                        title={open ? undefined : "Retour de journée"}
                         className={cn(
-                            ICON_BTN,
-                            report.submitted
-                                ? "text-emerald-300 hover:bg-inverse-raised"
-                                : report.mustFill
-                                  ? "bg-amber-400/15 text-amber-200 hover:bg-amber-400/25"
-                                  : "text-inverse-ink-2 hover:bg-inverse-raised hover:text-inverse-ink",
+                            "cp-nav-item",
+                            open ? "w-full" : "w-9",
+                            report.submitted ? "!text-emerald-700" : report.mustFill && "!bg-amber-100 !text-amber-900 hover:!bg-amber-200",
                         )}
                     >
-                        {report.submitted ? (
-                            <CheckCircle2 size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
-                        ) : (
-                            <ClipboardCheck size={18} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
-                        )}
-                        {report.mustFill && !report.submitted && <span className="absolute right-2 top-2 size-2 rounded-full bg-amber-300 ring-2 ring-inverse" aria-hidden />}
+                        <span className="cp-nav-icon-wrap relative" style={{ color: "inherit" }}>
+                            {report.submitted ? <CheckCircle2 {...ICON} aria-hidden /> : <ClipboardCheck {...ICON} aria-hidden />}
+                            {report.mustFill && !report.submitted && !open && (
+                                <span className="absolute -right-1 -top-1 size-2 rounded-full bg-amber-500 ring-2 ring-[#f7f7f7]" aria-hidden />
+                            )}
+                        </span>
+                        <span className={cn("cp-nav-label", open ? "cp-nav-label-visible" : "cp-nav-label-hidden")}>
+                            <span className="truncate">{report.submitted ? "Retour envoyé" : "Retour de journée"}</span>
+                        </span>
                     </button>
                 )}
-                <NotificationBell variant="rail" />
-                <div className="mt-1.5">
-                    <SidebarUserMenu isExpanded={false} placement="right" />
+                <div className={cn("flex items-center gap-1", open ? "justify-between" : "flex-col")}>
+                    <NotificationBell variant="rail" />
+                </div>
+                <div className="mt-1 w-full">
+                    <SidebarUserMenu isExpanded={open} placement={open ? undefined : "right"} />
                 </div>
             </div>
-        </div>
+        </aside>
     );
 }
 

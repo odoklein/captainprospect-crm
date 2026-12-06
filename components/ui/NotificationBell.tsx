@@ -210,8 +210,8 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                     className={cn(
                         inRail
                             ? cn(
-                                  "relative grid size-11 place-items-center rounded-xl transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inverse-ink focus-visible:ring-offset-2 focus-visible:ring-offset-inverse",
-                                  isOpen ? "bg-inverse-raised text-inverse-ink" : "text-inverse-ink-2 hover:bg-inverse-raised hover:text-inverse-ink",
+                                  "relative grid size-9 place-items-center rounded-[10px] transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f7f7f7]",
+                                  isOpen ? "bg-[#ebebeb] text-[#0a0a0a]" : "text-[#737373] hover:bg-[#ebebeb] hover:text-[#0a0a0a]",
                               )
                             : cn(
                                   "relative w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all duration-200",
@@ -224,7 +224,7 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                     aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? "s" : ""}` : "Notifications"}
                     aria-expanded={isOpen}
                 >
-                    <Bell className={cn(inRail ? "size-[18px]" : "w-3.5 h-3.5", "transition-transform duration-200", isOpen && "scale-90")} strokeWidth={inRail ? 1.75 : 2} />
+                    <Bell className={cn(inRail ? "size-5" : "w-3.5 h-3.5", "transition-transform duration-200", isOpen && "scale-90")} strokeWidth={inRail ? 1.75 : 2} />
 
                     {/* Unread badge */}
                     {unreadCount > 0 && (
@@ -232,7 +232,7 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                             style={{
                                 background: "var(--ds-danger)",
                                 animation: "badgePop 0.3s cubic-bezier(0.34,1.56,0.64,1)",
-                                boxShadow: inRail ? "0 0 0 2px var(--ds-inverse)" : "0 0 0 2px white",
+                                boxShadow: inRail ? "0 0 0 2px #f7f7f7" : "0 0 0 2px white",
                             }}>
                             {unreadCount > 9 ? "9+" : unreadCount}
                         </span>
