@@ -4,11 +4,10 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import {
     ChevronUp,
     ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
+    ArrowLeft,
+    ArrowRight,
     Search,
+    Minus,
     X,
     Inbox,
     Check,
@@ -17,7 +16,29 @@ import { cn } from "@/lib/utils";
 
 // ============================================
 // DATA TABLE COMPONENT
+// BoardUI data table look (MIT, (c) 2026 Mertcan Dundar Esmergul): grey header
+// band, hairline row dividers, Previous / numbers / Next footer, blue
+// checkboxes with an indeterminate header. Table chrome lives in the
+// `.bui-table` rules of app/globals.css.
 // ============================================
+
+const CHECKBOX = "inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-colors cursor-pointer";
+const CHECKBOX_ON = "border-blue-600 bg-blue-600 text-white";
+const CHECKBOX_OFF = "border-[#d4d4d4] bg-white text-transparent hover:border-blue-500";
+const PAGER_BTN = "inline-flex h-8 items-center gap-1 rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[13px] font-medium text-[#0a0a0a] shadow-[0_1px_1px_0_rgb(0_0_0/0.05)] transition-colors hover:bg-[#fafafa] disabled:cursor-not-allowed disabled:text-[#a3a3a3] disabled:shadow-none disabled:hover:bg-white";
+
+/** Page numbers with ellipses: 1 … 4 5 6 … 12 */
+function pageWindow(current: number, total: number): (number | "gap")[] {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const out: (number | "gap")[] = [1];
+    const from = Math.max(2, current - 1);
+    const to = Math.min(total - 1, current + 1);
+    if (from > 2) out.push("gap");
+    for (let n = from; n <= to; n++) out.push(n);
+    if (to < total - 1) out.push("gap");
+    out.push(total);
+    return out;
+}
 
 export interface Column<T> {
     key: string;
@@ -137,25 +158,25 @@ export function DataTable<T extends Record<string, any>>({
     const [currentPage, setCurrentPage] = useState(1);
     const [showSecondaryMenu, setShowSecondaryMenu] = useState(false);
 
+    // Padding per density; colours, borders and header casing come from .bui-table.
     const ds = {
         compact: {
-            // Sentence-case headers: dense tables read calmer without a row of capitals.
-            th: "px-3 h-9 text-xs font-medium text-ink-3 whitespace-nowrap",
-            td: "px-3 py-2 text-xs text-ink-2",
-            checkTh: "w-9 px-2 py-2 text-center",
+            th: "px-2.5 py-1.5",
+            td: "px-2.5 py-1.5 text-[13px] text-[#0a0a0a]",
+            checkTh: "w-9 px-2 py-1.5 text-center",
             checkTd: "w-9 px-2 py-1.5 text-center",
         },
         normal: {
-            th: "px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ink-3",
-            td: "px-4 py-2.5 text-sm text-ink-2",
-            checkTh: "w-10 px-2.5 py-2.5 text-center",
-            checkTd: "w-10 px-2.5 py-2.5 text-center",
+            th: "px-3 py-2.5",
+            td: "px-3 py-2.5 text-[14px] text-[#0a0a0a]",
+            checkTh: "w-11 px-3 py-2.5 text-center",
+            checkTd: "w-11 px-3 py-2.5 text-center",
         },
         comfortable: {
-            th: "px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-ink-3",
-            td: "px-5 py-3.5 text-sm text-ink-2",
-            checkTh: "w-12 px-3 py-3.5 text-center",
-            checkTd: "w-12 px-3 py-3.5 text-center",
+            th: "px-4 py-3.5",
+            td: "px-4 py-3.5 text-[14px] text-[#0a0a0a]",
+            checkTh: "w-12 px-4 py-3.5 text-center",
+            checkTd: "w-12 px-4 py-3.5 text-center",
         },
     }[density];
 
@@ -353,39 +374,52 @@ export function DataTable<T extends Record<string, any>>({
 
     const hasToolbar = searchable || enableSecondaryColumnsToggle || toolbarRight;
 
+    const checkbox = (state: "on" | "off" | "mixed", onClick: (e: React.MouseEvent) => void, label: string) => (
+        <button
+            type="button"
+            onClick={onClick}
+            className={cn(CHECKBOX, state === "off" ? CHECKBOX_OFF : CHECKBOX_ON)}
+            aria-label={label}
+            aria-pressed={state === "mixed" ? "mixed" : state === "on"}
+        >
+            {state === "on" ? <Check className="size-3" strokeWidth={3} /> : state === "mixed" ? <Minus className="size-3" strokeWidth={3} /> : null}
+        </button>
+    );
+
     return (
         <div className={cn("space-y-0", className)}>
-            {/* Integrated Toolbar */}
+            {/* Toolbar */}
             {hasToolbar && (
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-line-subtle bg-surface-2/30">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-3 pb-3 pt-1">
                     {/* Search */}
                     {searchable ? (
-                        <div className="relative flex-1 min-w-[200px] max-w-sm">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-4 pointer-events-none" />
+                        <div className="relative min-w-[200px] max-w-sm flex-1">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#a3a3a3]" />
                             <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder={searchPlaceholder}
-                                className="w-full pl-8 pr-7 py-1.5 bg-surface border border-line rounded-lg text-ink text-xs placeholder:text-ink-4 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all shadow-2xs"
+                                className="h-9 w-full rounded-xl border border-transparent bg-[#f7f7f7] pl-9 pr-8 text-[14px] text-[#0a0a0a] transition-colors placeholder:text-[#a3a3a3] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                             />
                             {searchQuery && (
                                 <button
                                     type="button"
                                     onClick={() => setSearchQuery("")}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-ink-4 hover:text-ink-2 rounded hover:bg-surface-3 transition-colors"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#a3a3a3] transition-colors hover:bg-[#ebebeb] hover:text-[#0a0a0a]"
+                                    aria-label="Effacer la recherche"
                                 >
-                                    <X className="w-3 h-3" />
+                                    <X className="size-3.5" />
                                 </button>
                             )}
                         </div>
                     ) : <div />}
 
                     {/* Right Controls */}
-                    <div className="flex items-center gap-2.5 ml-auto">
+                    <div className="ml-auto flex items-center gap-2.5">
                         {selectable && selectedIds.size > 0 && (
-                            <span className="text-xs text-ink-3 tabular-nums font-medium">
-                                <span className="font-semibold text-primary-700">{selectedIds.size}</span> sur {sortedData.length} sélectionné(s)
+                            <span className="text-[13px] font-medium tabular-nums text-[#737373]">
+                                <span className="font-semibold text-[#0a0a0a]">{selectedIds.size}</span> sur {sortedData.length} sélectionné(s)
                             </span>
                         )}
 
@@ -395,17 +429,15 @@ export function DataTable<T extends Record<string, any>>({
                                 <button
                                     type="button"
                                     onClick={() => setShowSecondaryMenu((v) => !v)}
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-surface text-xs font-medium text-ink-2 hover:bg-surface-2 hover:border-line-strong shadow-2xs transition-colors"
+                                    className={PAGER_BTN}
                                 >
                                     Colonnes
-                                    <ChevronDown className="w-3 h-3 text-ink-4" />
+                                    <ChevronDown className="size-3.5 text-[#a3a3a3]" />
                                 </button>
                                 {showSecondaryMenu && (
-                                    <div className="absolute z-20 mt-1 w-56 rounded-lg border border-line bg-surface shadow-lg right-0 top-full">
-                                        <div className="px-3 py-2 border-b border-line-subtle">
-                                            <p className="text-2xs font-semibold uppercase tracking-wider text-ink-3">
-                                                Afficher / masquer
-                                            </p>
+                                    <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-[#ebebeb] bg-white shadow-[0_8px_24px_-8px_rgb(0_0_0/0.18)]">
+                                        <div className="border-b border-[#ebebeb] px-3 py-2">
+                                            <p className="text-[12px] font-medium text-[#858585]">Afficher / masquer</p>
                                         </div>
                                         <div className="max-h-64 overflow-y-auto py-1">
                                             {secondaryColumns.map((col) => {
@@ -413,11 +445,11 @@ export function DataTable<T extends Record<string, any>>({
                                                 return (
                                                     <label
                                                         key={col.key}
-                                                        className="flex items-center gap-2 px-3 py-1.5 text-xs text-ink-2 hover:bg-surface-2 cursor-pointer"
+                                                        className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[13px] text-[#0a0a0a] hover:bg-[#f7f7f7]"
                                                     >
                                                         <input
                                                             type="checkbox"
-                                                            className="rounded border-line-strong text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                                                            className="size-4 rounded border-[#d4d4d4] text-blue-600 focus:ring-blue-500"
                                                             checked={checked}
                                                             onChange={() => {
                                                                 setVisibleSecondaryKeys((prev) =>
@@ -448,14 +480,14 @@ export function DataTable<T extends Record<string, any>>({
 
             {/* Select all prompt bar */}
             {selectable && sortedData.length > 0 && selectedIds.size > 0 && (
-                <div className="flex items-center justify-between px-4 py-1.5 border-b border-primary-200/50 bg-primary-50/40 text-xs">
-                    <span className="text-primary-900 font-medium">
+                <div className="mx-3 mb-2 flex items-center justify-between rounded-lg bg-blue-50 px-3 py-1.5 text-[13px]">
+                    <span className="font-medium text-blue-900">
                         {selectedIds.size} {selectedIds.size > 1 ? "éléments sélectionnés" : "élément sélectionné"}
                     </span>
                     <button
                         type="button"
                         onClick={toggleSelectAll}
-                        className="text-xs font-semibold text-primary-700 hover:text-primary-800 hover:underline"
+                        className="font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                     >
                         {allSelected ? "Tout désélectionner" : `Sélectionner tous les ${sortedData.length}`}
                     </button>
@@ -464,49 +496,36 @@ export function DataTable<T extends Record<string, any>>({
 
             {/* Table Viewport */}
             <div className="overflow-x-auto">
-                <table className={cn("w-full border-collapse", layout === "fixed" && "table-fixed")}>
-                    <thead>
-                        <tr className={cn(
-                            "bg-surface-2/70 border-b border-line text-ink-3",
-                            stickyHeader && "sticky top-0 z-10 shadow-2xs backdrop-blur-sm"
-                        )}>
+                <table className={cn("bui-table bui-table-dense", layout === "fixed" && "table-fixed")}>
+                    <thead className={cn(stickyHeader && "sticky top-0 z-10")}>
+                        <tr>
                             {selectable && (
                                 <th
                                     className={ds.checkTh}
                                     onClick={(e) => e.stopPropagation()}
                                 >
-                                    <button
-                                        type="button"
-                                        onClick={toggleSelectAllOnPage}
-                                        className={cn(
-                                            "inline-flex items-center justify-center w-4 h-4 rounded border transition-colors cursor-pointer",
-                                            allOnPageSelected
-                                                ? "bg-primary-600 border-primary-600 text-white"
-                                                : "border-line-strong text-transparent hover:border-primary-400 bg-surface"
-                                        )}
-                                        aria-label={allOnPageSelected ? "Désélectionner la page" : "Sélectionner la page"}
-                                    >
-                                        {allOnPageSelected ? (
-                                            <Check className="w-3 h-3 stroke-[3]" />
-                                        ) : someOnPageSelected ? (
-                                            <span className="w-2 h-0.5 bg-primary-600 rounded-full" />
-                                        ) : null}
-                                    </button>
+                                    {checkbox(
+                                        allOnPageSelected ? "on" : someOnPageSelected ? "mixed" : "off",
+                                        toggleSelectAllOnPage,
+                                        allOnPageSelected ? "Désélectionner la page" : "Sélectionner la page",
+                                    )}
                                 </th>
                             )}
                             {visibleColumns.map((column) => {
                                 const alignClass = column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : "text-left";
                                 const alignJustify = column.align === "right" ? "justify-end" : column.align === "center" ? "justify-center" : "justify-start";
+                                const sorted = sortKey === column.key && sortDirection;
                                 return (
                                     <th
                                         key={column.key}
                                         className={cn(
                                             ds.th,
                                             alignClass,
-                                            column.sortable && "cursor-pointer select-none hover:text-ink transition-colors",
+                                            column.sortable && "group/th cursor-pointer select-none transition-colors hover:text-[#0a0a0a]",
                                             column.headerClassName
                                         )}
                                         style={{ width: column.width }}
+                                        aria-sort={sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined}
                                         onClick={() => column.sortable && handleSort(column.key)}
                                     >
                                         <div className={cn("inline-flex items-center gap-1.5", alignJustify)}>
@@ -516,24 +535,16 @@ export function DataTable<T extends Record<string, any>>({
                                                 column.header
                                             )}
                                             {column.sortable && (
-                                                <span className="flex flex-col shrink-0">
-                                                    <ChevronUp
-                                                        className={cn(
-                                                            "w-2.5 h-2.5 -mb-0.5 transition-colors",
-                                                            sortKey === column.key && sortDirection === "asc"
-                                                                ? "text-primary-600"
-                                                                : "text-ink-4"
-                                                        )}
-                                                    />
+                                                sorted === "asc" ? (
+                                                    <ChevronUp className="size-3.5 shrink-0 text-[#0a0a0a]" />
+                                                ) : (
                                                     <ChevronDown
                                                         className={cn(
-                                                            "w-2.5 h-2.5 -mt-0.5 transition-colors",
-                                                            sortKey === column.key && sortDirection === "desc"
-                                                                ? "text-primary-600"
-                                                                : "text-ink-4"
+                                                            "size-3.5 shrink-0 transition-opacity",
+                                                            sorted === "desc" ? "text-[#0a0a0a]" : "text-[#a3a3a3] opacity-0 group-hover/th:opacity-100",
                                                         )}
                                                     />
-                                                </span>
+                                                )
                                             )}
                                         </div>
                                     </th>
@@ -541,7 +552,7 @@ export function DataTable<T extends Record<string, any>>({
                             })}
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-line-subtle/80">
+                    <tbody>
                         {loading ? (
                             <tr>
                                 <td
@@ -549,8 +560,8 @@ export function DataTable<T extends Record<string, any>>({
                                     className="px-4 py-12 text-center"
                                 >
                                     <div className="flex flex-col items-center gap-2.5">
-                                        <div className="w-7 h-7 border-[2.5px] border-primary-500 border-t-transparent rounded-full animate-spin" />
-                                        <span className="text-xs text-ink-3 font-medium">Chargement des données...</span>
+                                        <div className="size-7 animate-spin rounded-full border-[2.5px] border-blue-600 border-t-transparent" />
+                                        <span className="text-[13px] font-medium text-[#737373]">Chargement des données...</span>
                                     </div>
                                 </td>
                             </tr>
@@ -561,10 +572,10 @@ export function DataTable<T extends Record<string, any>>({
                                     className="px-4 py-12 text-center"
                                 >
                                     <div className="flex flex-col items-center gap-2">
-                                        <div className="w-10 h-10 rounded-xl bg-surface-3 flex items-center justify-center">
-                                            <Inbox className="w-5 h-5 text-ink-4" />
+                                        <div className="flex size-10 items-center justify-center rounded-xl bg-[#f7f7f7]">
+                                            <Inbox className="size-5 text-[#a3a3a3]" />
                                         </div>
-                                        <p className="text-xs text-ink-3 font-medium">{emptyMessage}</p>
+                                        <p className="text-[13px] font-medium text-[#737373]">{emptyMessage}</p>
                                     </div>
                                 </td>
                             </tr>
@@ -588,13 +599,12 @@ export function DataTable<T extends Record<string, any>>({
                                         aria-current={isActive ? "true" : undefined}
                                         data-cursor={isCursor ? "" : undefined}
                                         className={cn(
-                                            "group transition-colors duration-100",
+                                            "group",
                                             onRowClick && "cursor-pointer",
-                                            onRowClick ? "hover:bg-primary-50/25" : "hover:bg-surface-2/40",
-                                            selectable && isSelected && "bg-primary-50/50",
+                                            selectable && isSelected && "bg-[#f7f7f7]",
                                             getRowClassName?.(row),
-                                            isCursor && "bg-surface-2 [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-line-strong)]",
-                                            isActive && "!bg-primary-50/70 [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-primary)]",
+                                            isCursor && "bg-[#f7f7f7] [&>td:first-child]:shadow-[inset_2px_0_0_#d4d4d4]",
+                                            isActive && "!bg-blue-50 [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-primary)]",
                                         )}
                                     >
                                         {selectable && (
@@ -602,22 +612,14 @@ export function DataTable<T extends Record<string, any>>({
                                                 className={ds.checkTd}
                                                 onClick={(e) => toggleRowSelection(rowKey, e)}
                                             >
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
+                                                {checkbox(
+                                                    isSelected ? "on" : "off",
+                                                    (e) => {
                                                         e.stopPropagation();
                                                         toggleRowSelection(rowKey);
-                                                    }}
-                                                    className={cn(
-                                                        "inline-flex items-center justify-center w-4 h-4 rounded border transition-colors cursor-pointer",
-                                                        isSelected
-                                                            ? "bg-primary-600 border-primary-600 text-white"
-                                                            : "border-line-strong text-transparent hover:border-primary-400 bg-surface"
-                                                    )}
-                                                    aria-label={isSelected ? "Désélectionner" : "Sélectionner"}
-                                                >
-                                                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                                                </button>
+                                                    },
+                                                    isSelected ? "Désélectionner" : "Sélectionner",
+                                                )}
                                             </td>
                                         )}
                                         {visibleColumns.map((column) => {
@@ -641,87 +643,59 @@ export function DataTable<T extends Record<string, any>>({
                 </table>
             </div>
 
-            {/* Pagination */}
+            {/* Pagination: Previous / page numbers / Next */}
             {pagination && totalPages > 1 && (
-                <div className="flex items-center justify-between px-4 py-2 border-t border-line-subtle bg-surface-2/20">
-                    <span className="text-2xs sm:text-xs text-ink-3 font-medium tabular-nums">
-                        <span className="text-ink font-semibold">{((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, sortedData.length)}</span>
-                        {" "}sur{" "}
-                        <span className="text-ink font-semibold">{sortedData.length}</span>
-                    </span>
+                <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-2 px-3 pb-1 pt-3">
+                    <button
+                        type="button"
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        disabled={currentPage === 1}
+                        className={PAGER_BTN}
+                    >
+                        <ArrowLeft className="size-4" />
+                        Précédent
+                    </button>
 
-                    <div className="flex items-center gap-0.5">
-                        <button
-                            type="button"
-                            onClick={() => setCurrentPage(1)}
-                            disabled={currentPage === 1}
-                            className="p-1 text-ink-4 hover:text-ink-2 hover:bg-surface-3 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                            aria-label="Première page"
-                        >
-                            <ChevronsLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                            disabled={currentPage === 1}
-                            className="p-1 text-ink-4 hover:text-ink-2 hover:bg-surface-3 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                            aria-label="Page précédente"
-                        >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-
-                        {/* Page Numbers */}
-                        <div className="flex items-center gap-0.5 mx-1">
-                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                let pageNum: number;
-                                if (totalPages <= 5) {
-                                    pageNum = i + 1;
-                                } else if (currentPage <= 3) {
-                                    pageNum = i + 1;
-                                } else if (currentPage >= totalPages - 2) {
-                                    pageNum = totalPages - 4 + i;
-                                } else {
-                                    pageNum = currentPage - 2 + i;
-                                }
-
-                                return (
-                                    <button
-                                        type="button"
-                                        key={pageNum}
-                                        onClick={() => setCurrentPage(pageNum)}
-                                        className={cn(
-                                            "min-w-[26px] h-6 rounded text-xs font-semibold transition-all",
-                                            pageNum === currentPage
-                                                ? "bg-primary-600 text-white shadow-2xs"
-                                                : "text-ink-3 hover:text-ink hover:bg-surface-3"
-                                        )}
-                                    >
-                                        {pageNum}
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                            disabled={currentPage === totalPages}
-                            className="p-1 text-ink-4 hover:text-ink-2 hover:bg-surface-3 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                            aria-label="Page suivante"
-                        >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setCurrentPage(totalPages)}
-                            disabled={currentPage === totalPages}
-                            className="p-1 text-ink-4 hover:text-ink-2 hover:bg-surface-3 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                            aria-label="Dernière page"
-                        >
-                            <ChevronsRight className="w-3.5 h-3.5" />
-                        </button>
+                    <div className="flex items-center gap-2">
+                        <span className="hidden text-[12px] tabular-nums text-[#a3a3a3] sm:inline">
+                            {((currentPage - 1) * pageSize) + 1}–{Math.min(currentPage * pageSize, sortedData.length)} sur {sortedData.length}
+                        </span>
+                        <ul className="flex items-center gap-0.5">
+                            {pageWindow(currentPage, totalPages).map((n, i) =>
+                                n === "gap" ? (
+                                    <li key={`gap-${i}`} className="flex size-8 items-center justify-center text-[13px] text-[#a3a3a3]" aria-hidden>…</li>
+                                ) : (
+                                    <li key={n}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCurrentPage(n)}
+                                            aria-label={`Page ${n}`}
+                                            aria-current={n === currentPage ? "page" : undefined}
+                                            className={cn(
+                                                "flex size-8 items-center justify-center rounded-lg text-[13px] font-medium tabular-nums transition-colors",
+                                                n === currentPage
+                                                    ? "bg-[#f0f0f0] text-[#0a0a0a]"
+                                                    : "text-[#737373] hover:bg-[#f7f7f7] hover:text-[#0a0a0a]",
+                                            )}
+                                        >
+                                            {n}
+                                        </button>
+                                    </li>
+                                ),
+                            )}
+                        </ul>
                     </div>
-                </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        disabled={currentPage === totalPages}
+                        className={PAGER_BTN}
+                    >
+                        Suivant
+                        <ArrowRight className="size-4" />
+                    </button>
+                </nav>
             )}
         </div>
     );

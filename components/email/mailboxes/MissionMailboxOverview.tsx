@@ -104,7 +104,7 @@ export function MissionMailboxOverview({ mailboxes, onChanged }: { mailboxes: Ma
                 ) : rows.length === 0 ? (
                     <p className="px-4 py-6 text-center text-sm text-ink-3">{onlyMissing ? "Toutes les missions ont une boîte." : "Aucune mission en cours."}</p>
                 ) : (
-                    <table className="w-full text-[13px]">
+                    <table className="bui-table w-full text-[13px]">
                         <thead className="border-b border-line-subtle bg-surface-2/60 text-left text-xs text-ink-3">
                             <tr>
                                 <th className="px-4 py-2.5 font-medium">Mission</th>

@@ -113,7 +113,7 @@ function SdrTable({ o, telephony, scoped }: { o: StatsOverview; telephony: Telep
             bodyClassName="px-0 sm:px-0 pb-2 sm:pb-2"
         >
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] border-collapse text-[13px]">
+                <table className="bui-table w-full min-w-[860px] border-collapse text-[13px]">
                     <thead>
                         <tr className="border-y border-line-subtle bg-surface-2/60">
                             <Th label="SDR" k="name" sort={sort} onSort={onSort} align="left" />

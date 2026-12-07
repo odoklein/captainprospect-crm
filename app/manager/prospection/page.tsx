@@ -847,7 +847,7 @@ function Prospection() {
                                 <EmptyBlock title={`Aucune action ${channel === "CALL" ? "d'appel" : channel === "EMAIL" ? "email" : "LinkedIn"} sur cette mission`} body="Les actions des SDR apparaissent ici dès qu'elles sont enregistrées." />
                             )
                         ) : (
-                            <table className={cn("w-full table-fixed border-collapse bg-surface text-[13px] transition-opacity", loadingData && "opacity-60")} aria-label="Actions de la mission">
+                            <table className={cn("bui-table bui-table-dense w-full table-fixed border-collapse bg-surface text-[13px] transition-opacity", loadingData && "opacity-60")} aria-label="Actions de la mission">
                                 <thead className="sticky top-0 z-[1]">
                                     <tr className="bg-surface-2/95 shadow-[inset_0_-1px_0_var(--ds-line)] backdrop-blur">
                                         <th className={cn(TH, FIRST_CELL, "hidden w-[48px] @min-[480px]:table-cell sm:w-[56px]")}>

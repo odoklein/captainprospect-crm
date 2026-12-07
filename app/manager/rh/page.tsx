@@ -755,7 +755,7 @@ function HrPageContent() {
 
             {/* Desktop: table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[860px] border-collapse text-left text-[13px]">
+              <table className="bui-table w-full min-w-[860px] border-collapse text-left text-[13px]">
                 <thead className="border-b border-line text-xs text-ink-3">
                   <tr>
                     <th scope="col" className="w-11 py-2.5 pl-5 pr-1">

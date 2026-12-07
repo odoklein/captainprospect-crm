@@ -618,7 +618,7 @@ export function TicketWorkspace({
                         />
                     ) : (
                         <div className="min-h-0 flex-1 overflow-auto">
-                            <table className="w-full min-w-[1180px] text-sm">
+                            <table className="bui-table w-full min-w-[1180px] text-sm">
                                 {/* Sticky: scrolling 200 rows without column
                                     headers is guesswork by row 20. */}
                                 <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-left shadow-[0_1px_0_0_rgb(226_232_240)]">

@@ -525,7 +525,7 @@ export default function EnricherPage() {
                                 <span>Format: <span className="text-[#00ff88]">{detectedFormat}</span></span>
                             </div>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs font-mono">
+                                <table className="bui-table bui-table-dense w-full text-xs font-mono">
                                     <thead>
                                         <tr className="bg-[#1a1a24] text-[#666680] uppercase text-[10px] tracking-wider">
                                             {origFields.map((c) => (

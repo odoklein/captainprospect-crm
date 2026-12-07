@@ -314,7 +314,7 @@ export default function UserHrPage() {
               ))}
             </ul>
 
-            <table className="hidden w-full border-collapse text-left text-[13px] md:table">
+            <table className="bui-table hidden w-full border-collapse text-left text-[13px] md:table">
               <thead className="border-b border-line text-xs text-ink-3">
                 <tr>
                   <th scope="col" className="py-2.5 pl-5 pr-3 font-medium">Mois</th>

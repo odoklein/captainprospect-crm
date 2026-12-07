@@ -92,7 +92,7 @@ export function TelephonyDiagnosticsButton() {
                                 <p className="text-[13px] text-ink-3">Aucun appel passé depuis le CRM pour l&apos;instant.</p>
                             ) : (
                                 <div className="overflow-x-auto rounded-control border border-line">
-                                    <table className="w-full min-w-[620px] text-[12px]">
+                                    <table className="bui-table bui-table-dense w-full min-w-[620px] text-[12px]">
                                         <thead>
                                             <tr className="bg-surface-2 text-left text-[11px] uppercase tracking-wide text-ink-3">
                                                 <th className="px-3 py-2 font-semibold">Appel</th>

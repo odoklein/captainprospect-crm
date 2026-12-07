@@ -118,7 +118,7 @@ export function SalesEnginePanel() {
                     </p>
                 )}
                 {m.bySdr.length > 0 && (
-                    <table className="mt-4 w-full text-left text-xs">
+                    <table className="bui-table bui-table-dense mt-4 w-full text-left text-xs">
                         <thead className="text-[11px] uppercase tracking-wider text-zinc-400">
                             <tr><th className="py-1.5 font-medium">SDR</th><th className="font-medium">Appels</th><th className="font-medium">Conversations</th><th className="font-medium">Abandons</th></tr>
                         </thead>

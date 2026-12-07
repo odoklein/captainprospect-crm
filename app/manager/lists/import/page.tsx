@@ -2075,7 +2075,7 @@ export default function ImportListPage() {
                                             </div>
                                         </div>
                                         <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
-                                            <table className="w-full text-xs">
+                                            <table className="bui-table bui-table-dense w-full text-xs">
                                                 <thead className="bg-slate-50">
                                                     <tr>
                                                         <th className="px-3 py-2 text-left text-slate-700 font-medium">Statut CSV</th>
@@ -2121,7 +2121,7 @@ export default function ImportListPage() {
                                             Mapping des valeurs de canal vers les canaux CRM
                                         </p>
                                         <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
-                                            <table className="w-full text-xs">
+                                            <table className="bui-table bui-table-dense w-full text-xs">
                                                 <thead className="bg-slate-50">
                                                     <tr>
                                                         <th className="px-3 py-2 text-left text-slate-700 font-medium">Canal CSV</th>
@@ -2192,7 +2192,7 @@ export default function ImportListPage() {
                                         </div>
                                         <p className="text-xs font-medium text-slate-700">Apercu sequence multi-actions (3 premieres lignes)</p>
                                         <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
-                                            <table className="w-full text-xs">
+                                            <table className="bui-table bui-table-dense w-full text-xs">
                                                 <thead className="bg-slate-50">
                                                     <tr>
                                                         <th className="px-3 py-2 text-left text-slate-700 font-medium">Ligne</th>
@@ -2230,7 +2230,7 @@ export default function ImportListPage() {
                         <div>
                             <h3 className="text-sm font-medium text-slate-700 mb-2">Aperçu des données</h3>
                             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                                <table className="w-full text-sm">
+                                <table className="bui-table w-full text-sm">
                                     <thead>
                                         <tr className="border-b border-slate-200 bg-slate-50">
                                             {csvHeaders.slice(0, 5).map(h => (
@@ -2396,7 +2396,7 @@ export default function ImportListPage() {
                                                 {simulation.existingCompanies > simulation.sampleMatches.length ? ` sur ${simulation.existingCompanies}` : ""})
                                             </summary>
                                             <div className="overflow-x-auto border-t border-slate-100">
-                                                <table className="w-full text-sm">
+                                                <table className="bui-table w-full text-sm">
                                                     <thead className="bg-slate-50 text-slate-500">
                                                         <tr>
                                                             <th className="text-left font-medium px-4 py-2">Société (CSV)</th>

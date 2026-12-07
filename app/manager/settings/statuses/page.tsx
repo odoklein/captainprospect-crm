@@ -688,7 +688,7 @@ export default function ManagerSettingsStatusesPage() {
                     {/* Status table */}
                     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
                         <div className="overflow-x-auto">
-                            <table className="w-full">
+                            <table className="bui-table w-full">
                                 <thead>
                                     <tr className="border-b border-slate-100 bg-slate-50/80">
                                         <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider w-10">#</th>
@@ -1125,7 +1125,7 @@ export default function ManagerSettingsStatusesPage() {
                                     </div>
                                 )}
                                 <div className="overflow-x-auto">
-                                    <table className="w-full">
+                                    <table className="bui-table w-full">
                                         <thead>
                                             <tr className="border-b border-slate-100 bg-slate-50/50">
                                                 <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Code actuel</th>

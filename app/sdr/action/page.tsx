@@ -351,7 +351,7 @@ function ActionStatsModalBody({
                     {items.length === 0 ? (
                         <p className="text-center py-8 text-slate-500 text-sm">Aucun contact dans cette vue.</p>
                     ) : (
-                        <table className="w-full text-sm">
+                        <table className="bui-table w-full text-sm">
                             <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
                                 <tr>
                                     <th className="text-left py-2.5 px-3 font-medium text-slate-600">Contact / Société</th>

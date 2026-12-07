@@ -516,7 +516,7 @@ export function MailboxSettingsDrawer({ mailbox, onClose, onChanged, onDeleted }
                             ) : (
                                 <>
                                     <div className="max-h-80 overflow-y-auto rounded-panel border border-line">
-                                        <table className="w-full text-left text-sm">
+                                        <table className="bui-table w-full text-left text-sm">
                                             <thead className="sticky top-0 bg-surface-2 text-[11px] font-semibold text-ink-3">
                                                 <tr>
                                                     <th className="px-3 py-2">Utilisateur</th>

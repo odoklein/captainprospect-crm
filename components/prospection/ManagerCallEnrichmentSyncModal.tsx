@@ -833,7 +833,7 @@ export function ManagerCallEnrichmentSyncModal({
                             )}
                         </div>
                     ) : (
-                        <table className="w-full text-left text-sm border-collapse">
+                        <table className="bui-table w-full text-left text-sm border-collapse">
                             <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
                                 <tr>
                                     <th className="w-9 px-3 py-2.5">

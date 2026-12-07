@@ -465,7 +465,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                     {!data && !error && <TableSkeleton />}
                     {data && rows.length === 0 && <JournalEmpty unqualified={unqualified} filtered={filtered} telephonyEnabled={data.telephonyEnabled} onReset={resetFilters} />}
                     {data && rows.length > 0 && (
-                        <table className={cn("w-full table-fixed border-collapse bg-surface text-[13px] transition-opacity", loading && "opacity-60")}>
+                        <table className={cn("bui-table bui-table-dense w-full table-fixed border-collapse bg-surface text-[13px] transition-opacity", loading && "opacity-60")}>
                             <thead className="sticky top-0 z-[1]">
                                 <tr className="bg-surface-2/95 shadow-[inset_0_-1px_0_var(--ds-line)] backdrop-blur">
                                     <th className={cn(TH, FIRST_CELL, multiDay ? "w-[104px]" : "w-[76px]")}>{multiDay ? "Date" : "Heure"}</th>

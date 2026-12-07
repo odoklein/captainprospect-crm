@@ -24,7 +24,7 @@ function MissionsTable({ o }: { o: StatsOverview }) {
     return (
         <Panel title="Missions" subtitle={`${o.missions.length} ${o.missions.length > 1 ? "missions" : "mission"} · classées par RDV obtenus`} bodyClassName="px-0 sm:px-0 pb-2 sm:pb-2">
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-[13px]">
+                <table className="bui-table w-full min-w-[760px] border-collapse text-[13px]">
                     <thead>
                         <tr className="border-y border-line-subtle bg-surface-2/60 text-[11px] font-bold uppercase tracking-wider text-ink-4">
                             <th scope="col" className="px-3 py-2.5 text-left">Mission</th>

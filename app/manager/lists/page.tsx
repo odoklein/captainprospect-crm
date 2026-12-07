@@ -403,7 +403,7 @@ export default function ListsPage() {
                     ) : rows.length === 0 ? (
                         <EmptyLists view={view} filtered={filtered} onReset={() => { setSearch(""); setMissionId(""); }} />
                     ) : (
-                        <table className="w-full table-fixed border-collapse bg-surface text-[13px]">
+                        <table className="bui-table bui-table-dense w-full table-fixed border-collapse bg-surface text-[13px]">
                             <thead className="sticky top-0 z-[1]">
                                 <tr className="bg-surface-2/95 shadow-[inset_0_-1px_0_var(--ds-line)] backdrop-blur">
                                     <th className={cn(TH, FIRST_CELL)}>Liste</th>

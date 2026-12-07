@@ -337,7 +337,7 @@ export function RendezVousTab({ userId, userName }: { userId: string; userName: 
                                 ))}
                             </ul>
                             <div className="hidden overflow-x-auto md:block">
-                                <table className="w-full min-w-[560px] border-collapse text-left text-[13px]">
+                                <table className="bui-table w-full min-w-[560px] border-collapse text-left text-[13px]">
                                     <thead className="border-b border-line text-xs text-ink-3">
                                         <tr>
                                             <th scope="col" className="py-2.5 pl-5 pr-3 font-medium">Mission</th>
@@ -444,7 +444,7 @@ export function RendezVousTab({ userId, userName }: { userId: string; userName: 
                         </ul>
 
                         <div className="hidden overflow-x-auto md:block">
-                            <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
+                            <table className="bui-table w-full min-w-[720px] border-collapse text-left text-[13px]">
                                 <thead className="border-b border-line text-xs text-ink-3">
                                     <tr>
                                         <th scope="col" className="whitespace-nowrap py-2.5 pl-5 pr-3 font-medium">Pris le</th>

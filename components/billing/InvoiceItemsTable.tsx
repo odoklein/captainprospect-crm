@@ -95,7 +95,7 @@ export function InvoiceItemsTable({ items, onChange, readOnly = false }: Invoice
         <div className="space-y-4">
             {/* Table */}
             <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                <table className="w-full">
+                <table className="bui-table w-full">
                     <thead>
                         <tr className="bg-slate-50">
                             {!readOnly && <th className="w-8" />}

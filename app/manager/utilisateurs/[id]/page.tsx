@@ -680,7 +680,7 @@ function HistoriqueTab({ userId }: { userId: string }) {
                         ))}
                     </ul>
 
-                    <table className="hidden w-full border-collapse text-left text-[13px] md:table">
+                    <table className="bui-table hidden w-full border-collapse text-left text-[13px] md:table">
                         <thead className="border-b border-line text-xs text-ink-3">
                             <tr>
                                 <th scope="col" className="py-2.5 pl-5 pr-3 font-medium">Date</th>
@@ -1459,7 +1459,7 @@ function RapportTab({ userId, userName }: { userId: string; userName: string }) 
                             <PanelMessage className="py-10">Aucune mission sur cette période.</PanelMessage>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
+                                <table className="bui-table w-full min-w-[760px] border-collapse text-left text-[13px]">
                                     <thead className="border-b border-line text-xs text-ink-3">
                                         <tr>
                                             <th scope="col" className="py-2.5 pl-5 pr-3 font-medium">Mission</th>

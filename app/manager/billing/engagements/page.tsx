@@ -203,7 +203,7 @@ export default function EngagementsPage() {
             ) : (
                 <Card className="overflow-hidden">
                     <div className="overflow-x-auto">
-                        <table className="w-full">
+                        <table className="bui-table w-full">
                             <thead>
                                 <tr className="border-b border-slate-200 bg-slate-50/80">
                                     <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Client</th>

@@ -552,7 +552,7 @@ export default function TemplatesView() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto rounded-panel border border-line bg-surface">
-                        <table className="w-full min-w-[820px] table-fixed text-left">
+                        <table className="bui-table bui-table-dense w-full min-w-[820px] table-fixed text-left">
                             <colgroup>
                                 <col />
                                 <col className="w-32" />

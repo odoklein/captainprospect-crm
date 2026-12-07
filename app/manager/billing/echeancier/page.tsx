@@ -291,7 +291,7 @@ export default function BillingSchedulePage() {
                 />
             ) : data ? (
                 <Card padding="none" className="overflow-x-auto">
-                    <table className="w-full min-w-[960px] text-sm">
+                    <table className="bui-table w-full min-w-[960px] text-sm">
                         <thead>
                             <tr className="border-b border-line text-left text-xs font-medium text-ink-3">
                                 <th className="w-10 px-3 py-2.5" />

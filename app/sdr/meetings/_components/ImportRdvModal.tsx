@@ -449,7 +449,7 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
                   <h4 className="font-medium text-slate-900 mb-2">Aperçu des données ({previewRows.length} premières lignes)</h4>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="bui-table w-full text-sm">
                       <thead>
                         <tr className="border-b border-slate-200">
                           <th className="text-left py-2 px-3 font-medium text-slate-600">Date</th>

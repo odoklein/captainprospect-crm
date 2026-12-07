@@ -90,7 +90,7 @@ export function VisualCanvas({
                     </TabsContent>
                     <TabsContent value="data" className="mt-0 outline-none">
                         <div className="overflow-auto rounded-control border border-line-subtle">
-                            <table className="w-full border-collapse text-[13px]">
+                            <table className="bui-table w-full border-collapse text-[13px]">
                                 <thead className="sticky top-0 bg-surface">
                                     <tr>
                                         {table.header.map((h) => (

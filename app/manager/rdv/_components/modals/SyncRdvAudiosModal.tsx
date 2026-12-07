@@ -266,7 +266,7 @@ export function SyncRdvAudiosModal({
         {result && <div style={{ color: "var(--green)", fontSize: 12 }}>{result}</div>}
 
         <div className="rdv-scrollbar" style={{ maxHeight: 420, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 12 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table className="bui-table bui-table-dense" style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead style={{ position: "sticky", top: 0, background: "var(--surface2)" }}>
               <tr>
                 <th style={{ textAlign: "left", padding: 10, fontSize: 11 }}>Sync</th>

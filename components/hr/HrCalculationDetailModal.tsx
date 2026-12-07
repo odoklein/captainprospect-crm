@@ -280,7 +280,7 @@ export function HrCalculationDetailModal({
                 )}
               </div>
               <div data-hr-tour="detail-days" className="max-h-80 overflow-auto rounded-xl border border-line">
-                <table className="w-full min-w-[680px] border-collapse text-left text-[13px]">
+                <table className="bui-table w-full min-w-[680px] border-collapse text-left text-[13px]">
                   <thead className="sticky top-0 z-[1] border-b border-line bg-surface-2 text-xs text-ink-3">
                     <tr>
                       <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">Date</th>

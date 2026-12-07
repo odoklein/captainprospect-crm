@@ -382,7 +382,7 @@ export function ImportRdvModal({ isOpen, onClose, onSuccess }: ImportRdvModalPro
                   Aperçu des premières lignes (mappées).
                 </p>
                 <div style={{ overflowX: "auto", maxHeight: 220, border: "1px solid var(--border2)", borderRadius: 10 }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <table className="bui-table bui-table-dense" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                     <thead>
                       <tr style={{ background: "var(--surface2)" }}>
                         <th style={{ padding: "8px 10px", textAlign: "left" }}>Date</th>

@@ -325,7 +325,7 @@ export function ResultsTable({
 
             {/* Table */}
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[980px] table-fixed border-collapse text-left">
+                <table className="bui-table bui-table-dense w-full min-w-[980px] table-fixed border-collapse text-left">
                     <thead>
                         <tr className="border-b border-line bg-surface-2 text-2xs font-semibold uppercase tracking-[0.06em] text-ink-3">
                             <th className="w-11 py-2.5 pl-4">

@@ -437,7 +437,7 @@ function SentEmailsInner({ scope, actions, emptyHint, frame }: SentEmailsViewPro
                             </Callout>
                         )}
                         <div className={cn("max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto", loading && "opacity-60")} aria-busy={loading || undefined}>
-                            <table className="w-full min-w-[860px] border-separate border-spacing-0 text-left text-[13px]">
+                            <table className="bui-table w-full min-w-[860px] border-collapse text-left text-[13px]">
                                 <thead className="sticky top-0 z-10 bg-surface-2">
                                     <tr className="text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3">
                                         <SortTh label="Date" col="sentAt" f={f} onSort={sortBy} className="w-[120px] pl-4" />

@@ -263,7 +263,7 @@ export function ClientSentEmails() {
                 ) : (
                     <>
                         <div className={cn("overflow-x-auto transition-opacity", isLoading && "opacity-60")}>
-                            <table className="w-full min-w-[760px] text-sm">
+                            <table className="bui-table w-full min-w-[760px] text-sm">
                                 <thead className="bg-surface-2 text-[11px] text-ink-3">
                                     <tr>
                                         <SortHeader by="subject" label="Destinataire / objet" />

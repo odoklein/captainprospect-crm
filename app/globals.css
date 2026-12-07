@@ -6416,6 +6416,38 @@ body:has(.sdr-studio) {
 .sdr-event-top time { font-variant-numeric:tabular-nums; }
 .sdr-event-title { display:block; font-size:13px; font-weight:600; letter-spacing:-.01em; margin-top:5px; text-align:left; color:var(--ds-ink); }
 button.sdr-event-title:hover { text-decoration:underline; }
+
+/* ------------------------------------------------------------------
+   BoardUI data table look, shared by every <table className="bui-table">
+   and by components/ui/DataTable.tsx.
+   Source: BoardUI data table (MIT, (c) 2026 Mertcan Dundar Esmergul).
+   Kept: grey #f7f7f7 header band between two #ebebeb hairlines, sentence-case
+   tertiary header text, one hairline between rows, 10/12 cell padding.
+   Not forced: text alignment, widths, font size of cells (dense tables keep
+   theirs). Add .bui-table-dense to keep a table's own padding.
+   ------------------------------------------------------------------ */
+.bui-table { border-collapse: collapse; width: 100%; }
+.bui-table thead, .bui-table thead tr { background: transparent; box-shadow: none; }
+.bui-table th {
+    background-color: #f7f7f7;
+    color: #858585;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    vertical-align: middle;
+    border-top: 1px solid #ebebeb;
+    border-bottom: 1px solid #ebebeb;
+}
+.bui-table:not(.bui-table-dense) th,
+.bui-table:not(.bui-table-dense) td { padding: 10px 12px; }
+.bui-table td { vertical-align: middle; border-bottom: 0; }
+.bui-table tbody > tr:not(:last-child) { border-bottom: 1px solid #ebebeb; }
+.bui-table tbody > tr { transition: background-color 0.15s; }
+.bui-table tbody > tr:hover:not([aria-current]):not([data-cursor]) { background-color: #fafafa; }
+.bui-table tbody > tr:last-child > td { border-bottom: 0; }
 .sdr-event-meta { display:flex; flex-wrap:wrap; align-items:center; gap:7px; color:var(--ds-ink-3); font-size:10px; margin-top:4px; }
 .sdr-event-meta>span { display:inline-flex; align-items:center; gap:3px; }
 .sdr-event-note { font-size:12px; color:var(--ds-ink-2); line-height:1.65; margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; }

@@ -400,7 +400,7 @@ function DataGrid({ spec, maxHeight }: { spec: VisualSpec; maxHeight: number }) 
 
     return (
         <div className="overflow-auto rounded-lg border border-[var(--ds-line-subtle)]" style={{ maxHeight }}>
-            <table className="w-full border-collapse text-[13px]">
+            <table className="bui-table w-full border-collapse text-[13px]">
                 <thead className="sticky top-0 bg-[var(--ds-surface)]">
                     <tr>
                         {columns.map((c) => {

@@ -611,7 +611,7 @@ export default function ClientPortalReportingPage() {
                             </div>
                         ) : (
                             <div style={{ overflowX: "auto" }}>
-                                <table className={s.table}>
+                                <table className={`bui-table ${s.table}`}>
                                     <thead>
                                         <tr>
                                             <th>Mois</th>

@@ -447,7 +447,7 @@ function BreakdownSection({ data, range }: { data: AnalyticsData; range: string 
                 <EmptyState variant="inline" icon={BarChart3} title="Aucun envoi sur la période" description="La répartition apparaît dès le premier email envoyé." />
             ) : (
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[620px] text-left text-[13px]">
+                    <table className="bui-table w-full min-w-[620px] text-left text-[13px]">
                         <thead className="bg-surface-2 text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3">
                             <tr>
                                 <th scope="col" className="px-5 py-2.5">{def.label.replace(/s$/, "")}</th>

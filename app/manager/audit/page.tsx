@@ -259,7 +259,7 @@ export default function AuditPage() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        <table className="bui-table w-full text-sm">
                             <thead>
                                 <tr className="text-left text-[11px] font-semibold text-slate-400 uppercase tracking-wide border-b border-slate-100">
                                     <th className="px-4 py-3 w-8" />

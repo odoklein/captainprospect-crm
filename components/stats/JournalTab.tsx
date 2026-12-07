@@ -167,7 +167,7 @@ export function JournalTab({
                 <div className="px-6 pb-6"><EmptyBlock tone="slate" compact title="Aucun appel ne correspond" hint="Changez le filtre de résultat ou la recherche." /></div>
             ) : (
                 <div className={cn("overflow-x-auto transition-opacity", query.isFetching && "opacity-60")}>
-                    <table className="w-full min-w-[820px] border-collapse text-[13px]">
+                    <table className="bui-table w-full min-w-[820px] border-collapse text-[13px]">
                         <thead>
                             <tr className="border-y border-line-subtle bg-surface-2/60 text-left text-[11px] font-bold uppercase tracking-wider text-ink-4">
                                 <th scope="col" className="w-[104px] px-5 py-2.5 sm:pl-6">Date</th>

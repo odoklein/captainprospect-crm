@@ -539,7 +539,7 @@ export function CSVImportDialog({ isOpen, onClose, onSuccess, missions }: Import
                         Aperçu des données
                     </h4>
                     <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                        <table className="w-full text-sm">
+                        <table className="bui-table w-full text-sm">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200">
                                     {csvHeaders.slice(0, 4).map(h => (

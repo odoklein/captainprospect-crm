@@ -288,7 +288,7 @@ export function CampaignTable({ campaigns, clients, onLink, linkingId, showClien
                 <p className="px-4 py-12 text-center text-sm text-ink-3">{campaigns.length === 0 ? emptyText : "Aucune campagne ne correspond."}</p>
             ) : (
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[760px] text-sm">
+                    <table className="bui-table w-full min-w-[760px] text-sm">
                         <thead className="bg-surface-2 text-[11px] uppercase tracking-wide text-ink-3">
                             <tr>
                                 {header("name", "Campagne", "left")}
