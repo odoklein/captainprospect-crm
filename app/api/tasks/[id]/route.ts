@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { createTaskReassignmentNotification } from "@/lib/notifications";
 import { syncSectionStatus } from "@/lib/onboarding/checklist-service";
 import { canDeleteTask, canEditTask, canViewTask } from "@/lib/tasks/access";
+import { withTaskClients } from "@/lib/tasks/access-user";
 
 // GET /api/tasks/[id] - Get task details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -78,7 +79,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             return NextResponse.json({ success: false, error: "Tâche non trouvée" }, { status: 404 });
         }
 
-        if (!canViewTask(session.user, task)) {
+        if (!canViewTask(await withTaskClients(session.user), task)) {
             return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
         }
 
@@ -116,7 +117,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             return NextResponse.json({ success: false, error: "Tâche non trouvée" }, { status: 404 });
         }
 
-        if (!canEditTask(session.user, task)) {
+        if (!canEditTask(await withTaskClients(session.user), task)) {
             return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
         }
 

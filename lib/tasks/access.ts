@@ -8,7 +8,10 @@
  *   - the creator and the assignee see, edit and delete their task;
  *   - the project owner and project admins also delete; any project member edits;
  *   - a session to-do addressed to a role (audienceRole) is editable by that
- *     role, ALWAYS by every internal user — but only a person above deletes it.
+ *     role — but only a person above deletes it. For an SDR, only when the
+ *     to-do's client is one of their missions' clients;
+ *   - ALWAYS is what a session to-do gets when nobody chose a role: it goes to
+ *     managers and developers, never to the people who call.
  */
 
 export type TaskAudienceRole = "SDR" | "MANAGER" | "DEV" | "ALWAYS";
@@ -16,11 +19,14 @@ export type TaskAudienceRole = "SDR" | "MANAGER" | "DEV" | "ALWAYS";
 export interface TaskAccessUser {
     id: string;
     role: string;
+    /** Clients of the user's missions; loaded for SDRs only (withTaskClients, lib/tasks/access-user.ts). */
+    clientIds?: string[];
 }
 
 export interface TaskAccessTarget {
     createdById: string;
     assigneeId: string | null;
+    clientId?: string | null;
     audienceRole?: TaskAudienceRole | null;
     project: {
         ownerId: string;
@@ -29,20 +35,21 @@ export interface TaskAccessTarget {
 }
 
 /** UserRole values each audienceRole reaches. */
-const AUDIENCE_ROLES: Record<Exclude<TaskAudienceRole, "ALWAYS">, string[]> = {
+const AUDIENCE_ROLES: Record<TaskAudienceRole, string[]> = {
+    ALWAYS: ["MANAGER", "DEVELOPER"],
     SDR: ["SDR", "BOOKER"],
     MANAGER: ["MANAGER"],
     DEV: ["DEVELOPER"],
 };
 
-/** The audienceRole values a user with this role belongs to (ALWAYS included). */
+/** The audienceRole values a user with this role belongs to. */
 export function audienceRolesFor(userRole: string): TaskAudienceRole[] {
-    if (userRole === "CLIENT") return [];
-    const roles: TaskAudienceRole[] = ["ALWAYS"];
-    for (const [audience, userRoles] of Object.entries(AUDIENCE_ROLES)) {
-        if (userRoles.includes(userRole)) roles.push(audience as TaskAudienceRole);
-    }
-    return roles;
+    return (Object.keys(AUDIENCE_ROLES) as TaskAudienceRole[]).filter((a) => AUDIENCE_ROLES[a].includes(userRole));
+}
+
+/** An SDR works for the clients of their missions; a booker works across all of them. */
+export function isAudienceLimitedToOwnClients(userRole: string): boolean {
+    return userRole === "SDR";
 }
 
 function isPersonallyLinked(user: TaskAccessUser, task: TaskAccessTarget): boolean {
@@ -63,8 +70,9 @@ function isProjectMember(user: TaskAccessUser, task: TaskAccessTarget): boolean 
 }
 
 function isInAudience(user: TaskAccessUser, task: TaskAccessTarget): boolean {
-    if (!task.audienceRole) return false;
-    return audienceRolesFor(user.role).includes(task.audienceRole);
+    if (!task.audienceRole || !audienceRolesFor(user.role).includes(task.audienceRole)) return false;
+    if (!isAudienceLimitedToOwnClients(user.role)) return true;
+    return !!task.clientId && (user.clientIds ?? []).includes(task.clientId);
 }
 
 export function canEditTask(user: TaskAccessUser, task: TaskAccessTarget): boolean {

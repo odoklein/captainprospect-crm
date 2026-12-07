@@ -4,7 +4,8 @@ import { userHasPermission } from "@/lib/api-utils";
 import { countUrgentCallbacks } from "@/lib/callbacks/urgent";
 import { addDay, parisDay, parisMidnight } from "@/lib/manager-home/today-rules";
 import { getBillingTodayItems, getPendingCompanySubmissionsCount, getWeeklyBilanTodos } from "@/lib/manager-home/today-slots";
-import { audienceRolesFor, type TaskAudienceRole } from "./access";
+import type { TaskAudienceRole } from "./access";
+import { audienceWhere } from "./access-user";
 import type { CallbackCount, FeedScope, TaskFeedPayload, WorkItem, WorkPriority, WorkSource } from "./feed-types";
 
 // ============================================
@@ -79,7 +80,7 @@ async function loadTasks(user: FeedUser, scope: FeedScope, status: FeedStatus, t
                     OR: [
                         { createdById: user.id },
                         { project: { ownerId: user.id } },
-                        { audienceRole: { in: audienceRolesFor(user.role) } },
+                        audienceWhere(user),
                     ],
                 },
             ],

@@ -14,8 +14,8 @@ test("otherPhones drops the main number, whatever its format, and repeats", () =
     assert.deepEqual(otherPhones(["+33 6 11 22 33 44", "07 55 66 77 88", "07 55 66 77 88"], "+33 6 11 22 33 44"), ["07 55 66 77 88"]);
 });
 
-test("otherPhones ignores anything that is not a list", () => {
+test("otherPhones ignores what holds no number, and reads the legacy comma-joined string", () => {
     assert.deepEqual(otherPhones(null), []);
     assert.deepEqual(otherPhones({ a: 1 }), []);
-    assert.deepEqual(otherPhones("06 11 22 33 44"), []);
+    assert.deepEqual(otherPhones("06 11 22 33 44, 07 55 66 77 88"), ["06 11 22 33 44", "07 55 66 77 88"]);
 });

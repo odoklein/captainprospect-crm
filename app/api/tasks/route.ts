@@ -90,6 +90,14 @@ export async function GET(req: NextRequest) {
                 { assigneeId: userId },
                 { createdById: userId },
             ];
+        } else if (session.user.role !== "MANAGER") {
+            // A project's tasks are for its members (same rule as GET /api/projects/[id]).
+            whereClause.OR = [
+                { assigneeId: userId },
+                { createdById: userId },
+                { project: { ownerId: userId } },
+                { project: { members: { some: { userId } } } },
+            ];
         }
 
         // Build orderBy

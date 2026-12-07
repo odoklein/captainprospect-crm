@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { canEditTask, TASK_ACCESS_INCLUDE } from "@/lib/tasks/access";
+import { withTaskClients } from "@/lib/tasks/access-user";
 
 // GET /api/tasks/[id]/comments
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const task = await prisma.task.findUnique({
             where: { id },
             select: {
-                id: true, projectId: true, title: true,
+                id: true, projectId: true, clientId: true, title: true,
                 createdById: true, assigneeId: true, audienceRole: true,
                 ...TASK_ACCESS_INCLUDE,
             },
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             return NextResponse.json({ success: false, error: "Tâche non trouvée" }, { status: 404 });
         }
 
-        if (!canEditTask(session.user, task)) {
+        if (!canEditTask(await withTaskClients(session.user), task)) {
             return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
         }
 

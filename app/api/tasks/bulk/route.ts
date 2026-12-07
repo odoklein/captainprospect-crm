@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { canEditTask, TASK_ACCESS_INCLUDE } from "@/lib/tasks/access";
+import { withTaskClients } from "@/lib/tasks/access-user";
 
 // PATCH /api/tasks/bulk - Bulk update tasks
 export async function PATCH(req: NextRequest) {
@@ -39,12 +40,13 @@ export async function PATCH(req: NextRequest) {
         const candidates = await prisma.task.findMany({
             where: { id: { in: taskIds } },
             select: {
-                id: true, projectId: true,
+                id: true, projectId: true, clientId: true,
                 createdById: true, assigneeId: true, audienceRole: true,
                 ...TASK_ACCESS_INCLUDE,
             },
         });
-        const tasks = candidates.filter((t) => canEditTask(session.user, t));
+        const accessUser = await withTaskClients(session.user);
+        const tasks = candidates.filter((t) => canEditTask(accessUser, t));
 
         const result = await prisma.task.updateMany({
             where: { id: { in: tasks.map((t) => t.id) } },
