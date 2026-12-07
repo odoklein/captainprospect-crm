@@ -581,11 +581,12 @@ export function MobileMenuButton() {
 
     return (
         <button
+            type="button"
             onClick={toggleMobile}
-            className="lg:hidden p-2 text-ink-3 hover:text-ink hover:bg-surface-3 rounded-lg transition-colors"
+            className="cp-topbar-btn -ml-1.5 lg:hidden"
             aria-label="Menu"
         >
-            <Menu className="w-5 h-5" />
+            <Menu aria-hidden />
         </button>
     );
 }

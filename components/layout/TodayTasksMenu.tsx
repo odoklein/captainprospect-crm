@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Building2, ChevronDown, FileText, ListChecks, Receipt, Sparkles } from "@/components/icons";
+import { ArrowRight, Building2, FileText, ListChecks, Receipt, Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 import { CheckboxTodoList, type TodoListItem } from "@/components/ui/CheckboxTodoList";
@@ -64,7 +64,7 @@ export function TodayTasksMenu() {
     const [cleared, setCleared] = useState<Set<string>>(new Set());
     const rootRef = useRef<HTMLDivElement>(null);
 
-    const { data } = useQuery<TodayPayload | null>({
+    const { data, isPending } = useQuery<TodayPayload | null>({
         queryKey: MANAGER_HOME_TODAY_KEY,
         queryFn: async () => {
             const res = await fetch("/api/manager/home/today");
@@ -100,11 +100,21 @@ export function TodayTasksMenu() {
         [ranked, done, cleared]
     );
 
+    // Same button, not yet usable: the bar does not jump when the count arrives.
+    if (isPending) {
+        return (
+            <button type="button" disabled aria-busy className="cp-topbar-main mr-1.5">
+                <ListChecks aria-hidden />
+                <span className="max-xl:sr-only">Tâches du jour</span>
+            </button>
+        );
+    }
     if (!data) return null;
 
     const billing = data.billing ?? [];
     const badge = ranked.length + data.moreTasks + billing.length + data.bilans.length + (data.pendingCompanySubmissions > 0 ? 1 : 0);
 
+    const hasLate = ranked.some((t) => t.overdueDays > 0) || data.bilans.some((b) => b.overdue) || billing.some((b) => b.status === "LATE");
     const lateBilling = billing.filter((b) => b.status === "LATE").length;
     const top = ranked[0];
     const focus = top
@@ -150,29 +160,30 @@ export function TodayTasksMenu() {
     const close = () => setOpen(false);
 
     return (
-        <div ref={rootRef} className="relative">
+        <div ref={rootRef} className="mr-1.5 sm:relative">
             <button
                 type="button"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
                 aria-haspopup="dialog"
-                className={cn(
-                    "inline-flex h-7.5 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold text-white shadow-xs transition-colors",
-                    "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1"
-                )}
+                className="cp-topbar-main"
             >
-                <ListChecks className="h-3.5 w-3.5" aria-hidden />
-                <span className="hidden sm:inline">Tâches d&apos;aujourd&apos;hui</span>
-                {badge > 0 && <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums">{badge}</span>}
-                <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden />
+                <ListChecks aria-hidden />
+                <span className="max-xl:sr-only">Tâches du jour</span>
+                {badge > 0 && (
+                    <span className="cp-topbar-main-count" data-late={hasLate || undefined}>
+                        {badge}
+                        {hasLate && <span className="sr-only"> à faire, dont certaines en retard</span>}
+                    </span>
+                )}
             </button>
 
             {open && (
                 <div
                     role="dialog"
                     aria-label="Tâches d'aujourd'hui"
-                    className="absolute right-0 top-full z-[80] mt-2 flex max-h-[min(720px,calc(100vh-80px))] w-[min(480px,calc(100vw-24px))] flex-col animate-in fade-in-50 zoom-in-95 duration-150"
+                    // On a phone the panel hangs from the bar, edge to edge; from 640 px, from its button.
+                    className="absolute inset-x-3 top-[46px] z-[80] mt-2 flex max-h-[min(720px,calc(100vh-80px))] flex-col sm:left-auto sm:right-0 sm:top-full sm:w-[480px] animate-in fade-in-50 zoom-in-95 duration-150"
                 >
                     <CheckboxTodoList
                         className="max-h-full shadow-2xl"

@@ -25,10 +25,7 @@ function Shell() {
             <GlobalSidebar navigation={NAV} />
             <main className={cn('cp-main', isCollapsed ? 'cp-main-collapsed' : 'cp-main-expanded')}>
                 <header className="cp-topbar">
-                    <div className="flex min-w-0 flex-1 items-center gap-3 pr-4">
-                        <SectionTabs navigation={NAV} fallback={{ root: 'Manager', current: 'Page' }} />
-                    </div>
-                    <div className="h-8 w-8 rounded-lg border border-line" />
+                    <SectionTabs navigation={NAV} fallback="Page" />
                 </header>
                 <div className="cp-content"><div className="h-96 rounded-2xl border border-dashed border-slate-200" /></div>
             </main>

@@ -13,6 +13,14 @@ import { cn } from "@/lib/utils";
 // Poll less often and only when tab is visible to reduce /api/notifications load
 const POLL_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes (was 1 min)
 
+const NOTIFICATIONS_PAGE: Record<string, string> = {
+    CLIENT: "/client/portal/notifications",
+    MANAGER: "/manager/notifications",
+    SDR: "/sdr/notifications",
+    BOOKER: "/sdr/notifications",
+    BUSINESS_DEVELOPER: "/sdr/notifications",
+};
+
 interface Notification {
     id: string;
     title: string;
@@ -65,14 +73,8 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
     const containerRef = useRef<HTMLDivElement>(null);
     const router = useRouter();
 
-    const getNotificationsPageUrl = () => {
-        const role = session?.user?.role;
-        if (role === "CLIENT") return "/client/portal/notifications";
-        if (role === "SDR" || role === "BUSINESS_DEVELOPER") return "/sdr/notifications";
-        if (role === "MANAGER") return "/manager/notifications";
-        if (role === "DEVELOPER") return "/developer/notifications";
-        return "/sdr/notifications";
-    };
+    // Developers and commercials have no notifications page: no link rather than a dead one.
+    const pageUrl = NOTIFICATIONS_PAGE[session?.user?.role ?? ""] ?? null;
 
     const loadNotifications = useCallback(async () => {
         try {
@@ -129,8 +131,13 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                 setIsOpen(false);
             }
         };
+        const handleEscape = (e: KeyboardEvent) => e.key === "Escape" && setIsOpen(false);
         document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleEscape);
+        };
     }, []);
 
     const markAsRead = async (id: string, link: string | null) => {
@@ -201,6 +208,7 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
             <div className="relative" ref={containerRef}>
                 {/* ── Bell Button ── */}
                 <button
+                    type="button"
                     id="notification-bell-btn"
                     onClick={() => {
                         const next = !isOpen;
@@ -213,26 +221,24 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                                   "relative grid size-9 place-items-center rounded-[10px] transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f7f7f7]",
                                   isOpen ? "bg-[#ebebeb] text-[#0a0a0a]" : "text-[#737373] hover:bg-[#ebebeb] hover:text-[#0a0a0a]",
                               )
-                            : cn(
-                                  "relative w-7.5 h-7.5 rounded-lg flex items-center justify-center transition-all duration-200",
-                                  "border focus:outline-none shadow-2xs",
-                                  isOpen
-                                      ? "bg-accent-100 border-accent-200 text-accent-600 shadow-sm"
-                                      : "bg-surface border-line text-ink-3 hover:border-line-strong hover:text-ink hover:bg-surface-2",
-                              ),
+                            : "cp-topbar-btn",
                     )}
+                    data-tip={inRail ? undefined : "Notifications"}
                     aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? "s" : ""}` : "Notifications"}
                     aria-expanded={isOpen}
                 >
-                    <Bell className={cn(inRail ? "size-5" : "w-3.5 h-3.5", "transition-transform duration-200", isOpen && "scale-90")} strokeWidth={inRail ? 1.75 : 2} />
+                    <Bell className={cn(inRail && "size-5")} strokeWidth={inRail ? 1.75 : undefined} aria-hidden />
 
                     {/* Unread badge */}
-                    {unreadCount > 0 && (
+                    {unreadCount > 0 && !inRail && (
+                        <span className="cp-topbar-count" aria-hidden>{unreadCount > 9 ? "9+" : unreadCount}</span>
+                    )}
+                    {unreadCount > 0 && inRail && (
                         <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full text-[9px] font-black text-white leading-none"
                             style={{
                                 background: "var(--ds-danger)",
                                 animation: "badgePop 0.3s cubic-bezier(0.34,1.56,0.64,1)",
-                                boxShadow: inRail ? "0 0 0 2px #f7f7f7" : "0 0 0 2px white",
+                                boxShadow: "0 0 0 2px #f7f7f7",
                             }}>
                             {unreadCount > 9 ? "9+" : unreadCount}
                         </span>
@@ -281,11 +287,14 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                                             {justMarkedAll ? "Fait" : "Tout lire"}
                                         </button>
                                     )}
-                                    <Link href="/manager/notifications"
-                                        onClick={() => setIsOpen(false)}
-                                        className="w-7 h-7 rounded-lg text-ink-4 hover:text-ink-2 hover:bg-surface-3 flex items-center justify-center transition-colors duration-150">
-                                        <Settings className="w-3.5 h-3.5" />
-                                    </Link>
+                                    {pageUrl && (
+                                        <Link href={pageUrl}
+                                            onClick={() => setIsOpen(false)}
+                                            aria-label="Gérer les notifications"
+                                            className="w-7 h-7 rounded-lg text-ink-4 hover:text-ink-2 hover:bg-surface-3 flex items-center justify-center transition-colors duration-150">
+                                            <Settings className="w-3.5 h-3.5" />
+                                        </Link>
+                                    )}
                                 </div>
                             </div>
 
@@ -402,16 +411,16 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
                         </div>
 
                         {/* ── Footer ── */}
-                        <div className="px-4 py-3 border-t border-line-subtle bg-surface-2">
+                        {pageUrl && <div className="px-4 py-3 border-t border-line-subtle bg-surface-2">
                             <Link
-                                href={getNotificationsPageUrl()}
+                                href={pageUrl}
                                 onClick={() => setIsOpen(false)}
                                 className="flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-[12px] font-bold text-accent-600 hover:text-accent-800 hover:bg-accent-50 transition-all duration-150 group"
                             >
                                 <span>Voir toutes les notifications</span>
                                 <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
                             </Link>
-                        </div>
+                        </div>}
                     </div>
                 )}
             </div>

@@ -6,8 +6,7 @@ import { Suspense, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { CirclePlay } from "@/components/icons";
-import { cn } from "@/lib/utils";
-import { FOCUS_RING } from "@/components/ui/recipes";
+import { TopbarButton } from "@/components/layout/Topbar";
 import { findTutorial } from "@/lib/tutorials/match";
 
 const loadPlayer = () => import("./TutorialPlayer");
@@ -33,23 +32,17 @@ function Launcher() {
 
     return (
         <>
-            <button
-                type="button"
+            <TopbarButton
+                label="Voir le tutoriel"
+                hint={`${Math.round(tutorial.durationSec)} s`}
                 onClick={() => setOpenId(tutorial.id)}
                 // Start fetching the player code as soon as intent is shown.
                 onPointerEnter={() => void loadPlayer()}
                 onFocus={() => void loadPlayer()}
                 aria-haspopup="dialog"
-                aria-label={`Voir le tutoriel : ${tutorial.title}`}
-                title={`Tutoriel vidéo · ${Math.round(tutorial.durationSec)} s`}
-                className={cn(
-                    "inline-flex items-center gap-1.5 h-7.5 px-2 sm:px-2.5 rounded-lg border border-line bg-white text-[11.5px] font-semibold text-ink-2 shadow-2xs transition-colors duration-150 hover:text-ink hover:border-line-strong hover:bg-surface-2",
-                    FOCUS_RING,
-                )}
             >
-                <CirclePlay className="size-3.5 shrink-0 text-accent-600" aria-hidden />
-                <span className="hidden sm:inline">Voir le tutoriel</span>
-            </button>
+                <CirclePlay aria-hidden />
+            </TopbarButton>
             {open && <TutorialPlayer tutorial={tutorial} onClose={() => setOpenId(null)} />}
         </>
     );

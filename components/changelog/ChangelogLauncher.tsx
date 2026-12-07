@@ -3,6 +3,7 @@
 import { AlertTriangle, Sparkles, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
+import { TopbarButton } from "@/components/layout/Topbar";
 import { useChangelog } from "./ChangelogProvider";
 import { formatWindow } from "./format";
 
@@ -12,29 +13,17 @@ export function ChangelogLauncher() {
     if (!c) return null;
     const label = c.unread ? `Nouveautés : ${c.unread} non lue${c.unread > 1 ? "s" : ""}` : "Nouveautés";
     return (
-        <button
-            type="button"
+        <TopbarButton
+            label={label}
+            count={c.unread}
+            tone="accent"
             onClick={() => c.open()}
             onPointerEnter={c.prefetchPanel}
             onFocus={c.prefetchPanel}
             aria-haspopup="dialog"
-            aria-label={label}
-            title={label}
-            className={cn(
-                "relative w-7.5 h-7.5 rounded-lg border flex items-center justify-center shadow-2xs transition-colors duration-150",
-                c.unread
-                    ? "border-accent-200 bg-accent-50 text-accent-700 hover:bg-accent-100"
-                    : "border-line bg-white text-ink-3 hover:text-ink hover:border-line-strong hover:bg-surface-2",
-                FOCUS_RING,
-            )}
         >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden />
-            {c.unread > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-accent-600 text-white text-[10px] font-bold leading-4 text-center ring-2 ring-white tabular-nums">
-                    {c.unread > 9 ? "9+" : c.unread}
-                </span>
-            )}
-        </button>
+            <Sparkles aria-hidden />
+        </TopbarButton>
     );
 }
 

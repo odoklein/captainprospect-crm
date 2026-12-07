@@ -1966,18 +1966,288 @@ textarea::placeholder {
     }
 }
 
+/* --- Top bar (components/layout/Topbar.tsx) ---
+   No surface of its own: it continues the page background, and an edge fades in once
+   the page scrolls under it. Workspaces that fill the screen ([data-flush]) always
+   show the edge, since nothing scrolls there. */
+:root {
+    --cp-topbar-h: 52px;
+}
+
+/* Below 768 px the tabs get a row of their own. */
+@media (max-width: 767px) {
+    :root:has(.cp-topbar > .cp-topbar-tabs) { --cp-topbar-h: 92px; }
+}
+
+/* In a layer, so that a utility on a button (lg:hidden…) wins over these. */
+@layer components {
+
 .cp-topbar {
+    --tb-fill: color-mix(in oklab, var(--ds-ink) 6%, transparent);
+    --tb-fill-strong: color-mix(in oklab, var(--ds-ink) 10%, transparent);
+    --tb-edge: var(--ds-line);
     position: sticky;
     top: 0;
     z-index: 30;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    flex-shrink: 0;
+    gap: 12px;
+    height: var(--cp-topbar-h);
     padding: 0 1.25rem;
-    min-height: 48px;
-    height: 48px;
-    background: #fff;
-    border-bottom: 1px solid var(--ds-line);
+    background: color-mix(in oklab, var(--ds-canvas) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 1px 0 var(--tb-edge);
+}
+
+@media (min-width: 1024px) {
+    .cp-topbar { padding: 0 1.5rem; }
+}
+
+@supports (animation-timeline: scroll()) {
+    .cp-topbar:not([data-flush]) {
+        --tb-edge: transparent;
+        animation: cpTopbarEdge linear both;
+        animation-timeline: scroll(nearest);
+        animation-range: 0 16px;
+    }
+}
+
+@keyframes cpTopbarEdge {
+    from { box-shadow: 0 1px 0 transparent; }
+    to { box-shadow: 0 1px 0 var(--ds-line); }
+}
+
+.cp-topbar-title {
+    min-width: 0;
+    flex-shrink: 0;
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ds-ink);
+    white-space: nowrap;
+}
+
+.cp-topbar-title:not(:has(+ .cp-topbar-tabs)) {
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cp-topbar-tabs {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 2px;
+    /* Room for the highlight's shadow and the focus ring inside the scrolling row. */
+    padding: 3px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    --fade-l: 0px;
+    --fade-r: 0px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
+
+.cp-topbar-tabs::-webkit-scrollbar { display: none; }
+.cp-topbar-tabs[data-more-left] { --fade-l: 28px; }
+.cp-topbar-tabs[data-more-right] { --fade-r: 28px; }
+
+/* Same look as the current page in the sidebar's sub-list. */
+.cp-topbar-thumb {
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    border-radius: 10px;
+    background: var(--ds-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.05);
+    transition: transform 260ms cubic-bezier(0.2, 0, 0, 1), width 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.cp-topbar-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ds-ink-2);
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.cp-topbar-tab:hover { background: var(--tb-fill); color: var(--ds-ink); }
+.cp-topbar-tab[aria-current="page"] { background: transparent; color: var(--ds-ink); font-weight: 600; }
+
+.cp-topbar-tab-badge {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9999px;
+    background: var(--tb-fill-strong);
+    font-size: 11px;
+    line-height: 18px;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-topbar-actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 2px;
+    margin-left: auto;
+}
+
+.cp-topbar-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ds-ink-2);
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, scale 150ms ease;
+}
+
+.cp-topbar-btn > svg { width: 18px; height: 18px; }
+.cp-topbar-btn:hover { background: var(--tb-fill); color: var(--ds-ink); }
+.cp-topbar-btn[aria-expanded="true"] { background: var(--tb-fill-strong); color: var(--ds-ink); }
+.cp-topbar-btn:active { scale: 0.96; }
+
+/* The bar's one labelled button. */
+.cp-topbar-main {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    border: 1px solid var(--ds-line);
+    border-radius: 10px;
+    background: var(--ds-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ds-ink);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, scale 150ms ease;
+}
+
+.cp-topbar-main > svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--ds-ink-3); }
+.cp-topbar-main:hover:not(:disabled) { border-color: var(--ds-line-strong); background: var(--ds-surface-2); }
+.cp-topbar-main[aria-expanded="true"] { border-color: var(--ds-line-strong); background: var(--ds-surface-2); }
+.cp-topbar-main:active:not(:disabled) { scale: 0.98; }
+.cp-topbar-main:disabled { cursor: default; color: var(--ds-ink-3); }
+
+.cp-topbar-main-count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    background: var(--tb-fill);
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-topbar-main-count[data-late] { background: var(--ds-danger-soft, #fef2f2); color: var(--ds-danger-ink, #b91c1c); }
+
+.cp-topbar :is(.cp-topbar-btn, .cp-topbar-main, .cp-topbar-tab):focus-visible {
+    outline: 2px solid var(--ds-focus);
+    outline-offset: 1px;
+}
+
+.cp-topbar-count {
+    position: absolute;
+    top: 2px;
+    left: 19px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: var(--ds-danger);
+    box-shadow: 0 0 0 1.5px var(--ds-canvas);
+    color: #fff;
+    font-size: 10px;
+    line-height: 16px;
+    font-weight: 700;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.cp-topbar-count[data-tone="accent"] { background: var(--ds-accent); color: var(--ds-accent-fg); }
+
+/* Tooltip of an icon button, from its data-tip. Mouse and keyboard only, never over an open panel. */
+@media (hover: hover) {
+    .cp-topbar-btn[data-tip]::after {
+        content: attr(data-tip);
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        z-index: 1;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: #0a0a0a;
+        box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.3);
+        color: #fff;
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 500;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        translate: 0 -3px;
+        transition: opacity 120ms ease, translate 120ms ease, visibility 120ms;
+    }
+
+    .cp-topbar-btn[data-tip]:is(:hover, :focus-visible):not([aria-expanded="true"])::after {
+        opacity: 1;
+        visibility: visible;
+        translate: 0 0;
+        transition-delay: 350ms;
+    }
+}
+
+@media (max-width: 767px) {
+    .cp-topbar {
+        flex-wrap: wrap;
+        align-content: center;
+        gap: 2px 8px;
+        padding: 0 12px;
+    }
+
+    .cp-topbar-title { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
+    .cp-topbar > .cp-topbar-tabs { order: 1; flex: 1 0 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cp-topbar-thumb,
+    .cp-topbar-btn,
+    .cp-topbar-main,
+    .cp-topbar-btn[data-tip]::after { transition: none; }
+}
+
 }
 
 .cp-breadcrumb {
@@ -2009,6 +2279,11 @@ textarea::placeholder {
 @media (min-width: 1024px) {
     .cp-content {
         padding: 1.25rem 1.5rem;
+    }
+
+    /* The bar is on the same background: its own height is already the space above the page. */
+    .cp-topbar ~ .cp-content {
+        padding-top: 0.5rem;
     }
 }
 
@@ -6324,7 +6599,6 @@ body:has(.sdr-studio) {
 .sdr-studio :is(h1,h2,h3), .sdr-identity-name, .sdr-component-header h3 { font-family: var(--font-preset-manrope), var(--font-preset-inter), sans-serif; }
 .sdr-studio h1 { letter-spacing: -.035em; font-weight: 650; }
 .sdr-studio h2 { letter-spacing: -.02em; }
-.sdr-studio .cp-topbar { background: var(--ds-surface); border-color: var(--ds-line); }
 .sdr-studio .cp-calling-workspace { background: var(--ds-canvas); }
 .sdr-studio .cp-calling-workspace > aside { background: var(--ds-surface); }
 .sdr-studio .cp-calling-workspace [aria-label="Résultat de l'appel"] { background: var(--ds-surface); }

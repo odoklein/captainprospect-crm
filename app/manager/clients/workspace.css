@@ -34,7 +34,7 @@
     --cw-focus: var(--ds-focus);
     --cw-radius: 10px;
     --cw-radius-sm: 7px;
-    --cw-topbar-height: 48px;
+    --cw-topbar-height: var(--cp-topbar-h);
     --cw-crumb-height: 46px;
     --cw-gutter: clamp(18px, 3cqi, 48px);
     --cw-motion: 140ms cubic-bezier(.2, .65, .25, 1);

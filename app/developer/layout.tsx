@@ -20,6 +20,7 @@ import {
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/ui/NotificationBell";
+import { TopbarTitle } from "@/components/layout/Topbar";
 import { useBrand } from "@/lib/brand/client";
 import { useMounted } from "@/lib/use-mounted";
 
@@ -74,8 +75,10 @@ export default function DeveloperLayout({ children }: { children: React.ReactNod
         );
     }
 
+    const fillsScreen = ["/developer/mailbox", "/developer/tickets", "/developer/comms"].some((p) => pathname.startsWith(p));
+
     return (
-        <div className="min-h-screen bg-slate-100 flex">
+        <div className="min-h-screen bg-canvas flex">
             {/* Premium Sidebar */}
             <aside className="w-64 bg-inverse flex flex-col shadow-xl">
                 {/* Premium Brand Header */}
@@ -148,19 +151,17 @@ export default function DeveloperLayout({ children }: { children: React.ReactNod
             {/* Main Content */}
             <main className="flex-1 min-w-0 h-screen overflow-auto flex flex-col">
                 {/* Premium Header */}
-                <header className="bg-white/80 backdrop-blur-sm border-b border-slate-200/50 px-6 py-3 flex items-center justify-between sticky top-0 z-40">
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                        <span className="font-medium text-slate-900">Développeur</span>
-                        <span>/</span>
-                        <span className="capitalize">{pathname.split("/").pop()?.replace("-", " ")}</span>
+                <header className="cp-topbar" data-flush={fillsScreen || undefined}>
+                    <TopbarTitle>{NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(i.href + "/"))?.label ?? "Développeur"}</TopbarTitle>
+                    <div className="cp-topbar-actions">
+                        <NotificationBell />
                     </div>
-                    <NotificationBell />
                 </header>
                 {/* Main Content Area */}
-                {pathname.startsWith("/developer/mailbox") || pathname.startsWith("/developer/tickets") || pathname.startsWith("/developer/comms") ? (
+                {fillsScreen ? (
                     <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">{children}</div>
                 ) : (
-                    <div className="max-w-6xl mx-auto p-6 w-full">{children}</div>
+                    <div className="max-w-6xl mx-auto px-6 pb-6 pt-2 w-full">{children}</div>
                 )}
             </main>
         </div>

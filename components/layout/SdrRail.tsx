@@ -39,6 +39,7 @@ import {
 } from "@/components/icons";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { SidebarUserMenu } from "./SidebarUserMenu";
+import { TopbarTabs, TopbarTitle } from "./Topbar";
 import { useDockItems } from "./FloatingDock";
 import { useBrand } from "@/lib/brand/client";
 import { useQuery } from "@tanstack/react-query";
@@ -489,36 +490,21 @@ export function SdrRail({
  * as tabs (Agenda: Rappels, Mes RDV, Calendrier, Planning). Replaces the shared
  * top bar's breadcrumb, so each page keeps a visible title.
  */
-export function SdrSectionTabs() {
+export function SdrSectionTabs({ flush = false }: { flush?: boolean }) {
     const pathname = usePathname();
     const group = sdrRailGroupOf(pathname);
     if (!group || group.id === "appeler") return null;
-    const Icon = group.icon;
     return (
-        <div className="cp-sdr-section sticky top-0 z-30 flex h-[52px] shrink-0 items-center gap-5 border-b border-line-subtle bg-surface px-5 lg:px-6">
-            <p className="flex shrink-0 items-center gap-2 text-[15px] font-semibold text-ink">
-                <Icon size={18} strokeWidth={2} absoluteStrokeWidth className="text-ink-3" aria-hidden />
-                {group.label}
-            </p>
-            <nav aria-label={`Pages ${group.label}`} className="flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]">
-                {group.pages.map((p) => {
-                    const here = pathname === p.href || pathname.startsWith(`${p.href}/`);
-                    return (
-                        <Link
-                            key={p.href}
-                            href={p.href}
-                            aria-current={here ? "page" : undefined}
-                            className={cn(
-                                "relative flex shrink-0 items-center rounded-t-md px-3 text-[14px] transition-colors duration-150",
-                                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
-                                here ? "font-semibold text-ink shadow-[inset_0_-2px_0_var(--ds-ink)]" : "font-medium text-ink-3 hover:text-ink",
-                            )}
-                        >
-                            {p.label}
-                        </Link>
-                    );
-                })}
-            </nav>
+        <div className="cp-topbar" data-flush={flush || undefined}>
+            <TopbarTitle>{group.label}</TopbarTitle>
+            <TopbarTabs
+                label={`Pages ${group.label}`}
+                tabs={group.pages.map((p) => ({
+                    href: p.href,
+                    label: p.label,
+                    current: pathname === p.href || pathname.startsWith(`${p.href}/`),
+                }))}
+            />
         </div>
     );
 }

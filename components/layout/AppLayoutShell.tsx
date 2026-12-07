@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import type { UserRole } from "@prisma/client";
 import { SidebarProvider, useSidebar } from "./SidebarProvider";
 import { PermissionProvider } from "@/lib/permissions/PermissionProvider";
@@ -12,7 +13,8 @@ import { SdrRail, SdrSectionTabs, sdrRailGroupOf, useSdrRailOpen } from "./SdrRa
 import { SdrShellProvider } from "./SdrShellContext";
 import { CallingWorkspaceNav } from "@/components/sdr/CallingWorkspaceNav";
 import { SectionTabs } from "./SectionTabs";
-import { NavSection, getNavByRole, ROLE_CONFIG } from "@/lib/navigation/config";
+import { TopbarButton } from "./Topbar";
+import { NavSection, getNavByRole } from "@/lib/navigation/config";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { TodayTasksMenu } from "@/components/layout/TodayTasksMenu";
 import { TutorialLauncher } from "@/components/tutorials/TutorialLauncher";
@@ -73,7 +75,6 @@ function InnerLayout({
     const { isCollapsed, searchOpen, openSearch, closeSearch } = useSidebar();
 
     const userRole = session?.user?.role as UserRole | undefined;
-    const roleConfig = userRole ? ROLE_CONFIG[userRole] : null;
     const isSdrArea = userRole === "SDR" && pathname.startsWith("/sdr");
     // SDR, booker and BD work in their own shell: a 64 px rail, no shared top bar.
     const sdrShell =
@@ -86,6 +87,25 @@ function InnerLayout({
     const reportOpen = (sdrShell ? dailyReport.openedByUser : dailyReport.isOpen) && !callbackAlert;
     const reportOpened = useOpenedOnce(reportOpen);
     const searchOpened = useOpenedOnce(searchOpen);
+
+    // « Rafraîchir »: most pages load their own data, which router.refresh() does not touch.
+    // The page is mounted again and every query reloads; the shell (and a call in progress) stays.
+    const queryClient = useQueryClient();
+    const fetching = useIsFetching() > 0;
+    const [refreshKey, setRefreshKey] = useState(0);
+    const [refreshing, setRefreshing] = useState(false);
+    const refreshPage = () => {
+        setRefreshing(true);
+        setRefreshKey((k) => k + 1);
+        void queryClient.invalidateQueries();
+        router.refresh();
+    };
+    useEffect(() => {
+        if (!refreshing) return;
+        // Done when nothing loads any more; one slow background request does not keep it turning.
+        const id = setTimeout(() => setRefreshing(false), fetching ? 4000 : 600);
+        return () => clearTimeout(id);
+    }, [refreshing, fetching]);
 
     useEffect(() => {
         if (status === "loading") return;
@@ -203,7 +223,7 @@ function InnerLayout({
             {children}
         </SdrShellProvider>
     ) : (
-        children
+        <React.Fragment key={refreshKey}>{children}</React.Fragment>
     );
 
     // Email Hub (manager + SDR, inbox included): sidebar, but the hub owns its
@@ -235,8 +255,11 @@ function InnerLayout({
         // The manager's working views share the same frame (components/workspace).
         pathname === "/manager/prospection" || pathname === "/manager/lists";
 
-    const pathParts = pathname.split("/").filter(Boolean);
-    const rawPage = pathParts[pathParts.length - 1]?.replace(/-/g, " ") || "Dashboard";
+    const fillsScreen =
+        isEmailHub || isRdvPage || isTicketBoard || isPlanningBoard || isAssistantChat || isCallWorkspace || (sdrShell && pathname === "/sdr/action");
+
+    // Name of a page the menu does not list: the last readable word of its address, never a record id.
+    const rawPage = pathname.split("/").slice(2).filter((part) => part && !/\d/.test(part)).pop()?.replace(/-/g, " ") || "dashboard";
     const pageLabels: Record<string, string> = {
         dashboard: "Tableau de bord",
         prospection: "Appels",
@@ -246,13 +269,16 @@ function InnerLayout({
         team: "Performance",
         planning: "Planning",
         projects: "Projets",
+        notifications: "Notifications",
+        settings: "Paramètres",
+        profile: "Mon profil",
         emails: "Email Hub",
         assistant: brand.assistantName,
         agent: brand.agentName,
         appels: "Appels",
         focus: "Mode Focus",
     };
-    const currentPage = pageLabels[rawPage?.toLowerCase()] || rawPage;
+    const currentPage = pageLabels[rawPage.toLowerCase()] || rawPage.charAt(0).toUpperCase() + rawPage.slice(1);
 
     // « Nouveautés » are for the agency's team, never for its clients.
     const seesChangelog = !!userRole && userRole !== "CLIENT" && userRole !== "COMMERCIAL";
@@ -288,35 +314,21 @@ function InnerLayout({
                     sdrShell && pathname === "/sdr/action" && "cp-main-fill"
                 )}
             >
-                {!isAssistantChat && !sdrShell && <header className="cp-topbar">
-                    <div className="flex min-w-0 flex-1 items-center gap-3 pr-4">
-                        <MobileMenuButton />
-                        {["/sdr/action", "/sdr/focus", "/sdr/appels"].includes(pathname) ? <CallingWorkspaceNav /> : <SectionTabs
-                            navigation={navigation}
-                            fallback={{ root: roleConfig?.label || "App", current: currentPage }}
-                        />}
-                    </div>
+                {!isAssistantChat && !sdrShell && <header className="cp-topbar" data-flush={fillsScreen || undefined}>
+                    <MobileMenuButton />
+                    {["/sdr/action", "/sdr/focus", "/sdr/appels"].includes(pathname) ? (
+                        <CallingWorkspaceNav />
+                    ) : (
+                        <SectionTabs navigation={navigation} fallback={currentPage} />
+                    )}
 
-                    <div className="flex items-center gap-2">
-                        {(pathname.startsWith("/sdr") || pathname.startsWith("/manager")) && (
-                            <button
-                                type="button"
-                                className="workspace-action workspace-search-trigger"
-                                aria-label="Recherche rapide"
-                                aria-haspopup="dialog"
-                                aria-expanded={searchOpen}
-                                onClick={openSearch}
-                            >
-                                <Search aria-hidden="true" />
-                                <span className="hidden min-[1440px]:inline">Rechercher</span>
-                            </button>
-                        )}
+                    <div className="cp-topbar-actions">
                         {isSdrArea && dailyReport.status && (
                             <button
                                 type="button"
                                 onClick={dailyReport.open}
                                 className={cn(
-                                    "inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-lg border text-[11.5px] font-semibold transition-colors duration-150",
+                                    "mr-1.5 inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] border text-[13px] font-medium transition-colors duration-150",
                                     dailyReport.submitted
                                         ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
                                         : dailyReport.mustFill
@@ -337,30 +349,31 @@ function InnerLayout({
                                 {dailyReport.submitted ? "Retour du jour envoyé" : "Retour journée"}
                             </button>
                         )}
-                        {userRole === "MANAGER" && pathname.startsWith("/manager") && <TutorialLauncher />}
                         {userRole === "MANAGER" && <TodayTasksMenu />}
-                        <button
-                            type="button"
-                            onClick={() => router.refresh()}
-                            className="w-7.5 h-7.5 rounded-lg border border-line bg-white flex items-center justify-center text-ink-3 hover:text-ink hover:border-line-strong hover:bg-surface-2 transition-colors duration-150 shadow-2xs"
-                            title="Rafraîchir"
-                        >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                        </button>
+                        {userRole === "MANAGER" && pathname.startsWith("/manager") && <TutorialLauncher />}
+                        <TopbarButton label="Rafraîchir la page" onClick={refreshPage} className="max-sm:hidden">
+                            <RefreshCw className={cn(refreshing && "animate-spin motion-reduce:animate-none")} aria-hidden />
+                        </TopbarButton>
+                        {/* From 1024 px the sidebar's own search field is always on screen. */}
+                        {(pathname.startsWith("/sdr") || pathname.startsWith("/manager")) && (
+                            <TopbarButton label="Rechercher" aria-haspopup="dialog" aria-expanded={searchOpen} onClick={openSearch} className="lg:hidden">
+                                <Search aria-hidden />
+                            </TopbarButton>
+                        )}
                         <ChangelogLauncher />
                         <NotificationBell />
                     </div>
                 </header>}
                 {!isAssistantChat && !sdrShell && <ChangelogBanner />}
                 <div className="cp-call-space shrink-0" aria-hidden />
-                {showSdrTabs && <SdrSectionTabs />}
+                {showSdrTabs && <SdrSectionTabs flush={fillsScreen} />}
 
-                {isEmailHub || isRdvPage || isTicketBoard || isPlanningBoard || isAssistantChat || isCallWorkspace || (sdrShell && pathname === "/sdr/action") ? (
+                {fillsScreen ? (
                     // Email Hub & SAS RDV: fill remaining height, no outer padding wrapper, dedicated inner scroll
                     // SDR shell: no fixed height. <main> is a fixed-height flex column, so flex-1 takes
                     // exactly what the call island spacer and the section tabs leave: a computed height
                     // here overflowed by the spacer's 56 px and let the page scroll into blank space.
-                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={sdrShell ? undefined : { height: isAssistantChat ? '100dvh' : 'calc(100dvh - 48px - var(--softphone-dock-h, 0px))' }}>
+                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={sdrShell ? undefined : { height: isAssistantChat ? '100dvh' : 'calc(100dvh - var(--cp-topbar-h) - var(--softphone-dock-h, 0px))' }}>
 
                         {sdrChildren}
                     </div>
