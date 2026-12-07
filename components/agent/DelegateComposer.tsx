@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * « Déléguer une mission », in a right Sheet: a goal in plain French (with a
+ * « Déléguer une mission », in a drawer: a goal in plain French (with a
  * counter and starters), a scope (agency or one client), a budget preset
  * (MISSION_BUDGETS, as a RadioGroup of cards) and a dry-run switch.
  * Ctrl / ⌘ + Entrée launches. « Lancer » queues the mission and hands the new
@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Gauge, Loader2, Rocket, Telescope } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { AiMark } from "@/components/ui/AiMark";
+import { Drawer } from "@/components/ui/Drawer";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/shadcn/button";
@@ -19,7 +20,6 @@ import { Kbd, KbdGroup } from "@/components/ui/shadcn/kbd";
 import { Label } from "@/components/ui/shadcn/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/shadcn/radio-group";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/shadcn/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/shadcn/sheet";
 import { Switch } from "@/components/ui/shadcn/switch";
 import { Textarea } from "@/components/ui/shadcn/textarea";
 import { MISSION_BUDGETS, type CreateMissionBody } from "@/lib/assistant/api-contract";
@@ -59,24 +59,17 @@ export function DelegateComposer({
     onLaunched: (runId: string) => void;
 }) {
     return (
-        <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-            <SheetContent side="right" className="w-full gap-0 sm:max-w-lg">
-                <SheetHeader>
-                    <div className="flex items-center gap-3">
-                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-accent text-accent-fg shadow-2xs">
-                            <AiMark className="size-[18px]" aria-hidden />
-                        </span>
-                        <div className="min-w-0">
-                            <SheetTitle>Déléguer une mission</SheetTitle>
-                            <SheetDescription className="text-xs">
-                                {client ? `Pour ${client.name}` : "L’agent travaille en arrière-plan et te soumet ses propositions"}
-                            </SheetDescription>
-                        </div>
-                    </div>
-                </SheetHeader>
-                {open && <ComposerBody client={client ?? null} onClose={onClose} onLaunched={onLaunched} />}
-            </SheetContent>
-        </Sheet>
+        <Drawer
+            isOpen={open}
+            onClose={onClose}
+            size="md"
+            title="Déléguer une mission"
+            description={client ? `Pour ${client.name}` : "L’agent travaille en arrière-plan et te soumet ses propositions"}
+            bodyClassName="flex flex-col overflow-hidden p-0"
+            portal
+        >
+            <ComposerBody client={client ?? null} onClose={onClose} onLaunched={onLaunched} />
+        </Drawer>
     );
 }
 
@@ -123,7 +116,7 @@ function ComposerBody({ client, onClose, onLaunched }: { client: ClientOption | 
         <>
             <form
                 id={FORM_ID}
-                className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5"
+                className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 pb-1 pt-2"
                 onSubmit={(e) => {
                     e.preventDefault();
                     void launch();
@@ -249,7 +242,7 @@ function ComposerBody({ client, onClose, onLaunched }: { client: ClientOption | 
                     <Switch id="agent-delegate-dry" checked={dryRun} onCheckedChange={setDryRun} className="mt-0.5" />
                 </div>
             </form>
-            <SheetFooter className="mt-0 flex-row items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2 p-4">
                 <span className="hidden items-center gap-1.5 text-2xs text-ink-4 sm:inline-flex">
                     <KbdGroup>
                         <Kbd>Ctrl</Kbd>
@@ -266,7 +259,7 @@ function ComposerBody({ client, onClose, onLaunched }: { client: ClientOption | 
                         Lancer
                     </Button>
                 </div>
-            </SheetFooter>
+            </div>
         </>
     );
 }

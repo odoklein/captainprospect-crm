@@ -394,7 +394,7 @@
    get a token, always namespaced --sh-*.
    ============================================================================ */
 :root {
-    /* Scrim behind Dialog / AlertDialog / Sheet / Drawer (same as Modal.tsx). */
+    /* Scrim behind Dialog / AlertDialog (same as Modal.tsx). */
     --sh-scrim: color-mix(in oklab, var(--ds-ink) 45%, transparent);
     /* Skeleton shimmer: a light sweep over bg-surface-3, moved by animate-ds-shimmer. */
     --sh-shimmer: linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--ds-surface) 65%, transparent) 50%, transparent 100%);
@@ -416,9 +416,7 @@
     [class*="animate-in"],
     [class*="animate-out"],
     [class*="animate-accordion-"],
-    [class*="animate-collapsible-"],
-    [data-vaul-drawer],
-    [data-vaul-overlay] {
+    [class*="animate-collapsible-"] {
         animation: none !important;
     }
 }
@@ -1120,41 +1118,39 @@ textarea::placeholder {
     animation: slideInLeft 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* Floating drawer panels sit inset from the viewport edge, so they travel the
-   panel width plus that inset to start fully off-screen. */
+/* components/ui/Drawer.tsx (BoardUI): the panel starts 24px past its edge, so no
+   sliver shows before it moves, and sharpens from a 4px blur. Its exit is in JS. */
 @keyframes drawerFloatInRight {
-    from {
-        transform: translateX(calc(100% + 1.5rem));
-    }
-
-    to {
-        transform: translateX(0);
-    }
+    from { transform: translateX(calc(100% + 24px)); filter: blur(4px); }
 }
 
 @keyframes drawerFloatInLeft {
-    from {
-        transform: translateX(calc(-100% - 1.5rem));
-    }
+    from { transform: translateX(calc(-100% - 24px)); filter: blur(4px); }
+}
 
-    to {
-        transform: translateX(0);
-    }
+@keyframes drawerFadeIn {
+    from { opacity: 0; }
 }
 
 .animate-drawer-in-right {
-    animation: drawerFloatInRight 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+    animation: drawerFloatInRight 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .animate-drawer-in-left {
-    animation: drawerFloatInLeft 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+    animation: drawerFloatInLeft 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* A closing drawer is put back in the page for its exit: nothing in it replays. */
+.cp-drawer-leaving,
+.cp-drawer-leaving * {
+    animation: none !important;
+    pointer-events: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-
     .animate-drawer-in-right,
     .animate-drawer-in-left {
-        animation: none;
+        animation: drawerFadeIn 0.2s ease-out;
     }
 }
 
@@ -3099,46 +3095,6 @@ textarea::placeholder {
     .cp-main-expanded,
     .cp-main-collapsed {
         margin-left: 0 !important;
-    }
-}
-
-/* ============================================
-   SDR SCRIPT + ACTION DRAWERS SIDE BY SIDE
-   Script companion on the left, UnifiedActionDrawer on the right
-   (/sdr/action table view). From 900px they share the width instead
-   of overlapping: 0.75rem at each edge and between them (2.25rem).
-   Below 900px there is no room for two: the script opens on top and
-   each closes on its own.
-   ============================================ */
-
-@media (min-width: 900px) {
-    .sdr-drawer-pair-right,
-    .sdr-drawer-pair-left,
-    .sdr-drawer-solo-left {
-        --sdr-pair-right: min(56vw, 42rem);
-        --sdr-pair-left-max: 36rem;
-    }
-
-    .sdr-drawer-pair-right {
-        max-width: var(--sdr-pair-right);
-    }
-
-    .sdr-drawer-pair-left {
-        max-width: min(calc(100vw - var(--sdr-pair-right) - 2.25rem), var(--sdr-pair-left-max));
-    }
-
-    /* Alone, the script leaves most of the queue table readable. */
-    .sdr-drawer-solo-left {
-        max-width: min(46vw, var(--sdr-pair-left-max));
-    }
-}
-
-@media (min-width: 1536px) {
-    .sdr-drawer-pair-right,
-    .sdr-drawer-pair-left,
-    .sdr-drawer-solo-left {
-        --sdr-pair-right: 46rem;
-        --sdr-pair-left-max: 40rem;
     }
 }
 
@@ -6416,38 +6372,6 @@ body:has(.sdr-studio) {
 .sdr-event-top time { font-variant-numeric:tabular-nums; }
 .sdr-event-title { display:block; font-size:13px; font-weight:600; letter-spacing:-.01em; margin-top:5px; text-align:left; color:var(--ds-ink); }
 button.sdr-event-title:hover { text-decoration:underline; }
-
-/* ------------------------------------------------------------------
-   BoardUI data table look, shared by every <table className="bui-table">
-   and by components/ui/DataTable.tsx.
-   Source: BoardUI data table (MIT, (c) 2026 Mertcan Dundar Esmergul).
-   Kept: grey #f7f7f7 header band between two #ebebeb hairlines, sentence-case
-   tertiary header text, one hairline between rows, 10/12 cell padding.
-   Not forced: text alignment, widths, font size of cells (dense tables keep
-   theirs). Add .bui-table-dense to keep a table's own padding.
-   ------------------------------------------------------------------ */
-.bui-table { border-collapse: collapse; width: 100%; }
-.bui-table thead, .bui-table thead tr { background: transparent; box-shadow: none; }
-.bui-table th {
-    background-color: #f7f7f7;
-    color: #858585;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 20px;
-    letter-spacing: normal;
-    text-transform: none;
-    white-space: nowrap;
-    vertical-align: middle;
-    border-top: 1px solid #ebebeb;
-    border-bottom: 1px solid #ebebeb;
-}
-.bui-table:not(.bui-table-dense) th,
-.bui-table:not(.bui-table-dense) td { padding: 10px 12px; }
-.bui-table td { vertical-align: middle; border-bottom: 0; }
-.bui-table tbody > tr:not(:last-child) { border-bottom: 1px solid #ebebeb; }
-.bui-table tbody > tr { transition: background-color 0.15s; }
-.bui-table tbody > tr:hover:not([aria-current]):not([data-cursor]) { background-color: #fafafa; }
-.bui-table tbody > tr:last-child > td { border-bottom: 0; }
 .sdr-event-meta { display:flex; flex-wrap:wrap; align-items:center; gap:7px; color:var(--ds-ink-3); font-size:10px; margin-top:4px; }
 .sdr-event-meta>span { display:inline-flex; align-items:center; gap:3px; }
 .sdr-event-note { font-size:12px; color:var(--ds-ink-2); line-height:1.65; margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -6492,3 +6416,35 @@ button.sdr-event-title:hover { text-decoration:underline; }
 @media (prefers-reduced-motion: reduce) {
     [style*="uadSectionIn"], [style*="uadPulse"] { animation: none !important; }
 }
+
+/* ------------------------------------------------------------------
+   BoardUI data table look, shared by every <table className="bui-table">
+   and by components/ui/DataTable.tsx.
+   Source: BoardUI data table (MIT, (c) 2026 Mertcan Dundar Esmergul).
+   Kept: grey #f7f7f7 header band between two #ebebeb hairlines, sentence-case
+   tertiary header text, one hairline between rows, 10/12 cell padding.
+   Not forced: text alignment, widths, font size of cells (dense tables keep
+   theirs). Add .bui-table-dense to keep a table's own padding.
+   ------------------------------------------------------------------ */
+.bui-table { border-collapse: collapse; width: 100%; }
+.bui-table thead, .bui-table thead tr { background: transparent; box-shadow: none; }
+.bui-table th {
+    background-color: #f7f7f7;
+    color: #858585;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    vertical-align: middle;
+    border-top: 1px solid #ebebeb;
+    border-bottom: 1px solid #ebebeb;
+}
+.bui-table:not(.bui-table-dense) th,
+.bui-table:not(.bui-table-dense) td { padding: 10px 12px; }
+.bui-table td { vertical-align: middle; border-bottom: 0; }
+.bui-table tbody > tr:not(:last-child) { border-bottom: 1px solid #ebebeb; }
+.bui-table tbody > tr { transition: background-color 0.15s; }
+.bui-table tbody > tr:hover:not([aria-current]):not([data-cursor]) { background-color: #fafafa; }
+.bui-table tbody > tr:last-child > td { border-bottom: 0; }

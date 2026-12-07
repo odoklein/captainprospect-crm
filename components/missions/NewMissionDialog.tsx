@@ -11,7 +11,6 @@ import type { MissionStatusValue } from "@/lib/constants/missionStatus";
 import {
     X,
     Target,
-    MessageSquare,
     CheckCircle2,
     ChevronRight,
     ChevronLeft,
@@ -20,7 +19,6 @@ import {
     Linkedin,
     Calendar,
     Loader2,
-    Building2,
     FileText,
     ArrowRight,
     Check,
@@ -80,10 +78,10 @@ const CHANNEL_OPTIONS = [
 ];
 
 const STEPS = [
-    { id: 1, label: "Mission", icon: Building2, description: "Infos générales" },
-    { id: 2, label: "Stratégie", icon: Target, description: "ICP & Pitch" },
-    { id: 3, label: "Script", icon: MessageSquare, description: "Argumentaire" },
-    { id: 4, label: "Vérifier", icon: CheckCircle2, description: "Récapitulatif" },
+    { id: 1, label: "Mission", hint: "Nommez votre mission et choisissez le canal" },
+    { id: 2, label: "Stratégie", hint: "Définissez votre cible et votre argumentaire" },
+    { id: 3, label: "Script", hint: "Construisez votre script de prospection" },
+    { id: 4, label: "Vérifier", hint: "Vérifiez la configuration avant de créer votre mission" },
 ];
 
 const SCRIPT_SECTIONS = [
@@ -272,78 +270,82 @@ export function NewMissionDialog({ isOpen, onClose, onCreated, initialClientId }
     const channelOption = CHANNEL_OPTIONS.find(c => c.value === form.channel);
 
     return (
-        <Drawer isOpen={isOpen} onClose={() => { if (!isSubmitting) onClose(); }} title="Nouvelle mission" description={clientName ? `Client · ${clientName}` : "Préparer une mission"} size="xl" closeOnOverlay={false} closeOnEscape={!isSubmitting} showCloseButton={!isSubmitting} bodyClassName="p-0">
-            <div className="flex min-h-full flex-col bg-white">
-                {/* ── Header ─────────────────────────────────────────────── */}
-                <div className="relative overflow-hidden bg-teal-950 px-6 pt-5 pb-5 flex-shrink-0">
+        <Drawer
+            isOpen={isOpen}
+            onClose={() => { if (!isSubmitting) onClose(); }}
+            title={`Nouvelle mission${clientName ? ` pour ${clientName}` : ""}`}
+            description={STEPS[step - 1].hint}
+            size="xl"
+            closeOnOverlay={false}
+            closeOnEscape={!isSubmitting}
+            showCloseButton={!isSubmitting}
+            footer={
+                <div className="flex items-center justify-between gap-4">
+                    {/* Back */}
+                    <button
+                        type="button"
+                        onClick={step === 1 ? onClose : goBack}
+                        disabled={isSubmitting}
+                        className="flex items-center gap-2 h-10 px-5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-all"
+                    >
+                        <ChevronLeft className="w-4 h-4" />
+                        {step === 1 ? "Annuler" : "Retour"}
+                    </button>
 
-                    <div className="relative z-10">
-                        <div className="flex items-start justify-between mb-4">
-                            <div>
-                                <div className="flex items-center gap-2 mb-2">
-                                    <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center">
-                                        <Target className="w-3.5 h-3.5 text-primary-300" />
-                                    </div>
-                                    <span className="text-xs font-semibold text-primary-300 uppercase tracking-widest">Nouvelle mission</span>
-                                </div>
-                                <h2 className="text-lg font-semibold text-white">
-                                    {step === 1 && "Informations générales"}
-                                    {step === 2 && "Stratégie de prospection"}
-                                    {step === 3 && "Script d'appel"}
-                                    {step === 4 && "Récapitulatif"}
-                                </h2>
-                                <p className="text-sm text-slate-400 mt-0.5">
-                                    {step === 1 && "Nommez votre mission et choisissez le canal"}
-                                    {step === 2 && "Définissez votre cible et votre argumentaire"}
-                                    {step === 3 && "Construisez votre script de prospection"}
-                                    {step === 4 && "Vérifiez la configuration avant de créer votre mission"}
-                                </p>
-                            </div>
-
-                        </div>
-
-                        {/* Step indicator */}
-                        <div className="flex items-center gap-0">
-                            {STEPS.map((s, i) => {
-                                const done = step > s.id;
-                                const active = step === s.id;
-                                const StepIcon = s.icon;
-                                return (
-                                    <div key={s.id} className="flex items-center flex-1 last:flex-none">
-                                        <button
-                                            onClick={() => done ? (setDirection(s.id < step ? "back" : "forward"), setStep(s.id)) : undefined}
-                                            className={`flex items-center gap-2 ${done ? "cursor-pointer" : "cursor-default"}`}
-                                            disabled={isSubmitting || (!done && !active)}
-                                        >
-                                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all duration-300 text-xs font-bold ${done
-                                                    ? "bg-emerald-500 text-white"
-                                                    : active
-                                                        ? "bg-primary-500 text-white"
-                                                        : "bg-white/10 text-white/40"
-                                                }`}>
-                                                {done ? <Check className="w-4 h-4" /> : <StepIcon className="w-4 h-4" />}
-                                            </div>
-                                            <div className="hidden sm:block">
-                                                <p className={`text-xs font-semibold transition-colors ${active ? "text-white" : done ? "text-emerald-300" : "text-white/40"}`}>
-                                                    {s.label}
-                                                </p>
-                                                <p className={`text-[10px] transition-colors ${active ? "text-slate-400" : "text-white/25"}`}>{s.description}</p>
-                                            </div>
-                                        </button>
-                                        {i < STEPS.length - 1 && (
-                                            <div className={`flex-1 mx-3 h-px transition-all ${step > s.id ? "bg-emerald-500/50" : "bg-white/15"}`} />
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
+                    {/* Next / Submit */}
+                    {step < 4 ? (
+                        <button
+                            type="button"
+                            onClick={goNext}
+                            disabled={!stepValid(step)}
+                            className="flex items-center gap-2 h-10 px-6 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all shadow-sm"
+                        >
+                            Suivant
+                            <ChevronRight className="w-4 h-4" />
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={handleSubmit}
+                            disabled={isSubmitting}
+                            className="flex items-center gap-2 h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold transition-all shadow-sm"
+                        >
+                            {isSubmitting ? (
+                                <><Loader2 className="w-4 h-4 animate-spin" /> Création...</>
+                            ) : (
+                                <><Check className="w-4 h-4" /> Créer la mission</>
+                            )}
+                        </button>
+                    )}
                 </div>
-
+            }
+        >
+            {/* Steps: a done step is a way back to it. */}
+            <ol className="mb-5 flex gap-2">
+                {STEPS.map((s) => {
+                    const done = step > s.id;
+                    const active = step === s.id;
+                    return (
+                        <li key={s.id} className="min-w-0 flex-1">
+                            <button
+                                type="button"
+                                onClick={() => { setDirection("back"); setStep(s.id); }}
+                                disabled={isSubmitting || !done}
+                                aria-current={active ? "step" : undefined}
+                                className="block w-full text-left"
+                            >
+                                <span className={`block h-1 rounded-full transition-colors duration-300 ${done || active ? "bg-primary" : "bg-surface-3"}`} />
+                                <span className={`mt-2 flex items-center gap-1 truncate text-[12px] font-medium ${active ? "text-ink" : "text-ink-3"}`}>
+                                    {done && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                                    {s.label}
+                                </span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ol>
                 {/* ── Body ───────────────────────────────────────────────── */}
-                <div className="flex-1 overflow-y-auto">
-                    <div className="p-6">
-
+            <div>
                         {/* ── STEP 1: Mission basics ── */}
                         {step === 1 && (
                             <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
@@ -674,63 +676,6 @@ export function NewMissionDialog({ isOpen, onClose, onCreated, initialClientId }
                                 )}
                             </div>
                         )}
-                    </div>
-                </div>
-
-                {/* ── Footer ─────────────────────────────────────────────── */}
-                <div className="flex-shrink-0 border-t border-slate-100 bg-slate-50/80 sticky bottom-0 z-10 px-6 py-4 flex items-center justify-between gap-4">
-                    {/* Back */}
-                    <button
-                        type="button"
-                        onClick={step === 1 ? onClose : goBack}
-                        disabled={isSubmitting}
-                        className="flex items-center gap-2 h-10 px-5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-all"
-                    >
-                        <ChevronLeft className="w-4 h-4" />
-                        {step === 1 ? "Annuler" : "Retour"}
-                    </button>
-
-                    {/* Step pills */}
-                    <div className="flex items-center gap-1.5">
-                        {STEPS.map(s => (
-                            <div
-                                key={s.id}
-                                className={`rounded-full transition-all duration-300 ${step === s.id
-                                        ? "w-6 h-2 bg-primary-600"
-                                        : step > s.id
-                                            ? "w-2 h-2 bg-emerald-400"
-                                            : "w-2 h-2 bg-slate-200"
-                                    }`}
-                            />
-                        ))}
-                    </div>
-
-                    {/* Next / Submit */}
-                    {step < 4 ? (
-                        <button
-                            type="button"
-                            onClick={goNext}
-                            disabled={!stepValid(step)}
-                            className="flex items-center gap-2 h-10 px-6 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition-all shadow-sm"
-                        >
-                            Suivant
-                            <ChevronRight className="w-4 h-4" />
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={handleSubmit}
-                            disabled={isSubmitting}
-                            className="flex items-center gap-2 h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold transition-all shadow-sm"
-                        >
-                            {isSubmitting ? (
-                                <><Loader2 className="w-4 h-4 animate-spin" /> Création...</>
-                            ) : (
-                                <><Check className="w-4 h-4" /> Créer la mission</>
-                            )}
-                        </button>
-                    )}
-                </div>
             </div>
         </Drawer>
     );

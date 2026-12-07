@@ -2,13 +2,13 @@
 
 /**
  * The canvas slot beside a thread: one visual at full size. A side panel
- * beside the column from md up, a right-hand Sheet below; inside a compact
+ * beside the column from md up, a drawer below; inside a compact
  * embed (drawers) it covers the embed.
  */
 
 import { useSyncExternalStore } from "react";
 import type { StoredVisual } from "@/lib/assistant/visuals/spec";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
+import { Drawer } from "@/components/ui/Drawer";
 import { VisualCanvas } from "../visuals/VisualCanvas";
 
 const DESKTOP = "(min-width: 768px)";
@@ -60,12 +60,8 @@ export function Canvas({
     if (desktop) return <div className="relative w-[min(560px,46vw)] shrink-0 bg-surface">{canvas(true)}</div>;
 
     return (
-        <Sheet open onOpenChange={(open) => !open && onClose()}>
-            <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 sm:max-w-lg">
-                <SheetTitle className="sr-only">{visual.spec.title}</SheetTitle>
-                <SheetDescription className="sr-only">Visuel en grand, avec ses données.</SheetDescription>
-                {canvas(false)}
-            </SheetContent>
-        </Sheet>
+        <Drawer isOpen onClose={onClose} ariaLabel={visual.spec.title} showCloseButton={false} bodyClassName="p-0" portal>
+            {canvas(false)}
+        </Drawer>
     );
 }

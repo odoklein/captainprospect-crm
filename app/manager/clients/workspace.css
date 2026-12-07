@@ -1161,7 +1161,6 @@
 
 .cw-drawer-layer { font-family: var(--font-sans); }
 .cw-drawer-layer > [role="dialog"] { animation-duration: 200ms; }
-.cw-drawer-body { overscroll-behavior: contain; }
 
 @media (prefers-reduced-motion: reduce) {
     .manager-client-studio { --cw-motion: 0ms; }

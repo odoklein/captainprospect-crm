@@ -987,8 +987,9 @@ export function TicketWorkspace({
             </div>
             )}
 
+            {/* « Modifier » swaps the ticket for its form, then back: never two drawers at once. */}
             <TicketDrawer
-                isOpen={isDrawerOpen}
+                isOpen={isDrawerOpen && !isFormOpen}
                 onClose={() => setIsDrawerOpen(false)}
                 ticket={detail}
                 isLoading={isDetailLoading}

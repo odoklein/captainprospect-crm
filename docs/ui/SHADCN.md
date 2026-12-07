@@ -19,7 +19,7 @@ one new screen.**
 | `cn()` | `lib/utils.ts` (tailwind-merge already knows our radius/shadow/text tokens) |
 | `--sh-*` tokens, `tw-animate-css` import, reduced-motion rule | `app/globals.css`, section « SHADCN/UI LAYER » |
 
-Dependencies: `radix-ui` (unified package), `cmdk`, `vaul`,
+Dependencies: `radix-ui` (unified package), `cmdk`,
 `class-variance-authority`, `tw-animate-css`, plus the existing `clsx`,
 `tailwind-merge`, `lucide-react`.
 
@@ -75,9 +75,9 @@ Concentric radii: panel 16px with `p-1.5` → rows 10px; card 24px → inner til
 ## Components and our variants
 
 `accordion`, `alert-dialog`, `avatar`, `badge`, `button`, `card`, `checkbox`,
-`collapsible`, `command`, `context-menu`, `dialog`, `drawer` (vaul), `dropdown-menu`,
+`collapsible`, `command`, `context-menu`, `dialog`, `dropdown-menu`,
 `hover-card`, `input`, `kbd`, `label`, `popover`, `progress`, `radio-group`,
-`scroll-area`, `select`, `separator`, `sheet`, `skeleton`, `slider`, `switch`,
+`scroll-area`, `select`, `separator`, `skeleton`, `slider`, `switch`,
 `tabs`, `textarea`, `toggle`, `toggle-group`, `tooltip`.
 
 Additions on top of upstream (all optional, upstream usage still works):
@@ -97,32 +97,32 @@ Additions on top of upstream (all optional, upstream usage still works):
 Defaults that differ from upstream: `TooltipProvider` delay 300 ms (upstream 0);
 `SelectContent` `position="popper"` (opens under the trigger);
 `CommandDialog` `showCloseButton={false}` and French title/description; popover-family
-`sideOffset` 6; dialog/sheet headers are left-aligned. Every built-in aria text is
+`sideOffset` 6; dialog headers are left-aligned. Every built-in aria text is
 French (« Fermer »).
 
 ## Motion
 
 - Enter/exit use `tw-animate-css` (`data-[state=open]:animate-in fade-in-0 zoom-in-95
   slide-in-from-top-2`…), driven by Tailwind's `duration-*` and `ease-*`:
-  write `duration-150 ease-snappy` (overlays and sheets `duration-200`). Keep
+  write `duration-150 ease-snappy` (overlays `duration-200`). Keep
   durations 150–200 ms, ease `ease-snappy` (`--ease-snappy`); `ease-emphasized`
   only for large surfaces.
 - Height animations: `animate-accordion-down/up` (Accordion does it),
   `animate-collapsible-down/up` on a `CollapsibleContent` with `overflow-hidden`.
 - Reduced motion: `globals.css` turns off every `animate-in` / `animate-out` /
-  accordion / collapsible / vaul animation under `prefers-reduced-motion: reduce`.
+  accordion / collapsible animation under `prefers-reduced-motion: reduce`.
   Other transitions you add: prefix with `motion-safe:`.
 - No gradients (the skeleton sweep is the one functional exception), no emoji, no
   decorative motion.
 
 ## Notes for integrators
 
-- Radix components need a client boundary: every Radix/vaul/cmdk file starts with
+- Radix components need a client boundary: every Radix/cmdk file starts with
   `"use client"`. `button`, `badge`, `card`, `input`, `textarea`, `skeleton`, `kbd`
   are server-safe.
 - Each `Tooltip` brings its own provider (upstream behaviour); wrap a region in
   `<TooltipProvider>` only to share skip-delay between neighbours.
-- `Sheet` = desktop side/top panel (mobile rail, run details); `Drawer` = mobile
-  bottom sheet with drag-to-dismiss.
+- Side panels: always `Drawer` from `components/ui/Drawer.tsx` (BoardUI design), on
+  every screen size. The shadcn `Sheet` and `Drawer` were removed.
 - Importing `tw-animate-css` also activates the ~50 `animate-in …` class lists that
   older screens already carried (they were inert before): those popovers now fade in.

@@ -29,8 +29,8 @@ import {
   Filter,
   Check,
   RefreshCw,
-  X,
 } from "@/components/icons";
+import { Button, Drawer } from "@/components/ui";
 import type { BroadcastItemView } from "@/lib/broadcast/service";
 import {
   broadcastVariablesRegistry,
@@ -1008,110 +1008,77 @@ export default function ManagerBroadcastsHubPage() {
         </div>
       )}
 
-      {/* ──────────────── EDIT MODAL DRAWER ──────────────── */}
+      {/* ──────────────── EDIT DRAWER ──────────────── */}
       {editingBroadcast && (
-        <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/50 backdrop-blur-xs">
-          <div className="w-full max-w-3xl h-full bg-white shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
-            {/* Drawer Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Modifier : {editingBroadcast.name}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Éditeur sans code pour non-techniciens
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTargetBroadcastKey(editingBroadcast.key);
-                    setPreviewModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Aperçu
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTargetBroadcastKey(editingBroadcast.key);
-                    setTestModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Tester
-                </button>
-
-                <button
-                  onClick={() => setEditingBroadcast(null)}
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors ml-2"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {editSuccessMsg && (
-                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{editSuccessMsg}</span>
-                </div>
-              )}
-
-              <VisualEmailEditor
-                subject={editSubject}
-                onSubjectChange={setEditSubject}
-                blocks={editBlocks}
-                onBlocksChange={setEditBlocks}
-                rawHtml={editRawHtml}
-                onRawHtmlChange={setEditRawHtml}
-                variables={
-                  BROADCAST_VARIABLES_REGISTRY[editingBroadcast.key] ||
-                  BROADCAST_VARIABLES_REGISTRY.general ||
-                  []
-                }
-              />
-            </div>
-
-            {/* Drawer Footer */}
-            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 bg-slate-50">
-              <button
+        <Drawer
+          isOpen
+          onClose={() => setEditingBroadcast(null)}
+          size="xl"
+          title={`Modifier : ${editingBroadcast.name}`}
+          description="Éditeur sans code pour non-techniciens"
+          closeOnOverlay={false}
+          headerActions={
+            <>
+              <Button
                 type="button"
-                onClick={() => setEditingBroadcast(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl transition-colors"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setTargetBroadcastKey(editingBroadcast.key);
+                  setPreviewModalOpen(true);
+                }}
               >
+                <Eye className="w-3.5 h-3.5" />
+                Aperçu
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setTargetBroadcastKey(editingBroadcast.key);
+                  setTestModalOpen(true);
+                }}
+              >
+                <Send className="w-3.5 h-3.5" />
+                Tester
+              </Button>
+            </>
+          }
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingBroadcast(null)}>
                 Fermer
-              </button>
-
-              <button
-                type="button"
-                disabled={savingEdit || !editSubject.trim()}
-                onClick={handleSaveEdit}
-                className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-semibold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors"
-              >
-                {savingEdit ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    Enregistrement…
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    Enregistrer les modifications
-                  </>
-                )}
-              </button>
+              </Button>
+              <Button type="button" onClick={handleSaveEdit} disabled={!editSubject.trim()} isLoading={savingEdit}>
+                Enregistrer les modifications
+              </Button>
             </div>
+          }
+        >
+          <div className="space-y-6">
+            {editSuccessMsg && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{editSuccessMsg}</span>
+              </div>
+            )}
+
+            <VisualEmailEditor
+              subject={editSubject}
+              onSubjectChange={setEditSubject}
+              blocks={editBlocks}
+              onBlocksChange={setEditBlocks}
+              rawHtml={editRawHtml}
+              onRawHtmlChange={setEditRawHtml}
+              variables={
+                BROADCAST_VARIABLES_REGISTRY[editingBroadcast.key] ||
+                BROADCAST_VARIABLES_REGISTRY.general ||
+                []
+              }
+            />
           </div>
-        </div>
+        </Drawer>
       )}
 
       {/* ──────────────── LIVE PREVIEW MODAL ──────────────── */}

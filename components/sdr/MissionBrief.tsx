@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpenText, X } from "@/components/icons";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/shadcn";
+import { Drawer } from "@/components/ui/Drawer";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
 import { BriefText, briefUpdatedLabel, missionBriefKey, type MissionBriefPayload } from "@/components/missions/brief/BriefText";
@@ -147,25 +147,22 @@ export function BriefSheet({
     const text = brief?.brief?.trim() ?? "";
     const updated = briefUpdatedLabel(brief?.updatedAt ?? null, brief?.updatedBy ?? null);
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="right" className="w-full gap-0 sm:max-w-xl">
-                <SheetHeader className="gap-1 px-6 pb-5 pt-6">
-                    <p className="text-[13px] font-medium text-ink-3">Brief de la mission</p>
-                    <SheetTitle className="text-[20px] tracking-[-0.02em] text-balance">{missionName}</SheetTitle>
-                    <SheetDescription className="text-[13px]">{updated ?? "Écrit par votre manager pour cette mission."}</SheetDescription>
-                </SheetHeader>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
-                    {text ? (
-                        <BriefText text={text} className="max-w-[65ch]" />
-                    ) : (
-                        <div className="flex flex-col items-center rounded-card border border-dashed border-line px-6 py-10 text-center">
-                            <BookOpenText size={28} strokeWidth={1.5} absoluteStrokeWidth className="text-ink-4" aria-hidden />
-                            <p className="mt-3 text-[15px] font-semibold text-ink">Pas encore de brief</p>
-                            <p className="mt-1 max-w-[36ch] text-[14px] text-ink-3 text-pretty">Votre manager ne l&apos;a pas encore écrit pour cette mission.</p>
-                        </div>
-                    )}
+        <Drawer
+            isOpen={open}
+            onClose={() => onOpenChange(false)}
+            title={`Brief de la mission ${missionName}`}
+            description={updated ?? "Écrit par votre manager pour cette mission."}
+            portal
+        >
+            {text ? (
+                <BriefText text={text} className="max-w-[65ch]" />
+            ) : (
+                <div className="flex flex-col items-center rounded-panel border border-dashed border-line px-6 py-10 text-center">
+                    <BookOpenText size={28} strokeWidth={1.5} absoluteStrokeWidth className="text-ink-4" aria-hidden />
+                    <p className="mt-3 text-[15px] font-semibold text-ink">Pas encore de brief</p>
+                    <p className="mt-1 max-w-[36ch] text-[14px] text-ink-3 text-pretty">Votre manager ne l&apos;a pas encore écrit pour cette mission.</p>
                 </div>
-            </SheetContent>
-        </Sheet>
+            )}
+        </Drawer>
     );
 }

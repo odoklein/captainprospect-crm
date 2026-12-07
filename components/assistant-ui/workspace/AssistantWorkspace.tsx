@@ -22,7 +22,7 @@ import { useFolders, useThreadActions } from "@/lib/assistant/client/thread-hook
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/shadcn/button";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/shadcn/sheet";
+import { Drawer } from "@/components/ui/Drawer";
 import { TooltipProvider } from "@/components/ui/shadcn/tooltip";
 import { FolderHome } from "./folder/FolderHome";
 import { CommandPalette } from "./CommandPalette";
@@ -247,14 +247,20 @@ function WorkspaceShell() {
                 )}
             </aside>
 
-            {/* Rail as a left Sheet (< md) */}
-            <Sheet open={mobileRail} onOpenChange={setMobileRail}>
-                <SheetContent side="left" showCloseButton={false} className="w-[min(300px,86vw)] gap-0 bg-surface-2 p-0 pt-[env(safe-area-inset-top)] md:hidden">
-                    <SheetTitle className="sr-only">Navigation Captain AI</SheetTitle>
-                    <SheetDescription className="sr-only">Dossiers, clients et conversations.</SheetDescription>
-                    <Rail {...railProps} mobile onCollapse={closeMobile} />
-                </SheetContent>
-            </Sheet>
+            {/* Rail as a left drawer (< md) */}
+            <Drawer
+                isOpen={mobileRail}
+                onClose={closeMobile}
+                side="left"
+                size="sm"
+                ariaLabel="Navigation Captain AI"
+                showCloseButton={false}
+                className="w-[86vw] bg-surface-2 md:hidden"
+                bodyClassName="p-0"
+                portal
+            >
+                <Rail {...railProps} mobile onCollapse={closeMobile} />
+            </Drawer>
 
             <main className="flex min-w-0 flex-1 flex-col bg-surface">
                 {conversationId || isDraft ? (

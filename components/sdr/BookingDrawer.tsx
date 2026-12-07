@@ -1,14 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { createPortal } from "react-dom";
-import { useToast, DRAWER_BACKDROP_CLASS, DRAWER_PANEL_SURFACE_CLASS } from "@/components/ui";
+import { Drawer, useToast } from "@/components/ui";
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
-import { useDialogPortalTarget } from "@/components/ui/useDialogPortalTarget";
 import {
     Loader2,
     Calendar,
-    X,
     Mail,
     Phone,
     Building2,
@@ -563,7 +560,6 @@ export function BookingDrawer({
     preferredInterlocuteurId,
     preferredInterlocuteurIds,
 }: BookingDrawerProps) {
-    const portalTarget = useDialogPortalTarget(isOpen);
     const { success, error: showError } = useToast();
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -888,7 +884,7 @@ export function BookingDrawer({
         onClose();
     }, [onBookingSuccess, onClose, confirmedBooking]);
 
-    if (!portalTarget) return null;
+    if (!isOpen) return null;
 
     // Build display name for typewriter
     const displayName = contactInfo?.firstName || contactInfo?.lastName
@@ -903,37 +899,19 @@ export function BookingDrawer({
     // A physical RDV holds `onBookingSuccess` until the SDR leaves its confirmation.
     const handleDismiss = confirmedBooking?.meetingType === "PHYSIQUE" ? finishBooking : onClose;
 
-    return createPortal(
-        <>
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4">
-                <div className={cn("absolute inset-0", DRAWER_BACKDROP_CLASS)} onClick={handleDismiss} aria-hidden="true" />
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={`Planifier un RDV avec ${contactName}`}
-                    className={cn("relative flex h-full max-h-[92dvh] w-full max-w-[1440px] flex-col", DRAWER_PANEL_SURFACE_CLASS)}
-                >
-                    {/* Header: icon left, title centered, close right (equal outer columns) */}
-                    <div className="grid shrink-0 grid-cols-[minmax(2.5rem,1fr)_minmax(0,auto)_minmax(2.5rem,1fr)] items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-200 bg-primary-600 text-white">
-                        <div className="flex items-center justify-start">
-                            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-                                <CalendarCheck className="w-5 h-5" />
-                            </div>
-                        </div>
-                        <div className="min-w-0 max-w-full text-center">
-                            <h2 className="truncate text-base font-semibold">Planifier un rendez-vous</h2>
-                            <p className="truncate text-xs text-primary-100 mt-0.5">
-                                {contactName}
-                                {contactInfo?.companyName ? ` — ${contactInfo.companyName}` : ""}
-                            </p>
-                        </div>
-                        <div className="flex items-center justify-end">
-                            <button onClick={handleDismiss} aria-label="Fermer" className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-                    </div>
-
+    return (
+        <Drawer
+            isOpen
+            onClose={handleDismiss}
+            size="full"
+            className="max-w-[1440px]"
+            title="Planifier un rendez-vous"
+            description={[contactName, contactInfo?.companyName].filter(Boolean).join(", ")}
+            ariaLabel={`Planifier un RDV avec ${contactName}`}
+            headerLeft={<CalendarCheck className="size-4 text-ink-3" aria-hidden />}
+            bodyClassName="flex flex-col p-0 lg:overflow-hidden"
+            portal
+        >
                     {confirmedBooking && (
                         <BookingConfirmation
                             booking={confirmedBooking}
@@ -1348,10 +1326,7 @@ export function BookingDrawer({
                             )}
                         </div>
                     </div>
-                </div>
-            </div>
-        </>,
-        portalTarget,
+        </Drawer>
     );
 }
 

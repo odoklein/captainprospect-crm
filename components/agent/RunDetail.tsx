@@ -1,8 +1,7 @@
 "use client";
 
 /**
- * One agent run, live. A right Sheet on desktop, a full-height bottom Drawer
- * on mobile; the run id lives in the caller's state (`?run=` on the agent
+ * One agent run, live, in a drawer; the run id lives in the caller's state (`?run=` on the agent
  * screen), so a run can be linked to. Polls every 3 s while the run is
  * queued or running (useAgentRun stops by itself after), and shows: the live
  * status, the budget burn, the plan as a checklist, the steps as a timeline
@@ -15,11 +14,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Ban, Bot, CheckCircle2, Circle, Download, Loader2, MessageSquare, TriangleAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/shadcn/button";
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/shadcn/drawer";
 import { Progress } from "@/components/ui/shadcn/progress";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/shadcn/sheet";
 import { Skeleton } from "@/components/ui/shadcn/skeleton";
 import { downloadRunReportPdf } from "@/lib/assistant/client/export";
 import type { AgentRunCard, AgentRunDetail, AgentStepItem } from "@/lib/assistant/api-contract";
@@ -51,18 +49,15 @@ import {
     StepStatusIcon,
     stagger,
     TriggerTag,
-    useMediaQuery,
     useNow,
 } from "./shared";
 
 export function RunDetail({ runId, onClose }: { runId: string | null; onClose: () => void }) {
-    const desktop = useMediaQuery("(min-width: 768px)", null);
     const { data: run, error, isLoading, mutate } = useAgentRun(runId);
     const toast = useToast();
     const [cancelling, setCancelling] = useState(false);
     const [exporting, setExporting] = useState(false);
     const live = isLiveStatus(run?.status);
-    const open = runId !== null;
 
     // A run that just settled refreshes the lists behind the panel.
     const previous = useRef<string | null>(null);
@@ -137,55 +132,18 @@ export function RunDetail({ runId, onClose }: { runId: string | null; onClose: (
         </div>
     ) : null;
 
-    const heading = (titleNode: ReactNode, descriptionNode: ReactNode) => (
-        <div className="flex min-w-0 items-start gap-3">
-            <span
-                className={cn(
-                    "mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-[12px] border",
-                    live ? "border-accent-200 bg-accent-soft text-accent-soft-ink" : "border-line bg-surface-2 text-ink-3",
-                )}
-            >
-                {live ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden /> : <Bot className="size-4" aria-hidden />}
-            </span>
-            <div className="min-w-0 flex-1 space-y-1">
-                {run && <RunStatusBadge status={run.status} />}
-                {titleNode}
-                {descriptionNode}
-            </div>
-        </div>
-    );
-
-    if (desktop === null) return null;
-
-    if (desktop) {
-        return (
-            <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-                <SheetContent side="right" className="w-full gap-0 sm:max-w-xl">
-                    <SheetHeader>
-                        {heading(
-                            <SheetTitle className="line-clamp-2">{title}</SheetTitle>,
-                            <SheetDescription className="text-xs">{description}</SheetDescription>,
-                        )}
-                    </SheetHeader>
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{body}</div>
-                    {footer && <SheetFooter className="mt-0">{footer}</SheetFooter>}
-                </SheetContent>
-            </Sheet>
-        );
-    }
-
     return (
-        <Drawer open={open} onOpenChange={(o) => !o && onClose()}>
-            <DrawerContent className="data-[vaul-drawer-direction=bottom]:h-[96dvh] data-[vaul-drawer-direction=bottom]:max-h-[96dvh]">
-                <DrawerHeader className="border-b border-line-subtle text-left">
-                    {heading(
-                        <DrawerTitle className="line-clamp-2 text-left">{title}</DrawerTitle>,
-                        <DrawerDescription className="text-left text-xs">{description}</DrawerDescription>,
-                    )}
-                </DrawerHeader>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">{body}</div>
-                {footer && <DrawerFooter className="border-t border-line-subtle">{footer}</DrawerFooter>}
-            </DrawerContent>
+        <Drawer
+            isOpen={runId !== null}
+            onClose={onClose}
+            title={title}
+            description={description}
+            headerLeft={live ? <Loader2 className="size-4 text-accent motion-safe:animate-spin" aria-hidden /> : <Bot className="size-4 text-ink-3" aria-hidden />}
+            headerActions={run ? <RunStatusBadge status={run.status} /> : undefined}
+            footer={footer}
+            portal
+        >
+            {body}
         </Drawer>
     );
 }

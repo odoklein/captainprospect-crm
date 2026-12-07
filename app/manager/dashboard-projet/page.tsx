@@ -698,7 +698,7 @@ export default function DashboardProjetPage() {
                 size="lg"
             >
                 {assistantFor && (
-                    <div className="h-[calc(100vh-190px)]">
+                    <div className="h-full">
                         <AssistantProjetPanel
                             key={assistantFor.missionId}
                             fixedClientId={assistantFor.clientId}

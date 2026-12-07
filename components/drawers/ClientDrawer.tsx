@@ -740,13 +740,13 @@ export function ClientDrawer({
 
     const Header = (
         <DrawerHeader
-            className="!px-4 sm:!px-6"
+            className="items-center sm:px-6"
             onClose={onClose}
             title={
                 <InlineText
                     value={client.name}
                     onSave={(v) => saveField({ name: v })}
-                    valueClassName="text-center text-base font-semibold !text-slate-900"
+                    valueClassName="text-[15px] font-medium !text-slate-900"
                     className="!mb-0 [&_button]:!mx-0"
                 />
             }
@@ -1798,11 +1798,13 @@ export function ClientDrawer({
                 onClose={onClose}
                 size="full"
                 showCloseButton={false}
+                ariaLabel={`Client ${client.name}`}
+                bodyClassName="p-0"
                 className={isExpanded ? "!max-w-[95vw]" : "!max-w-[1180px]"}
             >
                 {activeMissionId ? (
                     /* Drill-down: the mission workspace takes over the drawer body */
-                    <div className="-m-6 flex flex-col h-full">
+                    <div className="flex h-full flex-col">
                         <DrawerHeader
                             onClose={onClose}
                             title={missions.find((m) => m.id === activeMissionId)?.name ?? "Mission"}
@@ -1839,7 +1841,7 @@ export function ClientDrawer({
                         </div>
                     </div>
                 ) : (
-                    <div className="-m-6 flex flex-col h-full">
+                    <div className="flex h-full flex-col">
                         {Header}
 
                         <div className="sticky top-0 z-10 px-6 bg-white border-b border-slate-100">

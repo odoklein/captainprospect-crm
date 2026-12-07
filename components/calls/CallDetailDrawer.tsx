@@ -203,14 +203,10 @@ function CallDetailBody({
 export function CallDetailDrawer({ apiBase = "/api/manager/calls", target, onClose, onOpenCall, highlight, resolveStatus }: DetailProps) {
     const { d, error, who } = useCallDetail(apiBase, target);
     return (
-        <Drawer isOpen={Boolean(target)} onClose={onClose} size="lg" title={d ? <ProspectIdentity name={d.contact?.name} company={d.company?.name ?? who} role={d.contact?.title} website={d.company?.website} compact /> : "Appel"}>
+        <Drawer isOpen={Boolean(target)} onClose={onClose} size="lg" title={d ? <ProspectIdentity name={d.contact?.name} company={d.company?.name ?? who} role={d.contact?.title} website={d.company?.website} compact /> : "Appel"} ariaLabel={`Appel ${who ?? ""}`.trim()} bodyClassName="p-0">
             {!d && !error && <DetailSkeleton />}
             {error && <p className="p-6 text-[13px] text-danger-ink">{error}</p>}
-            {d && (
-                <div className="-m-6">
-                    <CallDetailBody d={d} highlight={highlight} resolveStatus={resolveStatus} onOpenCall={onOpenCall} />
-                </div>
-            )}
+            {d && <CallDetailBody d={d} highlight={highlight} resolveStatus={resolveStatus} onOpenCall={onOpenCall} />}
         </Drawer>
     );
 }

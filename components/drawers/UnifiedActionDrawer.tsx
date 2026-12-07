@@ -190,7 +190,7 @@ interface UnifiedActionDrawerProps {
     onValidateAndNext?: () => void;
     onContactSelect?: (contactId: string) => void;
     onBookingDialogOpenChange?: (isOpen: boolean) => void;
-    /** When the Allo call-picker modal opens, parent can hide overlapping UI (e.g. ScriptCompanionDrawer). */
+    /** When the Allo call-picker modal opens, parent can hide overlapping UI. */
     onAlloDialogOpenChange?: (isOpen: boolean) => void;
     /** The integrated-phone call this drawer qualifies: the saved outcome is linked to it exactly. */
     telephonyCallId?: string | null;

@@ -37,7 +37,7 @@ import { useCallQualified } from "@/components/telephony/PostCallSuggestion";
 import { Badge, Button, EmptyState, DataTable, useToast, TableSkeleton, Modal } from "@/components/ui";
 import type { Column } from "@/components/ui/DataTable";
 import dynamic from "next/dynamic";
-import { ScriptCompanionContent } from "@/components/sdr/ScriptCompanionDrawer";
+import { ScriptCompanionContent } from "@/components/sdr/ScriptCompanion";
 import { AlreadyContactedModal, type AlreadyContactedInfo } from "@/components/sdr/AlreadyContactedModal";
 import { ActionQueueToolbar, ContextSelect } from "@/components/sdr/ActionQueueToolbar";
 import { LastExchangeCell, NextStepCell, OpenCell, PhoneCell, ProspectCell } from "@/components/sdr/queue/QueueCells";

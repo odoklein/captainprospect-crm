@@ -96,7 +96,7 @@ export function Tabs({
     }
 
     return (
-        <div role="tablist" onKeyDown={onKeyDown} className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}>
+        <div role="tablist" onKeyDown={onKeyDown} className={cn("flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]", className)}>
             {tabs.map((tab, i) => {
                 const active = activeTab === tab.id;
                 return (

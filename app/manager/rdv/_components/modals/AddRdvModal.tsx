@@ -369,10 +369,18 @@ export function AddRdvModal({ isOpen, onClose, onSuccess }: AddRdvModalProps) {
   const defaultDatetime = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   defaultDatetime.setMinutes(0, 0, 0);
 
+  // The client's calendar takes the form's place, then gives it back (the form state lives here).
+  const bookingOpen =
+    isOpen &&
+    showBookingDrawer &&
+    contactMode === "existing" && !!contactId &&
+    companyMode === "existing" && !!companyId &&
+    (!!clientBookingUrl || clientInterlocuteurs.some(i => i.bookingLinks?.length > 0));
+
   return (
     <>
     <Modal
-      isOpen={isOpen}
+      isOpen={isOpen && !bookingOpen}
       onClose={() => !saving && onClose()}
       title="Ajouter un RDV"
       size="lg"
@@ -768,10 +776,7 @@ export function AddRdvModal({ isOpen, onClose, onSuccess }: AddRdvModalProps) {
         </ModalFooter>
     </Modal>
 
-    {showBookingDrawer && 
-     contactMode === "existing" && contactId &&
-     companyMode === "existing" && companyId &&
-     (clientBookingUrl || clientInterlocuteurs.some(i => i.bookingLinks?.length > 0)) && (
+    {bookingOpen && (
       <BookingDrawer
         isOpen={showBookingDrawer}
         onClose={() => setShowBookingDrawer(false)}

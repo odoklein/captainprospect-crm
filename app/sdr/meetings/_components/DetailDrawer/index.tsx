@@ -30,7 +30,6 @@ export function DetailDrawer({ meeting, drawer, isSaving, isCancelling, onClose,
             title="Fiche du rendez-vous"
             description={formatScheduledDate(meeting)}
             size="xl"
-            headerCentered
             footer={
                 <div className="flex items-center justify-between gap-4 w-full">
                     <Button variant="ghost" onClick={onClose}>

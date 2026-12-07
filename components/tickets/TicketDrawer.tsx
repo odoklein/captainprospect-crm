@@ -103,6 +103,7 @@ export function TicketDrawer({
                 onClose={onClose}
                 size="xl"
                 title={ticket ? `${formatTicketRef(ticket.number)} · ${ticket.title}` : "Ticket"}
+                bodyClassName="p-0"
             >
                 {isLoading && !ticket ? (
                     <LoadingState />
@@ -111,7 +112,7 @@ export function TicketDrawer({
                 ) : (
                     <div className="flex h-full min-h-0 flex-col">
                         {/* Status line + every action the ticket has */}
-                        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-2 bg-surface px-4 pb-3 pt-1">
                             <TicketStatusBadge status={ticket.status} />
                             <TicketPriorityBadge priority={ticket.priority} />
                             <TicketCategoryBadge category={ticket.category} />
@@ -168,7 +169,7 @@ export function TicketDrawer({
 
                         {/* Thread and details are both full surfaces — tabs rather than a
                             cramped split, since the drawer is already narrower than the page. */}
-                        <div className="flex gap-1 border-b border-slate-200 bg-slate-50 px-4">
+                        <div className="flex gap-1 border-b border-line-subtle px-2">
                             {([
                                 { id: "thread" as const, label: "Discussion", icon: MessageSquare },
                                 { id: "details" as const, label: "Détails & checklist", icon: SlidersHorizontal },

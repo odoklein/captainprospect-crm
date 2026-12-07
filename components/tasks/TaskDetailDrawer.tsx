@@ -296,17 +296,42 @@ export function TaskDetailDrawer({
     const subtasksTotal = task?.subtasks?.length || 0;
 
     return (
-        <Drawer isOpen={isOpen} onClose={onClose} size="xl" title="">
+        <Drawer
+            isOpen={isOpen}
+            onClose={onClose}
+            size="xl"
+            ariaLabel={task ? `Tâche ${task.title}` : "Tâche"}
+            description={task?.project?.name}
+            title={
+                !task ? "Tâche" : editingTitle ? (
+                    <input
+                        autoFocus
+                        aria-label="Titre de la tâche"
+                        value={titleValue}
+                        onChange={(e) => setTitleValue(e.target.value)}
+                        onBlur={saveTitle}
+                        onKeyDown={(e) => e.key === "Enter" && saveTitle()}
+                        className="w-full border-b-2 border-primary-400 bg-transparent py-1 text-[15px] font-medium leading-5 text-ink outline-none"
+                    />
+                ) : (
+                    <h2 className="font-sans text-[15px] font-medium leading-5 text-ink">
+                        <button type="button" onClick={() => setEditingTitle(true)} title="Modifier le titre" className="w-full cursor-text py-1 text-left hover:text-primary-700">
+                            {task.title}
+                        </button>
+                    </h2>
+                )
+            }
+        >
             {loading || !task ? (
                 <div className="flex items-center justify-center h-64">
                     <Loader2 className="w-6 h-6 animate-spin text-primary-500" />
                 </div>
             ) : (
-                <div className="flex flex-col h-full">
+                <div className="flex min-h-full flex-col">
                     {/* Header */}
-                    <div className="px-1 pb-4 border-b border-slate-200">
+                    <div>
                         {/* Status & Priority row */}
-                        <div className="flex items-center gap-2 mb-3">
+                        <div className="flex items-center gap-2">
                             <select
                                 value={task.status}
                                 onChange={(e) => updateTask({ status: e.target.value })}
@@ -331,40 +356,16 @@ export function TaskDetailDrawer({
                                     <option key={p.value} value={p.value}>{p.label}</option>
                                 ))}
                             </select>
-                            {task.project && (
-                                <span className="text-xs text-slate-500 ml-auto">
-                                    {task.project.name}
-                                </span>
-                            )}
                         </div>
-
-                        {/* Title */}
-                        {editingTitle ? (
-                            <input
-                                autoFocus
-                                value={titleValue}
-                                onChange={(e) => setTitleValue(e.target.value)}
-                                onBlur={saveTitle}
-                                onKeyDown={(e) => e.key === "Enter" && saveTitle()}
-                                className="w-full text-lg font-semibold text-slate-900 bg-transparent border-b-2 border-primary-400 outline-none pb-1"
-                            />
-                        ) : (
-                            <h2
-                                onClick={() => setEditingTitle(true)}
-                                className="text-lg font-semibold text-slate-900 cursor-text hover:text-primary-700 transition-colors"
-                            >
-                                {task.title}
-                            </h2>
-                        )}
                     </div>
 
                     {/* Tabs */}
-                    <div className="px-1 pt-3">
+                    <div className="pt-3">
                         <Tabs tabs={tabs} activeTab={activeTab} onTabChange={setActiveTab} />
                     </div>
 
                     {/* Tab content */}
-                    <div className="flex-1 overflow-y-auto px-1 py-4">
+                    <div className="flex-1 py-4">
                         {/* ---- DETAILS TAB ---- */}
                         {activeTab === "details" && (
                             <div className="space-y-5">

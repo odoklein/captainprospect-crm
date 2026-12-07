@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Drawer, Button, useToast } from "@/components/ui";
+import { Button, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { ScriptReader } from "@/components/sdr/ScriptReader";
 import type { ScriptVars } from "@/lib/sdr-queue/script-fill";
@@ -10,16 +10,6 @@ import {
     sdrScriptCompanionCampaignsKey,
     sdrScriptCompanionDataKey,
 } from "@/lib/query-keys";
-
-interface ScriptCompanionDrawerProps {
-    isOpen: boolean;
-    onClose: () => void;
-    missionId?: string;
-    missionName?: string;
-    /** Campaign resolved for the row being worked (list strategy, else mission default).
-     *  When set, it wins over the mission's first active campaign. */
-    campaignId?: string | null;
-}
 
 type ScriptTabId = "base" | "additional" | "ai";
 
@@ -42,29 +32,6 @@ type CompanionData = {
     defaultTab: "base" | "additional" | "ai";
 };
 
-export function ScriptCompanionDrawer({
-    isOpen,
-    onClose,
-    missionId,
-    missionName,
-    campaignId,
-}: ScriptCompanionDrawerProps) {
-    return (
-        <Drawer
-            isOpen={isOpen}
-            onClose={onClose}
-            title="Script de campagne"
-            description={missionName ? `Mission : ${missionName}` : undefined}
-            size="lg"
-            side="left"
-            closeOnOverlay={false}
-            modal={false}
-        >
-            <ScriptCompanionContent active={isOpen} missionId={missionId} campaignId={campaignId} />
-        </Drawer>
-    );
-}
-
 const SCRIPT_TABS: { id: ScriptTabId; label: string }[] = [
     { id: "base", label: "Script" },
     { id: "additional", label: "Additionnel" },
@@ -73,8 +40,7 @@ const SCRIPT_TABS: { id: ScriptTabId; label: string }[] = [
 
 /**
  * The campaign script (base, the team's shared additions, the AI version).
- * Rendered in the script drawer, and as the « Script » tab of the docked
- * action pane.
+ * Rendered as the « Script » tab of the docked action pane.
  */
 export function ScriptCompanionContent({
     active = true,
