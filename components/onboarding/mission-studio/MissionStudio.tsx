@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -323,10 +324,10 @@ export function MissionStudio({ mission }: { mission?: StudioMission | null }) {
                 {errors.channels && <p className="ms-error" id="ms-err-channels" role="alert">{errors.channels}</p>}
                 <div className="ms-pair">
                     <Field id="startDate" label="Début souhaité" error={errors.startDate}>
-                        <input id="ms-field-startDate" className="ms-input" type="date" value={state.startDate} onChange={(e) => set("startDate", e.target.value)} aria-invalid={Boolean(errors.startDate)} />
+                        <DateInput id="ms-field-startDate" className="ms-input" value={state.startDate} onChange={(e) => set("startDate", e.target.value)} aria-invalid={Boolean(errors.startDate)} />
                     </Field>
                     <Field id="endDate" label="Fin souhaitée" error={errors.endDate}>
-                        <input id="ms-field-endDate" className="ms-input" type="date" min={state.startDate || undefined} value={state.endDate} onChange={(e) => set("endDate", e.target.value)} aria-invalid={Boolean(errors.endDate)} />
+                        <DateInput id="ms-field-endDate" className="ms-input" min={state.startDate || undefined} value={state.endDate} onChange={(e) => set("endDate", e.target.value)} aria-invalid={Boolean(errors.endDate)} />
                     </Field>
                 </div>
                 <Field id="targetMeetings" label="Rendez-vous visés" optional hint="Sur toute la période. Laissez vide si vous ne savez pas encore." error={errors.targetMeetings}>

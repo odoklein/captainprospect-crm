@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useState } from "react";
 import { Briefcase, User } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -280,9 +281,8 @@ export function HrProfileModal({ isOpen, onClose, userId, userName, onProfileSav
                   <p>Les nouvelles règles s’appliquent aux mois pas encore validés dès que vous cliquez sur « Recalculer le mois ».</p>
                 </HrHelpTip>
               </label>
-              <input
+              <DateInput
                 id="hr-effective"
-                type="date"
                 value={effectiveFrom}
                 onChange={(e) => setEffectiveFrom(e.target.value)}
                 className={cn(field(fieldErrors.date), "tabular-nums")}

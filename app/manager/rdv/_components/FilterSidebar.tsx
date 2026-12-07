@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { memo, useState, type Dispatch, type SetStateAction } from "react";
 import type { MeetingFiltersState } from "../_hooks/useMeetingFilters";
 import type {
@@ -235,10 +236,16 @@ export const FilterSidebar = memo(function FilterSidebar({ filters, sidebarOpen,
           ))}
         </div>
         {datePreset === "custom" && (
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <input type="date" className="rdv-input" style={{ flex: 1, fontSize: 12, padding: "8px 10px" }} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-            <input type="date" className="rdv-input" style={{ flex: 1, fontSize: 12, padding: "8px 10px" }} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-          </div>
+          <DateRangePicker
+            from={dateFrom}
+            to={dateTo}
+            allowOpen
+            clearable
+            placeholder="Choisir les dates"
+            className="rdv-input"
+            style={{ display: "flex", width: "100%", fontSize: 13, padding: "8px 10px", marginTop: 10 }}
+            onChange={(from, to) => { setDateFrom(from); setDateTo(to); }}
+          />
         )}
       </FilterSection>
 

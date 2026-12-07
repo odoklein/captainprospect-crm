@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useId, useState, type ReactNode, type KeyboardEvent } from "react";
 import { ChevronDown, FileText, type LucideIcon } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
@@ -73,19 +74,32 @@ export function TextField({ label, value, onChange, ai, error, hint, placeholder
     const listId = suggestions?.length ? `${id}-list` : undefined;
     return (
         <Field label={label} htmlFor={id} required={required} error={error} hint={hint} aside={<AiHint show={!!ai} />} className={className}>
-            <input
-                id={id}
-                type={type}
-                value={value}
-                min={min}
-                max={max}
-                list={listId}
-                autoFocus={autoFocus}
-                placeholder={placeholder}
-                aria-invalid={Boolean(error) || undefined}
-                onChange={(e) => onChange(e.target.value)}
-                className={cn(FIELD_BASE, "h-10 px-3.5 text-sm", error && FIELD_ERROR)}
-            />
+            {type === "date" ? (
+                <DateInput
+                    id={id}
+                    value={value}
+                    min={min}
+                    max={max}
+                    required={required}
+                    aria-invalid={Boolean(error) || undefined}
+                    onChange={(e) => onChange(e.target.value)}
+                    className={cn(FIELD_BASE, "h-10 px-3.5 text-sm", error && FIELD_ERROR)}
+                />
+            ) : (
+                <input
+                    id={id}
+                    type={type}
+                    value={value}
+                    min={min}
+                    max={max}
+                    list={listId}
+                    autoFocus={autoFocus}
+                    placeholder={placeholder}
+                    aria-invalid={Boolean(error) || undefined}
+                    onChange={(e) => onChange(e.target.value)}
+                    className={cn(FIELD_BASE, "h-10 px-3.5 text-sm", error && FIELD_ERROR)}
+                />
+            )}
             {listId && (
                 <datalist id={listId}>
                     {suggestions!.map((s) => (

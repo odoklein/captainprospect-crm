@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect } from "react";
 import { Modal, Button, Select, useToast } from "@/components/ui";
 import { Save, Loader2 } from "@/components/icons";
@@ -228,8 +229,7 @@ export function EditMissionDialog({ isOpen, onClose, mission, onSaved }: EditMis
                 <div className="grid grid-cols-2 gap-4">
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-2">Date de début</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={formData.startDate}
                             onChange={(e) => setFormData((prev) => ({ ...prev, startDate: e.target.value }))}
                             className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
@@ -237,8 +237,7 @@ export function EditMissionDialog({ isOpen, onClose, mission, onSaved }: EditMis
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-2">Date de fin</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={formData.endDate}
                             onChange={(e) => setFormData((prev) => ({ ...prev, endDate: e.target.value }))}
                             className={`w-full px-4 py-3 bg-white border rounded-xl text-slate-900 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 ${errors.endDate ? "border-red-500" : "border-slate-200"}`}

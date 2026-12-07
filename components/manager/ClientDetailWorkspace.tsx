@@ -17,6 +17,7 @@
  * ============================================================
  */
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -3022,8 +3023,7 @@ export function ClientDetailWorkspace({ clientId, sessionsOnly = false }: { clie
                             </div>
                             <div>
                                 <label className="text-sm font-semibold text-slate-700 block mb-1">Date</label>
-                                <input
-                                    type="date"
+                                <DateInput
                                     value={editingSession.date.slice(0, 10)}
                                     onChange={(e) =>
                                         setEditingSession((prev) =>
@@ -3131,11 +3131,11 @@ export function ClientDetailWorkspace({ clientId, sessionsOnly = false }: { clie
                     <div className="flex items-center justify-between flex-wrap gap-4">
                         <h2 className="font-bold text-slate-900">Performance & Persona</h2>
                         <div className="flex items-center gap-2">
-                            <input type="date" value={statsDateRange.from}
+                            <DateInput value={statsDateRange.from}
                                 onChange={(e) => setStatsDateRange(p => ({ ...p, from: e.target.value }))}
                                 className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg" />
                             <span className="text-slate-400">→</span>
-                            <input type="date" value={statsDateRange.to}
+                            <DateInput value={statsDateRange.to}
                                 onChange={(e) => setStatsDateRange(p => ({ ...p, to: e.target.value }))}
                                 className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg" />
                             <Button variant="ghost" size="sm" onClick={() => { fetchClientStats(); fetchClientPersona(); }} className="gap-1.5">
@@ -3316,8 +3316,7 @@ export function ClientDetailWorkspace({ clientId, sessionsOnly = false }: { clie
                                 Par défaut, on utilise la date de l&apos;enregistrement Leexi (ou la date du jour), mais vous
                                 pouvez la modifier ici.
                             </p>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={sessionDateInput}
                                 onChange={(e) => setSessionDateInput(e.target.value)}
                                 className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"

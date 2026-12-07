@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, CircleAlert, Pencil, Save, Target, Users } from "@/components/icons";
 
@@ -69,6 +70,10 @@ interface Props {
 }
 
 /** « Cadrage » of the mission brief: read as a document, edited as a form, saved explicitly. */
+/** Same look as the `.cw-form` inputs, whose CSS only targets real inputs. */
+const DATE_FIELD =
+    "min-h-[34px] w-full min-w-0 rounded-[7px] border border-(--cw-line-2) bg-(--cw-paper) px-[9px] py-1.5 text-[13px] font-[450] text-(--cw-ink) focus-visible:border-(--cw-line-3) focus-visible:shadow-[0_0_0_3px_var(--cw-focus)] focus-visible:outline-none aria-invalid:border-danger";
+
 export function MissionSetupPanel({ mission, onSave, onTabChange, editRequest, onDirtyChange }: Props) {
     const [draft, setDraft] = useState<Fields | null>(null);
     const [baseline, setBaseline] = useState<Fields | null>(null);
@@ -162,8 +167,8 @@ export function MissionSetupPanel({ mission, onSave, onTabChange, editRequest, o
                         <label>Objectif<textarea name="objective" rows={3} value={draft.objective} placeholder="Ex. 12 rendez-vous qualifiés avec des DSI de PME industrielles" onChange={(event) => setField("objective", event.target.value)} /></label>
                         <div className="cw-form-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
                             <label>RDV visés<input name="targetMeetings" inputMode="numeric" placeholder="Ex. 12" value={draft.targetMeetings} onChange={(event) => setField("targetMeetings", event.target.value)} /></label>
-                            <label>Date de début<input name="startDate" type="date" required={Boolean(initial.startDate)} value={draft.startDate} onChange={(event) => setField("startDate", event.target.value)} /></label>
-                            <label>Date de fin<input name="endDate" type="date" required={Boolean(initial.endDate)} min={draft.startDate || undefined} aria-invalid={dateError} value={draft.endDate} onChange={(event) => setField("endDate", event.target.value)} /></label>
+                            <label>Date de début<DateInput className={DATE_FIELD} name="startDate" required={Boolean(initial.startDate)} value={draft.startDate} onChange={(event) => setField("startDate", event.target.value)} /></label>
+                            <label>Date de fin<DateInput className={DATE_FIELD} name="endDate" required={Boolean(initial.endDate)} min={draft.startDate || undefined} aria-invalid={dateError} value={draft.endDate} onChange={(event) => setField("endDate", event.target.value)} /></label>
                         </div>
                         <div className="cw-channel-options" role="group" aria-label="Canaux">
                             {Object.entries(CHANNELS).map(([channel, label]) => {

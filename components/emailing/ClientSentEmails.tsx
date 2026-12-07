@@ -6,6 +6,7 @@
 // filters, pagination and a real CSV export (?format=csv, same filters).
 // ============================================
 
+import { DateInput } from "@/components/ui/DateInput";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, MailOpen, MousePointerClick, Reply, RotateCcw, Search, Send } from "@/components/icons";
 import { Badge, Button, Callout, EmptyState, IconButton, Input, KpiCard, Select, Skeleton } from "@/components/ui";
@@ -218,9 +219,9 @@ export function ClientSentEmails() {
                         ]}
                     />
                     <div className="flex items-center gap-1.5">
-                        <input type="date" aria-label="Envoyés depuis le" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(e) => setFilter("dateFrom", e.target.value)} className={cn(FIELD_BASE, "h-9 w-auto px-2.5 text-[13px]")} />
+                        <DateInput aria-label="Envoyés depuis le" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(e) => setFilter("dateFrom", e.target.value)} className={cn(FIELD_BASE, "h-9 w-auto px-2.5 text-[13px]")} />
                         <span className="text-xs text-ink-3">au</span>
-                        <input type="date" aria-label="Envoyés jusqu'au" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(e) => setFilter("dateTo", e.target.value)} className={cn(FIELD_BASE, "h-9 w-auto px-2.5 text-[13px]")} />
+                        <DateInput aria-label="Envoyés jusqu'au" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(e) => setFilter("dateTo", e.target.value)} className={cn(FIELD_BASE, "h-9 w-auto px-2.5 text-[13px]")} />
                     </div>
                     {hasFilters && (
                         <Button size="sm" variant="ghost" leftIcon={<RotateCcw className="size-3.5" />} onClick={reset}>

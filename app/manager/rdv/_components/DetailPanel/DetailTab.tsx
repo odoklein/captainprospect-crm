@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Meeting } from "../../_types";
 import {
@@ -291,12 +292,11 @@ export function DetailTab({
 
       <DetailRow label="Date & heure">
         {editMode ? (
-          <input
-            type="datetime-local"
-            className="rdv-input"
-            style={{ fontSize: 13, padding: "6px 10px", width: "100%" }}
+          <DateTimePicker
+            size="sm"
+            allowPastDates
             value={detailForm.callbackDate}
-            onChange={(e) => setDetailForm((f) => ({ ...f, callbackDate: e.target.value }))}
+            onChange={(v) => setDetailForm((f) => ({ ...f, callbackDate: v }))}
           />
         ) : (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>

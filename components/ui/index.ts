@@ -18,6 +18,8 @@ export type { Column } from "./DataTable";
 export { default as DatePicker } from "./DatePicker";
 export { Calendar } from "./Calendar";
 export { DateTimePicker } from "./DateTimePicker";
+export { DateInput } from "./DateInput";
+export { DateRangePicker } from "./DateRangePicker";
 export {
     Skeleton,
     TextSkeleton,

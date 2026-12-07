@@ -18,7 +18,8 @@
 // 40px rows. Forms (Paramètres) keep 40px controls.
 // ============================================
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { DateRangePicker, rangeLabel } from "@/components/ui/DateRangePicker";
+import { useEffect, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { CalendarRange, RotateCcw, Search, X } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -259,8 +260,6 @@ export function ToggleChip({ pressed, onClick, children }: { pressed: boolean; o
     );
 }
 
-const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-
 /**
  * A date range behind one button (« Autre période »): the presets stay one
  * click away, the two dates one more. Values are yyyy-MM-dd or "".
@@ -285,67 +284,21 @@ export function DateRangeButton({
     emptyLabel?: string;
     note?: string;
 }) {
-    const [open, setOpen] = useState(false);
-    const ref = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open) return;
-        const close = (e: MouseEvent) => {
-            if (!ref.current?.contains(e.target as Node)) setOpen(false);
-        };
-        const esc = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpen(false);
-        };
-        document.addEventListener("mousedown", close);
-        document.addEventListener("keydown", esc);
-        return () => {
-            document.removeEventListener("mousedown", close);
-            document.removeEventListener("keydown", esc);
-        };
-    }, [open]);
-    const label = !active
-        ? emptyLabel
-        : start && start === end
-          ? dayLabel(start)
-          : `${start ? dayLabel(start) : "…"} → ${end ? dayLabel(end) : "…"}`;
-    const input = "mt-1 h-8 w-full rounded-control border border-line bg-surface px-2 text-[12.5px] text-ink";
     return (
-        <div ref={ref} className="relative">
-            <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cn(CONTROL, active && "border-primary font-medium text-ink")}>
-                <CalendarRange className="h-3.5 w-3.5" />
-                {label}
-            </button>
-            {open && (
-                <div className="absolute right-0 top-10 z-30 w-64 rounded-xl border border-line bg-surface p-3 shadow-lg">
-                    <div className="grid grid-cols-2 gap-2">
-                        <label className="text-[12px] text-ink-3">
-                            Du
-                            <input type="date" value={start} max={end || max} onChange={(e) => onChange(e.target.value, end)} className={input} />
-                        </label>
-                        <label className="text-[12px] text-ink-3">
-                            Au
-                            <input type="date" value={end} min={start || undefined} max={max} onChange={(e) => onChange(start, e.target.value)} className={input} />
-                        </label>
-                    </div>
-                    {(note || (onClear && active)) && (
-                        <div className="mt-2 flex items-start justify-between gap-2">
-                            {note && <p className="text-[11.5px] text-ink-3">{note}</p>}
-                            {onClear && active && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        onClear();
-                                        setOpen(false);
-                                    }}
-                                    className="ml-auto shrink-0 text-[12px] font-medium text-ink-2 hover:text-ink"
-                                >
-                                    Effacer
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            )}
-        </div>
+        <DateRangePicker
+            from={start}
+            to={end}
+            max={max}
+            allowOpen
+            clearable={!!onClear && active}
+            onClear={onClear}
+            onChange={onChange}
+            note={note}
+            className={cn(CONTROL, active && "border-primary font-medium text-ink")}
+        >
+            <CalendarRange className="h-3.5 w-3.5" />
+            {active ? rangeLabel(start, end, emptyLabel) : emptyLabel}
+        </DateRangePicker>
     );
 }
 

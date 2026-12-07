@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Drawer, DrawerSection, DrawerField, Button, Input, Badge, Select, useToast } from "@/components/ui";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
@@ -838,12 +839,11 @@ export function CompanyDrawer({
                                             <Clock className="w-5 h-5 text-amber-600" />
                                             <label className="text-sm font-medium text-slate-900">Date de rappel</label>
                                         </div>
-                                        <input
-                                            type="datetime-local"
+                                        <DateTimePicker
                                             value={newCallbackDateValue}
-                                            onChange={(e) => setNewCallbackDateValue(e.target.value)}
-                                            min={new Date().toISOString().slice(0, 16)}
-                                            className="w-full px-3 py-2 text-sm border border-amber-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-300"
+                                            onChange={setNewCallbackDateValue}
+                                            placeholder="Choisir la date de rappel…"
+                                            triggerClassName="border-amber-200"
                                         />
                                         <p className="text-xs text-slate-500 mt-2">
                                             Optionnel. Vous pouvez aussi indiquer la date dans la note.

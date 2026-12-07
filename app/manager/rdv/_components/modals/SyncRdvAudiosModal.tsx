@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useMemo, useState } from "react";
 import type { Meeting } from "../../_types";
 import { Modal } from "@/components/ui";
@@ -228,8 +229,7 @@ export function SyncRdvAudiosModal({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
           <label style={{ display: "grid", gap: 6, fontSize: 11, color: "var(--ink3)", fontWeight: 600 }}>
             Date debut
-            <input
-              type="date"
+            <DateInput
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", background: "var(--surface)", color: "var(--ink)" }}
@@ -237,8 +237,7 @@ export function SyncRdvAudiosModal({
           </label>
           <label style={{ display: "grid", gap: 6, fontSize: 11, color: "var(--ink3)", fontWeight: 600 }}>
             Date fin
-            <input
-              type="date"
+            <DateInput
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", background: "var(--surface)", color: "var(--ink)" }}

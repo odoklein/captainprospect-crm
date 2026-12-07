@@ -11,6 +11,7 @@
 // action drawer instead of a second implementation.
 // ============================================
 
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -966,12 +967,12 @@ export default function FocusPage() {
                                                 </button>
                                             </div>
                                             {callbackChoice === "custom" && (
-                                                <input
-                                                    type="datetime-local"
+                                                <DateTimePicker
+                                                    size="sm"
+                                                    className="mt-2"
                                                     value={customCallback}
-                                                    onChange={(e) => setCustomCallback(e.target.value)}
-                                                    className="mt-2 h-8 w-full rounded-control border border-line bg-surface px-2 text-[13px] text-ink"
-                                                    aria-label="Date et heure du rappel"
+                                                    onChange={setCustomCallback}
+                                                    placeholder="Date et heure du rappel…"
                                                 />
                                             )}
                                         </fieldset>

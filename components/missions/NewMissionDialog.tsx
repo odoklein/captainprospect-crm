@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Drawer } from "@/components/ui/Drawer";
@@ -448,8 +449,7 @@ export function NewMissionDialog({ isOpen, onClose, onCreated, initialClientId }
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-sm font-semibold text-slate-700 mb-2">Date de début</label>
-                                        <input
-                                            type="date"
+                                        <DateInput
                                             value={form.startDate}
                                             onChange={e => setForm(p => ({ ...p, startDate: e.target.value }))}
                                             className="w-full h-11 px-4 border border-slate-200 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
@@ -457,8 +457,7 @@ export function NewMissionDialog({ isOpen, onClose, onCreated, initialClientId }
                                     </div>
                                     <div>
                                         <label className="block text-sm font-semibold text-slate-700 mb-2">Date de fin</label>
-                                        <input
-                                            type="date"
+                                        <DateInput
                                             value={form.endDate}
                                             onChange={e => setForm(p => ({ ...p, endDate: e.target.value }))}
                                             className="w-full h-11 px-4 border border-slate-200 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"

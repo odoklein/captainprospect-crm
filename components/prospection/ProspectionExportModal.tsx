@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Archive, Calendar, CheckCircle2, Download, FileSpreadsheet, FileText,
@@ -487,10 +488,10 @@ export function ProspectionExportModal({
                         <div className="flex flex-wrap items-center gap-2">
                             <div className="flex items-center gap-1.5">
                                 <Calendar className="w-3.5 h-3.5 text-slate-400" aria-hidden />
-                                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Du"
+                                <DateInput value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Du"
                                     className="h-9 px-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-primary-400" />
                                 <span className="text-xs text-slate-400">→</span>
-                                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Au"
+                                <DateInput value={to} onChange={(e) => setTo(e.target.value)} aria-label="Au"
                                     className="h-9 px-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-primary-400" />
                             </div>
                             {PERIOD_PRESETS.map((p) => (

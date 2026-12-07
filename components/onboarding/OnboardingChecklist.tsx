@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Pencil, Plus, Rocket, Trash2 } from "@/components/icons";
@@ -165,8 +166,7 @@ export function OnboardingChecklist({ clientId }: { clientId: string }) {
                     )}
                     {!step.done && step.auto && <p className="text-xs text-ink-3">{AUTO_HINT[step.auto]}</p>}
                 </div>
-                <input
-                    type="date"
+                <DateInput
                     value={step.dueDay ?? ""}
                     onChange={(e) => patchStep(step, { dueDay: e.target.value || null })}
                     aria-label="Échéance"

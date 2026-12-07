@@ -112,7 +112,7 @@ export function FieldLabel({ htmlFor, children, optional }: { htmlFor: string; c
     );
 }
 
-const INPUT = cn(
+export const INPUT = cn(
     "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[15px] text-ink placeholder:text-ink-4",
     "transition-[border-color,box-shadow] hover:border-line-strong",
     "focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10",

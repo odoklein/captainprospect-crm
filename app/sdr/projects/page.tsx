@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, useCallback } from "react";
 import {
     Plus, FolderKanban, LayoutGrid, LayoutList, Search,
@@ -388,8 +389,7 @@ export default function SDRProjectsPage() {
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">Date début</label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={createForm.startDate}
                                 onChange={(e) => setCreateForm({ ...createForm, startDate: e.target.value })}
                                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400"
@@ -397,8 +397,7 @@ export default function SDRProjectsPage() {
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">Date fin</label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={createForm.endDate}
                                 onChange={(e) => setCreateForm({ ...createForm, endDate: e.target.value })}
                                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400"

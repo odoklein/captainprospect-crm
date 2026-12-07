@@ -1,5 +1,7 @@
 "use client";
 
+import { BoardDatePicker } from "@/components/ui/BoardDatePicker";
+import { DateInput } from "@/components/ui/DateInput";
 import { useEffect, useRef, useState } from "react";
 import { Modal, ModalFooter, ConfirmModal, ContextMenu, useContextMenu, useToast, Tabs } from "@/components/ui";
 import { MissionStatusWorkflowDrawer } from "@/components/drawers";
@@ -569,15 +571,13 @@ function PropertyField({
                         ))}
                     </select>
                 ) : (
-                    <input
-                        autoFocus
-                        type="date"
-                        defaultValue={value}
-                        onBlur={(e) => commit(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
-                            if (e.key === "Escape") setEditing(false);
-                        }}
+                    <BoardDatePicker
+                        mode="date"
+                        defaultOpen
+                        required
+                        value={value}
+                        onChange={commit}
+                        onClose={() => setEditing(false)}
                         className="rounded-md border border-primary-300 bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none ring-2 ring-primary-500/20"
                     />
                 )
@@ -3058,8 +3058,7 @@ export function MissionWorkspace({
                                 <div className="flex items-end gap-2">
                                     <div>
                                         <label className="block text-[11px] text-slate-500 mb-1">Du</label>
-                                        <input
-                                            type="date"
+                                        <DateInput
                                             value={feedbackFrom}
                                             onChange={(e) => setFeedbackFrom(e.target.value)}
                                             className="h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
@@ -3067,8 +3066,7 @@ export function MissionWorkspace({
                                     </div>
                                     <div>
                                         <label className="block text-[11px] text-slate-500 mb-1">Au</label>
-                                        <input
-                                            type="date"
+                                        <DateInput
                                             value={feedbackTo}
                                             onChange={(e) => setFeedbackTo(e.target.value)}
                                             className="h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui";
@@ -549,8 +550,7 @@ export default function BDClientOnboardingPage() {
                             <label className="block text-sm font-medium text-slate-700 mb-2">
                                 Date de lancement souhaitée
                             </label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={formData.targetLaunchDate}
                                 onChange={(e) => updateField("targetLaunchDate", e.target.value)}
                                 className="w-full h-11 px-4 border border-slate-200 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"

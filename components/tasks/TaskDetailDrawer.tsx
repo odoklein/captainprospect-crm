@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, useCallback } from "react";
 import {
     X, Calendar, Clock, User, GitBranch, MessageSquare, FileText,
@@ -389,8 +390,7 @@ export function TaskDetailDrawer({
                                     <span className="text-sm text-slate-500 flex items-center gap-2">
                                         <Calendar className="w-4 h-4" /> Échéance
                                     </span>
-                                    <input
-                                        type="date"
+                                    <DateInput
                                         value={task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : ""}
                                         onChange={(e) => updateTask({ dueDate: e.target.value || null })}
                                         className="text-sm text-slate-700 bg-transparent border border-slate-200 rounded-md px-2 py-1"

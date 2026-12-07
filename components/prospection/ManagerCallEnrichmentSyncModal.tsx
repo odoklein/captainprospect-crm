@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
     Loader2,
@@ -691,8 +692,7 @@ export function ManagerCallEnrichmentSyncModal({
                                 <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide block mb-1">
                                     Du
                                 </label>
-                                <input
-                                    type="date"
+                                <DateInput
                                     value={dateFrom}
                                     max={dateTo || todayStr()}
                                     onChange={(e) => {
@@ -710,8 +710,7 @@ export function ManagerCallEnrichmentSyncModal({
                                 <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide block mb-1">
                                     Au
                                 </label>
-                                <input
-                                    type="date"
+                                <DateInput
                                     value={dateTo}
                                     min={dateFrom}
                                     max={todayStr()}

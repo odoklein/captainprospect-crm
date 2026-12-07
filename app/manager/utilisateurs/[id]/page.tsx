@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -1369,11 +1370,11 @@ function RapportTab({ userId, userName }: { userId: string; userName: string }) 
             <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-2 text-[13px] text-ink-3">
                     Du
-                    <input type="date" className={DATE_FIELD} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+                    <DateInput className={DATE_FIELD} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
                 </label>
                 <label className="inline-flex items-center gap-2 text-[13px] text-ink-3">
                     Au
-                    <input type="date" className={DATE_FIELD} value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+                    <DateInput className={DATE_FIELD} value={to} min={from} onChange={(e) => setTo(e.target.value)} />
                 </label>
                 <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                     {data && (

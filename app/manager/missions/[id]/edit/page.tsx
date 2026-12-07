@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Select, useToast } from "@/components/ui";
@@ -320,8 +321,7 @@ export default function EditMissionPage({ params }: { params: Promise<{ id: stri
                             <label className="block text-sm font-medium text-slate-700 mb-2">
                                 Date de début
                             </label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={formData.startDate}
                                 onChange={(e) => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
                                 className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
@@ -331,8 +331,7 @@ export default function EditMissionPage({ params }: { params: Promise<{ id: stri
                             <label className="block text-sm font-medium text-slate-700 mb-2">
                                 Date de fin
                             </label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={formData.endDate}
                                 onChange={(e) => setFormData(prev => ({ ...prev, endDate: e.target.value }))}
                                 className={`w-full px-4 py-3 bg-white border rounded-xl text-slate-900 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 ${errors.endDate ? "border-red-500" : "border-slate-200"

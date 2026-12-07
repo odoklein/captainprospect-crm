@@ -8,6 +8,7 @@
 // Server side: app/api/manager/onoff, lib/onoff/import.ts.
 // ============================================
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
     AlertTriangle, ArrowRight, AudioLines, CalendarRange, Check, CheckCircle2, ChevronDown, Copy, History, Loader2, PhoneIncoming, Sparkles, UserCheck, UserX, Users,
@@ -381,11 +382,11 @@ function ImportBox({ state, running, onStarted }: { state: OnoffState; running: 
                         <div className="grid grid-cols-2 gap-3 max-w-md">
                             <label className="space-y-1">
                                 <span className="text-[11px] font-medium text-ink-3">Du</span>
-                                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={INPUT} />
+                                <DateInput value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={INPUT} />
                             </label>
                             <label className="space-y-1">
                                 <span className="text-[11px] font-medium text-ink-3">Au</span>
-                                <input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} className={INPUT} />
+                                <DateInput value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} className={INPUT} />
                             </label>
                         </div>
                     )}

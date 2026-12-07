@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { memo, useEffect, useRef, useState } from "react";
 import { CalendarRange, Check, ChevronDown } from "@/components/icons";
 import type { DateField, DatePreset } from "../_types";
@@ -46,14 +47,10 @@ export const PeriodPicker = memo(function PeriodPicker({
   setCustomRange,
 }: PeriodPickerProps) {
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState(dateFrom);
-  const [to, setTo] = useState(dateTo);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    setFrom(dateFrom);
-    setTo(dateTo);
     const onDown = (e: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
@@ -69,21 +66,18 @@ export const PeriodPicker = memo(function PeriodPicker({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [open, dateFrom, dateTo]);
+  }, [open]);
 
   const pick = (key: DatePreset) => {
     setDatePreset(key);
     setOpen(false);
   };
 
-  const applyCustom = () => {
-    // Swap a reversed range rather than returning nothing.
-    const [a, b] = from && to && from > to ? [to, from] : [from, to];
-    setCustomRange(a, b);
+  const applyCustom = (from: string, to: string) => {
+    setCustomRange(from, to);
     setOpen(false);
   };
 
-  const today = toLocalDateInput(new Date());
   const presets = PERIOD_OPTIONS.filter((o) => o.key !== "custom");
 
   return (
@@ -142,34 +136,25 @@ export const PeriodPicker = memo(function PeriodPicker({
           </div>
 
           <div className="rdv-eyebrow" style={{ margin: "12px 0 6px" }}>Dates précises</div>
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-            <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--ink3)" }}>
-              Du
-              <input type="date" className="rdv-input" style={{ fontSize: 12, padding: "6px 8px" }} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--ink3)" }}>
-              Au
-              <input type="date" className="rdv-input" style={{ fontSize: 12, padding: "6px 8px" }} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-            </label>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 10 }}>
-            <button
-              type="button"
-              className="rdv-link-btn"
-              onClick={() => { setFrom(""); setTo(today); }}
-              title="Tout l'historique jusqu'à aujourd'hui"
-            >
-              Du début à aujourd'hui
-            </button>
-            <button
-              type="button"
-              className="rdv-btn rdv-btn-primary rdv-btn-sm"
-              onClick={applyCustom}
-              disabled={!from && !to}
-            >
-              Appliquer
-            </button>
-          </div>
+          <DateRangePicker
+            from={datePreset === "custom" ? dateFrom : ""}
+            to={datePreset === "custom" ? dateTo : ""}
+            allowOpen
+            ariaLabel="Dates précises"
+            placeholder="Choisir les dates"
+            className="rdv-input"
+            style={{ display: "flex", width: "100%", fontSize: 13, padding: "8px 10px" }}
+            onChange={applyCustom}
+          />
+          <button
+            type="button"
+            className="rdv-link-btn"
+            style={{ marginTop: 10 }}
+            onClick={() => applyCustom("", toLocalDateInput(new Date()))}
+            title="Tout l'historique jusqu'à aujourd'hui"
+          >
+            Du début à aujourd&apos;hui
+          </button>
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useMemo } from "react";
 import { Briefcase, Building2, Database, FilterX, UserRound } from "@/components/icons";
 import type { StatsFilterOptions } from "@/app/api/analytics/filters/route";
@@ -7,9 +8,6 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cn } from "@/lib/utils";
 import { PRESET_OPTIONS, resolvePreset, stateRange, type PeriodPreset, type StatsState } from "@/lib/stats/period";
 import { FilterPopover } from "./shared";
-
-const DATE_INPUT =
-    "h-9 rounded-control border border-line bg-surface px-2.5 text-[13px] font-semibold text-ink shadow-2xs transition-colors hover:border-line-strong focus:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500/15";
 
 /**
  * Period + scope filters, kept in view while the page scrolls: the question
@@ -74,25 +72,7 @@ export function StatsToolbar({
                         options={PRESET_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
                     />
                     {state.preset === "custom" && (
-                        <div className="flex items-center gap-1.5">
-                            <input
-                                type="date"
-                                aria-label="Début de la période"
-                                value={state.from}
-                                max={state.to}
-                                onChange={(e) => e.target.value && onChange({ from: e.target.value })}
-                                className={DATE_INPUT}
-                            />
-                            <span className="text-ink-4" aria-hidden>→</span>
-                            <input
-                                type="date"
-                                aria-label="Fin de la période"
-                                value={state.to}
-                                min={state.from}
-                                onChange={(e) => e.target.value && onChange({ to: e.target.value })}
-                                className={DATE_INPUT}
-                            />
-                        </div>
+                        <DateRangePicker from={state.from} to={state.to} onChange={(from, to) => onChange({ from, to })} />
                     )}
                 </div>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DateTime } from "luxon";
 import { useToast } from "@/components/ui";
@@ -483,10 +484,10 @@ export default function ClientPortalReportingPage() {
                                 ))}
                             </div>
                             <div className={s.dates}>
-                                <input type="date" className={s.input} value={range.from} max={range.to || iso(today)} aria-label="Du"
+                                <DateInput className={s.input} value={range.from} max={range.to || iso(today)} aria-label="Du"
                                     onChange={(e) => { setPreset("custom"); setRange((r) => ({ ...r, from: e.target.value })); }} />
                                 →
-                                <input type="date" className={s.input} value={range.to} min={range.from} max={iso(today)} aria-label="Au"
+                                <DateInput className={s.input} value={range.to} min={range.from} max={iso(today)} aria-label="Au"
                                     onChange={(e) => { setPreset("custom"); setRange((r) => ({ ...r, to: e.target.value })); }} />
                             </div>
                             <div className={s.controlsRight}>

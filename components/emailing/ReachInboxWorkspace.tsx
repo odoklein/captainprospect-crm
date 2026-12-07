@@ -13,6 +13,7 @@
 // No browser cache: what is shown is what was fetched, with its time.
 // ============================================
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -335,9 +336,9 @@ function ManagerWorkspace() {
                 />
                 {preset === "custom" && (
                     <div className="flex flex-wrap items-center gap-2">
-                        <input type="date" aria-label="Du" value={draft.start} max={draft.end} onChange={(e) => setDraft({ ...draft, start: e.target.value })} className={cn(FIELD_BASE, "h-8 w-auto px-2.5 text-[13px]")} />
+                        <DateInput aria-label="Du" value={draft.start} max={draft.end} onChange={(e) => setDraft({ ...draft, start: e.target.value })} className={cn(FIELD_BASE, "h-8 w-auto px-2.5 text-[13px]")} />
                         <span className="text-xs text-ink-3">au</span>
-                        <input type="date" aria-label="Au" value={draft.end} min={draft.start} max={isoToday()} onChange={(e) => setDraft({ ...draft, end: e.target.value })} className={cn(FIELD_BASE, "h-8 w-auto px-2.5 text-[13px]")} />
+                        <DateInput aria-label="Au" value={draft.end} min={draft.start} max={isoToday()} onChange={(e) => setDraft({ ...draft, end: e.target.value })} className={cn(FIELD_BASE, "h-8 w-auto px-2.5 text-[13px]")} />
                         <Button size="sm" onClick={applyDraft} disabled={draft.start === range.start && draft.end === range.end}>
                             Appliquer
                         </Button>

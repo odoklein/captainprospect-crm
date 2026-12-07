@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, RefreshCw } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -249,9 +250,8 @@ export function SdrFeedbackWorkspace({ clientId }: { clientId?: string }) {
                         />
                         <div className="flex h-9 items-center rounded-[10px] border border-line bg-surface text-[13px] text-ink-2 focus-within:border-primary-400 focus-within:ring-4 focus-within:ring-primary-500/12">
                             <label className="sr-only" htmlFor="avis-from">Du</label>
-                            <input
+                            <DateInput
                                 id="avis-from"
-                                type="date"
                                 value={from}
                                 max={to}
                                 onChange={(e) => {
@@ -262,9 +262,9 @@ export function SdrFeedbackWorkspace({ clientId }: { clientId?: string }) {
                             />
                             <span className="px-1 text-ink-4" aria-hidden>→</span>
                             <label className="sr-only" htmlFor="avis-to">Au</label>
-                            <input
+                            <DateInput
+                                hideIcon
                                 id="avis-to"
-                                type="date"
                                 value={to}
                                 min={from}
                                 onChange={(e) => {

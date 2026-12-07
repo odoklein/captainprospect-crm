@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect } from "react";
 import { Loader2, Plus, X } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
@@ -270,8 +271,7 @@ export function NewTaskModal({
                 {/* Due date */}
                 <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Échéance</label>
-                    <input
-                        type="date"
+                    <DateInput
                         value={form.dueDate}
                         onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400"
@@ -304,8 +304,7 @@ export function NewTaskModal({
                         {/* Start date */}
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1">Date de début</label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={form.startDate}
                                 onChange={(e) => setForm({ ...form, startDate: e.target.value })}
                                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400 bg-white"

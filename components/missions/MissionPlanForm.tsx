@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ConfirmModal, useToast } from "@/components/ui";
@@ -387,8 +388,7 @@ export function MissionPlanForm({
                 <div className="flex flex-wrap gap-4 items-end">
                     <div>
                         <label className="block text-xs text-slate-500 mb-1">Date de début</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
                             className="h-10 px-3 border border-slate-200 rounded-lg"
@@ -396,8 +396,7 @@ export function MissionPlanForm({
                     </div>
                     <div>
                         <label className="block text-xs text-slate-500 mb-1">Date de fin (optionnel)</label>
-                        <input
-                            type="date"
+                        <DateInput
                             value={endDate}
                             onChange={(e) => setEndDate(e.target.value)}
                             className="h-10 px-3 border border-slate-200 rounded-lg"

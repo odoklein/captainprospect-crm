@@ -4,6 +4,7 @@
 // SearchPanel - Full-featured comms search
 // ============================================
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -374,8 +375,7 @@ export function SearchPanel({
                             </div>
                             <div>
                                 <label className="block text-xs text-slate-500 mb-1">Du</label>
-                                <input
-                                    type="date"
+                                <DateInput
                                     value={fromDate}
                                     onChange={(e) => {
                                         setFromDate(e.target.value);
@@ -386,8 +386,7 @@ export function SearchPanel({
                             </div>
                             <div>
                                 <label className="block text-xs text-slate-500 mb-1">Au</label>
-                                <input
-                                    type="date"
+                                <DateInput
                                     value={toDate}
                                     onChange={(e) => {
                                         setToDate(e.target.value);

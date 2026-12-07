@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Drawer, Button, Input, Select, useToast } from "@/components/ui";
 import { FIELD_BASE } from "@/components/ui/recipes";
@@ -1264,12 +1265,11 @@ export function ContactDrawer({
                                                     <label htmlFor="contact-mgr-date" className="mb-1.5 block text-[13px] font-medium text-ink-2">
                                                         Date et heure
                                                     </label>
-                                                    <input
+                                                    <DateTimePicker
                                                         id="contact-mgr-date"
-                                                        type="datetime-local"
-                                                        className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                        allowPastDates
                                                         value={effectiveMeetingInput}
-                                                        onChange={(e) => setManagerMeetingDate(e.target.value)}
+                                                        onChange={setManagerMeetingDate}
                                                     />
                                                 </div>
                                             </div>
@@ -1292,12 +1292,12 @@ export function ContactDrawer({
                                                 <label htmlFor="contact-mgr-callback" className="mb-1.5 block text-[13px] font-medium text-ink-2">
                                                     Date et heure du rappel
                                                 </label>
-                                                <input
+                                                <DateTimePicker
                                                     id="contact-mgr-callback"
-                                                    type="datetime-local"
-                                                    className={cn(FIELD_BASE, "h-10 max-w-xs px-3 text-sm")}
+                                                    className="max-w-xs"
+                                                    allowPastDates
                                                     value={effectiveCallbackInput}
-                                                    onChange={(e) => setManagerCallbackDate(e.target.value)}
+                                                    onChange={setManagerCallbackDate}
                                                 />
                                             </div>
                                             <div className="flex justify-end">
@@ -1356,14 +1356,12 @@ export function ContactDrawer({
                                                         <label htmlFor="contact-rdv-date" className="mb-1.5 block text-[13px] font-medium text-ink-2">
                                                             Date et heure du RDV <span className="text-accent" aria-hidden>*</span>
                                                         </label>
-                                                        <input
+                                                        <DateTimePicker
                                                             id="contact-rdv-date"
-                                                            type="datetime-local"
-                                                            value={rdvDate}
-                                                            onChange={(e) => setRdvDate(e.target.value)}
-                                                            min={new Date().toISOString().slice(0, 16)}
                                                             required
-                                                            className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                            value={rdvDate}
+                                                            onChange={setRdvDate}
+                                                            placeholder="Choisir date et heure du RDV…"
                                                         />
                                                     </div>
                                                     <div role="group" aria-labelledby="contact-rdv-type-label">
@@ -1481,13 +1479,11 @@ export function ContactDrawer({
                                                     Date de rappel
                                                     <span className="font-normal text-ink-4">(optionnel)</span>
                                                 </label>
-                                                <input
+                                                <DateTimePicker
                                                     id="contact-callback-date"
-                                                    type="datetime-local"
                                                     value={newCallbackDateValue}
-                                                    onChange={(e) => setNewCallbackDateValue(e.target.value)}
-                                                    min={new Date().toISOString().slice(0, 16)}
-                                                    className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                    onChange={setNewCallbackDateValue}
+                                                    placeholder="Choisir la date de rappel…"
                                                 />
                                                 <p className="mt-1.5 text-xs text-ink-3">Vous pouvez aussi indiquer la date dans la note.</p>
                                             </div>

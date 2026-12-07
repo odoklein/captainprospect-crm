@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect } from "react";
 import {
     ListChecks,
@@ -340,8 +341,8 @@ export default function AITaskExtractor({
                                 {/* Due Date */}
                                 <div className="relative flex items-center">
                                     <Calendar className="absolute left-2 w-3 h-3 text-ink-4 pointer-events-none" />
-                                    <input
-                                        type="date"
+                                    <DateInput
+                                        hideIcon
                                         value={task.dueDate ? task.dueDate.slice(0, 10) : ""}
                                         onChange={(e) => {
                                             const updated = [...tasks];

@@ -13,6 +13,7 @@
 // prospect in Mode Focus, refresh of Mes appels).
 // ============================================
 
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Pencil, Sparkles, PhoneMissed } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -242,12 +243,7 @@ export function PostCallSuggestion({ call, onDone, onEngage }: { call: Softphone
                         {s.status.triggersCallback && (
                             <label className="flex items-center gap-2 text-[12px] text-ink-3">
                                 Rappeler le
-                                <input
-                                    type="datetime-local"
-                                    value={callbackAt}
-                                    onChange={(e) => setCallbackAt(e.target.value)}
-                                    className="h-7 rounded-control border border-line bg-surface px-2 text-[12.5px] text-ink"
-                                />
+                                <DateTimePicker size="sm" className="w-52" value={callbackAt} onChange={setCallbackAt} placeholder="Choisir…" />
                             </label>
                         )}
                     </div>

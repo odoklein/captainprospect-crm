@@ -1,8 +1,9 @@
 "use client";
 
+import { DateInput } from "@/components/ui/DateInput";
 import { useRef, useState, type ReactNode } from "react";
 import {
-    Ban, CalendarDays, ClipboardCheck, FileUp, Flag, Globe, Linkedin, Mail, Phone, Plus, Radar, Search, Target,
+    Ban, CalendarDays, ClipboardCheck, FileUp, Globe, Linkedin, Mail, Phone, Plus, Radar, Search, Target,
     Trash2, UserRound, Users,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ import {
     CHANNELS, MAX_COLLABORATORS, MEETING_CRITERIA, MISSION_TYPES, WEEKDAYS, parseExclusions,
     type Answers, type ChannelKey, type MissionTypeKey,
 } from "@/lib/client-onboarding/questionnaire";
-import { CARD, Chip, ChoiceCard, Field, FOCUS, Question, TextArea, TextInput, Token } from "./ui";
+import { CARD, Chip, ChoiceCard, Field, FOCUS, INPUT, Question, TextArea, TextInput, Token } from "./ui";
 
 export interface ScreenProps {
     answers: Answers;
@@ -281,7 +282,7 @@ export function MeetingsScreen({ answers, update }: ScreenProps) {
                         )}
                     </Field>
                     <Field label="Date de lancement souhaitée" optional hint="Votre souhait : la date est fixée avec votre chef de projet.">
-                        {(id) => <TextInput id={id} type="date" icon={Flag} value={g.launchDate} onChange={(e) => update((a) => { a.goals.launchDate = e.target.value; })} />}
+                        {(id) => <DateInput id={id} className={INPUT} value={g.launchDate} onChange={(e) => update((a) => { a.goals.launchDate = e.target.value; })} />}
                     </Field>
                 </div>
             </div>

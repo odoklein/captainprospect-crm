@@ -8,6 +8,7 @@
 // person opens the full prospect pane.
 // ============================================
 
+import { DateRangePicker, rangeLabel } from "@/components/ui/DateRangePicker";
 import Link from "next/link";
 import { useMemo, useState, type MouseEvent } from "react";
 import { CalendarCheck2, Loader2, Phone, PhoneMissed, Search, ThumbsUp, TimerReset, X } from "@/components/icons";
@@ -200,27 +201,17 @@ export function CallbacksBoard({
                         </button>
                     ))}
                 </div>
-                <details className="group/period relative">
-                    <summary className={cn("flex h-10 cursor-pointer list-none items-center gap-2 rounded-control border border-transparent bg-surface px-3.5 text-[14px] font-medium text-ink-2 shadow-edge transition-colors duration-150 hover:bg-surface-2 hover:text-ink [&::-webkit-details-marker]:hidden", FOCUS_RING, (dateFrom || dateTo) && "text-primary-800")}>
-                        Période
-                        {(dateFrom || dateTo) && <span className="size-1.5 rounded-full bg-primary" aria-label="filtre actif" />}
-                    </summary>
-                    <div className="absolute right-0 z-20 mt-2 w-72 space-y-3 rounded-panel border border-transparent bg-surface p-4 shadow-overlay">
-                        <label className="block text-[13px] font-medium text-ink-2">
-                            Du
-                            <input type="date" value={dateFrom} onChange={(e) => onDateFrom(e.target.value)} className={cn(FIELD_BASE, "mt-1 h-10 text-[14px]")} />
-                        </label>
-                        <label className="block text-[13px] font-medium text-ink-2">
-                            Au
-                            <input type="date" value={dateTo} onChange={(e) => onDateTo(e.target.value)} className={cn(FIELD_BASE, "mt-1 h-10 text-[14px]")} />
-                        </label>
-                        {(dateFrom || dateTo) && (
-                            <button type="button" onClick={() => { onDateFrom(""); onDateTo(""); }} className={cn("text-[13px] font-medium text-ink-3 underline-offset-4 hover:text-ink hover:underline", FOCUS_RING)}>
-                                Toutes les dates
-                            </button>
-                        )}
-                    </div>
-                </details>
+                <DateRangePicker
+                    from={dateFrom}
+                    to={dateTo}
+                    allowOpen
+                    clearable
+                    onChange={(from, to) => { onDateFrom(from); onDateTo(to); }}
+                    placeholder="Période"
+                    className={cn("h-10 rounded-control border border-transparent bg-surface px-3.5 text-[14px] font-medium text-ink-2 shadow-edge transition-colors duration-150 hover:bg-surface-2 hover:text-ink", FOCUS_RING, (dateFrom || dateTo) && "text-primary-800")}
+                >
+                    {rangeLabel(dateFrom, dateTo, "Période")}
+                </DateRangePicker>
                 <button type="button" onClick={onStats} className={cn("h-10 rounded-control px-3 text-[14px] font-medium text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink", FOCUS_RING)}>
                     Statistiques
                 </button>

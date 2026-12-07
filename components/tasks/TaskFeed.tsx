@@ -10,6 +10,7 @@
  * open in the TaskDetailDrawer; read-only rows link to the page that handles them.
  */
 
+import { DateInput } from "@/components/ui/DateInput";
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,8 +179,7 @@ function QuickAdd({
                         ))}
                     </SelectField>
                 )}
-                <input
-                    type="date"
+                <DateInput
                     value={dueDay}
                     onChange={(e) => setDueDay(e.target.value)}
                     aria-label="Échéance"
