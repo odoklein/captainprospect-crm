@@ -11,9 +11,9 @@
 // colour alone. Keys work while focus is not in a text field.
 // ============================================
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon } from "@/components/icons";
-import { CalendarCheck2, CalendarClock, Check, ChevronDown, CircleDot, CircleX, Mail, MoreHorizontal, PhoneMissed, ShieldHalf, Sparkles } from "@/components/icons";
+import { CalendarCheck2, CalendarClock, Check, ChevronDown, CircleDot, CircleX, Mail, MoreHorizontal, PhoneMissed, Search, ShieldHalf, Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface ResultOption {
@@ -117,6 +117,17 @@ export function ResultPicker({
         });
     };
     const pickedOther = others.find((o) => o.value === value);
+    // Long lists of mission statuses get a filter; 0 opens the fold and focuses it.
+    const [query, setQuery] = useState("");
+    const filterRef = useRef<HTMLInputElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
+    const searchable = others.length > 6;
+    const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const shownOthers = query.trim() ? others.filter((o) => fold(o.label).includes(fold(query.trim()))) : others;
+    const openOthers = () => {
+        if (!open) toggle();
+        requestAnimationFrame(() => (searchable ? filterRef.current : toggleRef.current)?.focus());
+    };
 
     useEffect(() => {
         if (!keys) return;
@@ -124,6 +135,11 @@ export function ResultPicker({
             const el = e.target as HTMLElement | null;
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
             if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[aria-modal="true"]')) return;
+            if (e.key === "0" && others.length > 0) {
+                e.preventDefault();
+                openOthers();
+                return;
+            }
             const i = Number(e.key);
             if (Number.isInteger(i) && i >= 1 && i <= main.length) {
                 e.preventDefault();
@@ -132,7 +148,8 @@ export function ResultPicker({
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [keys, main, onChange]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [keys, main, onChange, others.length, open, searchable]);
 
     // Shared by tiles and chips: listed properties, one curve, 150 ms.
     const motion =
@@ -218,9 +235,11 @@ export function ResultPicker({
                 // 16 px panel; the toggle fills it edge to edge, the chips sit 12 px in.
                 <div className="mt-2 rounded-panel border border-transparent bg-surface-2">
                     <button
+                        ref={toggleRef}
                         type="button"
                         onClick={toggle}
                         aria-expanded={open}
+                        aria-keyshortcuts={keys ? "0" : undefined}
                         aria-controls="result-picker-others"
                         className="flex h-9 w-full items-center gap-2.5 rounded-panel px-3 text-left text-[13px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-3/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     >
@@ -230,11 +249,47 @@ export function ResultPicker({
                             <span className="max-w-[45%] truncate rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-semibold text-surface">{shortLabel(pickedOther.label)}</span>
                         )}
                         <span className="text-[12px] text-ink-4 tabular-nums">{others.length}</span>
+                        {keys && (
+                            <kbd className="hidden h-5 min-w-5 place-items-center rounded-md bg-surface px-1 font-mono text-[12px] font-semibold leading-none text-ink-3 sm:grid" aria-hidden>
+                                0
+                            </kbd>
+                        )}
                         <ChevronDown size={16} strokeWidth={2} absoluteStrokeWidth className={cn("shrink-0 text-ink-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", open && "rotate-180")} aria-hidden />
                     </button>
                     {open && (
-                        <div id="result-picker-others" className="flex flex-wrap gap-1.5 px-2 pb-2">
-                            {others.map(chip)}
+                        <div id="result-picker-others" className="px-2 pb-2">
+                            {searchable && (
+                                <div className="relative mb-2">
+                                    <Search size={14} strokeWidth={1.75} absoluteStrokeWidth className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-4" aria-hidden />
+                                    <input
+                                        ref={filterRef}
+                                        type="search"
+                                        value={query}
+                                        onChange={(e) => setQuery(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" && shownOthers.length === 1) {
+                                                e.preventDefault();
+                                                onChange(shownOthers[0].value);
+                                            } else if (e.key === "Escape" && query) {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setQuery("");
+                                            }
+                                        }}
+                                        placeholder="Filtrer les résultats"
+                                        aria-label="Filtrer les autres résultats"
+                                        aria-controls="result-picker-others-list"
+                                        className="h-8 w-full rounded-control border border-transparent bg-surface ps-8 pe-2.5 text-[13px] text-ink shadow-edge placeholder:text-ink-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                    />
+                                </div>
+                            )}
+                            <div id="result-picker-others-list" className="flex flex-wrap gap-1.5">
+                                {shownOthers.map(chip)}
+                                {shownOthers.length === 0 && <p className="px-1 py-1.5 text-[12px] text-ink-3">Aucun résultat ne correspond à « {query.trim()} »</p>}
+                            </div>
+                            <p className="sr-only" aria-live="polite">
+                                {query.trim() ? `${shownOthers.length} résultat${shownOthers.length > 1 ? "s" : ""}` : ""}
+                            </p>
                         </div>
                     )}
                 </div>

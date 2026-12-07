@@ -137,12 +137,14 @@ export const PUT = withErrorHandler(async (
     const updated = await prisma.company.update({
         where: { id },
         data: {
+            // A field left out keeps its value; null (or an emptied field) clears it,
+            // so a wrong sector or number can be removed from the pane header.
             name: data.name ?? company.name,
-            industry: data.industry ?? company.industry,
-            country: data.country ?? company.country,
-            website: data.website ?? company.website,
-            size: data.size ?? company.size,
-            phone: data.phone ?? company.phone,
+            industry: data.industry !== undefined ? data.industry?.trim() || null : company.industry,
+            country: data.country !== undefined ? data.country?.trim() || null : company.country,
+            website: data.website !== undefined ? data.website?.trim() || null : company.website,
+            size: data.size !== undefined ? data.size?.trim() || null : company.size,
+            phone: data.phone !== undefined ? data.phone?.trim() || null : company.phone,
         },
         include: {
             contacts: true,

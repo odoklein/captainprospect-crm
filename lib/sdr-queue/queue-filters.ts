@@ -6,7 +6,7 @@ import { revenueBucketOf, sectorKey, sizeBucketOf, type RevenueBucket, type Size
 
 export type QueueRowType = "" | "contact" | "company";
 export type PhoneScope = "any" | "contact" | "company";
-export type PhoneAvailability = "" | "contact" | "company" | "companyOnly" | "both" | "none";
+export type PhoneAvailability = "" | "any" | "contact" | "company" | "companyOnly" | "both" | "none";
 export type LineType = "" | "mobile" | "landline";
 
 export interface QueueFilters {
@@ -114,6 +114,11 @@ function isFrenchMobile(raw: string): boolean {
     return d.length === 9 && (d[0] === "6" || d[0] === "7");
 }
 
+/** Whether the row has a usable contact line and a usable switchboard. */
+export function phonePresence(row: QueueRowLike): { hasContact: boolean; hasCompany: boolean } {
+    return { hasContact: lineKind(row.contact?.phone) !== null, hasCompany: lineKind(row.company.phone) !== null };
+}
+
 /** The number the table shows and the SDR dials: the contact's, else the company standard. */
 export function displayedPhone(row: QueueRowLike): string | null {
     return row.contact?.phone || row.company.phone || null;
@@ -169,7 +174,7 @@ function rowMatchesSearch(row: QueueRowLike, s: PreparedSearch): boolean {
 }
 
 /** Facets can skip one filter so each chip counts "what you'd get if you picked me". */
-export type FacetKey = "type" | "priority";
+export type FacetKey = "type" | "priority" | "phoneAvailability";
 
 export function matchesQueueFilters(
     row: QueueRowLike,
@@ -196,10 +201,10 @@ export function matchesQueueFilters(
     if (excluded.length > 0 && row.lastAction && excluded.includes(row.lastAction.result)) return false;
     if (f.channel && row.channel !== f.channel) return false;
 
-    if (f.phoneAvailability) {
-        const hasContact = lineKind(row.contact?.phone) !== null;
-        const hasCompany = lineKind(row.company.phone) !== null;
+    if (skip !== "phoneAvailability" && f.phoneAvailability) {
+        const { hasContact, hasCompany } = phonePresence(row);
         switch (f.phoneAvailability) {
+            case "any": if (!hasContact && !hasCompany) return false; break;
             case "contact": if (!hasContact) return false; break;
             case "company": if (!hasCompany) return false; break;
             case "companyOnly": if (hasContact || !hasCompany) return false; break;

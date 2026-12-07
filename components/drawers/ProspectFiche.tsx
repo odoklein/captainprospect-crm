@@ -237,6 +237,15 @@ export function HistoryFold({
     children: ReactNode;
 }) {
     if (!folded) return <>{children}</>;
+    // Nothing logged yet: one quiet line, no fold to open onto an empty feed.
+    if (!loading && count === 0) {
+        return (
+            <p className="flex h-10 items-center gap-2 rounded-panel bg-surface-2/60 px-3.5 text-[13px]">
+                <span className="font-semibold text-ink">Premier contact</span>
+                <span className="min-w-0 flex-1 truncate text-right text-[12px] text-ink-3">Aucun échange avec ce compte</span>
+            </p>
+        );
+    }
     const when = last ? relativeDay(last.at) : null;
     return (
         <details className="group/hist rounded-panel border border-transparent bg-surface shadow-edge">

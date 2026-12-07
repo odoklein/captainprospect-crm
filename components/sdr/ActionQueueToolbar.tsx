@@ -10,6 +10,7 @@ import {
     countAdvancedFilters,
     hasAnyQueueFilter,
     matchesQueueFilters,
+    phonePresence,
     phoneNeedle,
     prepareSearch,
     type LineType,
@@ -42,6 +43,7 @@ const PRIORITY_DOT: Record<string, string> = {
 };
 
 const AVAILABILITY_LABELS: Record<Exclude<PhoneAvailability, "">, string> = {
+    any: "Avec un numéro",
     contact: "Tél. contact renseigné",
     company: "Standard société renseigné",
     companyOnly: "Standard uniquement (sans tél. contact)",
@@ -132,6 +134,8 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
         const priority: Record<string, number> = {};
         let priorityAll = 0;
         let untouched = 0;
+        // Quick chips « Avec numéro » / « Sans numéro »: counted as if that filter were off.
+        const phones = { any: 0, none: 0 };
         const untouchedFilters = { ...deferred, type: "" as const, priority: "", result: "UNTOUCHED" };
         for (const row of items) {
             if (!row.lastAction && !row.companyLastAction && matchesQueueFilters(row, untouchedFilters, search)) untouched++;
@@ -139,12 +143,17 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                 if (row.contactId) type.contact++;
                 else type.company++;
             }
+            if (matchesQueueFilters(row, deferred, search, "phoneAvailability")) {
+                const { hasContact, hasCompany } = phonePresence(row);
+                if (hasContact || hasCompany) phones.any++;
+                else phones.none++;
+            }
             if (matchesQueueFilters(row, deferred, search, "priority")) {
                 priority[row.priority] = (priority[row.priority] ?? 0) + 1;
                 priorityAll++;
             }
         }
-        return { type, priority, priorityAll, untouched };
+        return { type, priority, priorityAll, untouched, phones };
     }, [items, deferred]);
 
     // Company facets (#118): options and counts over the whole queue, so a
@@ -199,7 +208,8 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
         const scope = filters.phoneScope === "any" ? "" : ` (${SCOPE_LABELS[filters.phoneScope].toLowerCase()})`;
         activeChips.push({ key: "line", label: `${LINE_LABELS[filters.lineType]}${scope}`, clear: { lineType: "" } });
     }
-    if (filters.phoneAvailability) {
+    // « any » and « none » have their own quick chips in row 2.
+    if (filters.phoneAvailability && filters.phoneAvailability !== "any" && filters.phoneAvailability !== "none") {
         activeChips.push({ key: "avail", label: AVAILABILITY_LABELS[filters.phoneAvailability], clear: { phoneAvailability: "" } });
     }
     const sectors = filters.sectors ?? [];
@@ -469,6 +479,29 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         {c.label}
                     </Chip>
                 ))}
+
+                {/* A list imported without numbers: split it in one click, call the reachable ones first. */}
+                {(facets.phones.none > 0 || filters.phoneAvailability === "any" || filters.phoneAvailability === "none") && (
+                    <>
+                        <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />
+                        <Chip
+                            active={filters.phoneAvailability === "any"}
+                            onClick={() => onChange({ phoneAvailability: filters.phoneAvailability === "any" ? "" : "any" })}
+                            count={facets.phones.any}
+                            dot="bg-success"
+                        >
+                            Avec numéro
+                        </Chip>
+                        <Chip
+                            active={filters.phoneAvailability === "none"}
+                            onClick={() => onChange({ phoneAvailability: filters.phoneAvailability === "none" ? "" : "none" })}
+                            count={facets.phones.none}
+                            dot="bg-ink-4"
+                        >
+                            Sans numéro
+                        </Chip>
+                    </>
+                )}
 
                 {activeChips.length > 0 && <span className="mx-1 h-4 w-px bg-line" aria-hidden />}
                 {activeChips.map((c) => (

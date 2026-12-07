@@ -6163,6 +6163,12 @@ textarea::placeholder {
     :root[data-sdr-cockpit] .cp-docked-pane [role="tablist"] {
         padding-inline: max(12px, calc((100% - 760px) / 2 + 8px));
     }
+    /* The record header starts on the same edge as the tabs and the content below
+       (column of 760 px, 20 px inset): one left edge instead of three. */
+    :root[data-sdr-cockpit] .cp-docked-pane .cp-pane-header {
+        padding-left: max(20px, calc((100% - 760px) / 2 + 20px));
+        padding-right: max(8px, calc((100% - 760px) / 2 + 8px));
+    }
     /* The save bar lines up with the centred content above it. */
     :root[data-sdr-cockpit] .cp-docked-pane .cp-pane-footer-inner {
         max-width: 720px;
@@ -6378,7 +6384,7 @@ body:has(.sdr-studio) {
 .sdr-studio :is(input,select,textarea):focus-visible { outline-color: var(--ds-accent); }
 .sdr-studio .cp-calling-workspace > div > header h1 { font-size: 22px; line-height: 1.3; }
 .sdr-identity { display:flex; align-items:center; gap:15px; min-width:0; }
-.sdr-identity-avatar { position:relative; display:flex; align-items:center; justify-content:center; flex-shrink:0; width:56px; height:56px; border-radius:18px; color:var(--ds-primary-soft-ink); background:linear-gradient(135deg,var(--brand-primary-50),var(--brand-accent-50)); font-size:18px; font-weight:650; letter-spacing:-.05em; box-shadow:inset 0 0 0 1px #ffffff99; }
+.sdr-identity-avatar { position:relative; display:flex; align-items:center; justify-content:center; flex-shrink:0; width:56px; height:56px; border-radius:18px; color:var(--ds-ink-2); background:var(--ds-surface-2); border:1px solid var(--ds-line-subtle); font-size:18px; font-weight:600; letter-spacing:-.02em; }
 .sdr-company-mark { position:absolute; right:-4px; bottom:-3px; width:23px; height:23px; display:flex; align-items:center; justify-content:center; background:white; border:2px solid white; border-radius:8px; box-shadow:0 2px 5px color-mix(in oklab, var(--ds-ink) 8%, transparent); color:var(--ds-ink-3); }
 .sdr-company-mark img { width:15px; height:15px; object-fit:contain; border-radius:3px; }
 .sdr-identity-name { color:var(--ds-ink); font-size:25px; font-weight:650; line-height:1.25; letter-spacing:-.035em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -6440,4 +6446,17 @@ button.sdr-event-title:hover { text-decoration:underline; }
  .sdr-identity-name { font-size:21px; }.sdr-identity-avatar { width:46px; height:46px; border-radius:15px; }
  .sdr-studio .cp-journal-row .sdr-identity-avatar { display:none; }
  .sdr-event-top { flex-wrap:wrap; }.sdr-contact-node { padding:10px 8px; }
+}
+
+/* Prospect pane (UnifiedActionDrawer): sections ease in, the live dot breathes. */
+@keyframes uadSectionIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@keyframes uadPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+@media (prefers-reduced-motion: reduce) {
+    [style*="uadSectionIn"], [style*="uadPulse"] { animation: none !important; }
 }

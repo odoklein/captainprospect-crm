@@ -109,7 +109,9 @@ import type { ScriptVars } from "@/lib/sdr-queue/script-fill";
 import { labelPhones, phoneKeyOf, standardHint, type LabelledPhone } from "@/lib/sdr-queue/phone-labels";
 import { Kbd } from "@/components/ui/Kbd";
 import { readAdditionalPhones } from "@/lib/phones/additional";
-import { ContactHistory, QuickRename, contactHistoryKey, patchContact } from "./ContactQuickEdit";
+import { ContactHistory, contactHistoryKey, patchContact } from "./ContactQuickEdit";
+import { ProspectPaneHeader, patchCompany } from "./ProspectPaneHeader";
+import { relativeDay } from "./ProspectFiche";
 
 /** Latest actions loaded in the drawer history (the Fil d’activité says "N+" when capped). */
 
@@ -146,6 +148,7 @@ interface Company {
     contacts: Contact[];
     /** The company's first contact: its « contact principal ». */
     principalContactId?: string | null;
+    list?: { name: string } | null;
     _count?: { contacts: number };
     customData?: Record<string, unknown> | null;
 }
@@ -1679,6 +1682,35 @@ export function UnifiedActionDrawer({
         queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerContactKey(contactId) });
         queryClient.invalidateQueries({ queryKey: contactHistoryKey(contactId) });
     };
+    /** A fact edited in the pane header: refresh what shows it (the company also feeds the contact's line). */
+    const afterHeaderEdit = (scope: "contact" | "company") => {
+        if (scope === "contact") afterQuickFix();
+        queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerCompanyKey(companyId) });
+    };
+    /** A number typed where the call strip said « Aucun numéro »: on the contact when there is one, else the switchboard. */
+    const addPhoneFromStrip = async (num: string) => {
+        try {
+            if (contactId) await patchContact(contactId, { phone: num });
+            else if (companyId) await patchCompany(companyId, { phone: num });
+            afterQuickFix();
+            queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerCompanyKey(companyId) });
+            // The queue row stops saying « Sans numéro ».
+            onProspectAdded?.();
+            success("Numéro ajouté", contactId ? "Enregistré comme ligne directe du contact." : "Enregistré comme standard de la société.");
+        } catch (e) {
+            showError("Numéro non enregistré", e instanceof Error ? e.message : "Réessayez dans un instant.");
+            throw e;
+        }
+    };
+    /** « Trouver avec l'IA »: the web search lives in the Fiche tab; open it there. */
+    const findPhoneWithAi = () => {
+        setPaneTab("fiche");
+        requestAnimationFrame(() => {
+            const el = document.getElementById("pane-ai-enrichment");
+            el?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+            el?.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true });
+        });
+    };
     const [promotingPhone, setPromotingPhone] = useState<string | null>(null);
     /** Makes `num` the contact's main number; the old main one joins the other numbers. */
     const promotePhone = async (num: string) => {
@@ -1716,6 +1748,9 @@ export function UnifiedActionDrawer({
     });
 
     const handleSaveCompany = () => saveCompanyMutation.mutate();
+    /** Why the docked save cannot go yet, shown where the hint sits (and read out). */
+    const [blockedHint, setBlockedHint] = useState<string | null>(null);
+    useEffect(() => setBlockedHint(null), [newActionResult, newActionNote, contactId, companyId]);
 
     const canSubmit =
         !!newActionResult &&
@@ -1781,21 +1816,52 @@ export function UnifiedActionDrawer({
 
     if (!isOpen) return null;
 
+    /**
+     * The docked save buttons stay enabled: a click that cannot save yet says why
+     * and moves focus to what is missing, instead of a pale button with no answer.
+     */
+    const trySubmit = (andNext: boolean) => {
+        if (addActionMutation.isPending) return;
+        if (canSubmit) return handleAddAction(andNext);
+        let hint = "Complétez le formulaire pour enregistrer";
+        let target: HTMLElement | null = null;
+        if (!newActionResult) {
+            hint = "Choisissez d'abord le résultat de l'appel";
+            target = document.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Résultat de l\'appel"] [role="radio"]');
+        } else if (requiresSavedInterlocutorBeforeSubmit) {
+            hint = "Enregistrez d'abord le bon interlocuteur";
+        } else if (textFieldRequiredForResult && !newActionNote.trim()) {
+            hint = "Ce résultat demande une note";
+            target = document.getElementById("action-note");
+        } else if (exclusionPanel.armed && exclusionPanel.reason.trim().length < 3) {
+            hint = "Précisez le motif d'exclusion (3 caractères minimum)";
+        }
+        setBlockedHint(hint);
+        if (target) {
+            target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+            target.focus({ preventScroll: true });
+        }
+    };
+
     // Docked: the save lives in the pane footer, outside the scroll, on the « Appel » tab.
     const selectedColor = newActionResult ? statusConfig?.statuses?.find((st) => st.code === newActionResult)?.color ?? null : null;
     const paneFooter =
         docked && paneTab === "appel" && newActionResult !== "ENVOIE_MAIL" && !campaignsLoading && campaigns.length > 0 ? (
             <div className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                    {newActionResult ? (
+                <div className="min-w-0 flex-1" aria-live="polite">
+                    {blockedHint ? (
+                        <p className="text-[12.5px] font-medium text-warning-ink">{blockedHint}</p>
+                    ) : newActionResult ? (
                         <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink">
                             <span className="size-2 shrink-0 rounded-full" style={{ background: selectedColor ?? "var(--ds-line-strong)" }} aria-hidden />
                             <span className="truncate">{statusLabels[newActionResult] ?? newActionResult}</span>
                         </p>
                     ) : (
-                        <p className="text-[12.5px] text-ink-3">Choisissez un résultat pour enregistrer</p>
+                        <p className="text-[12.5px] text-ink-3">
+                            Choisissez un résultat, touches <Kbd className="h-4 px-1">1</Kbd> à <Kbd className="h-4 px-1">6</Kbd>
+                        </p>
                     )}
-                    {newActionResult && (
+                    {newActionResult && !blockedHint && (
                         <p className="mt-0.5 text-[11px] text-ink-4">
                             {!canSubmit && textFieldRequiredForResult && !newActionNote.trim() ? (
                                 <span className="text-warning-ink">Une note est requise</span>
@@ -1809,15 +1875,15 @@ export function UnifiedActionDrawer({
                 </div>
                 {onValidateAndNext ? (
                     <>
-                        <Button type="button" variant="secondary" size="sm" onClick={() => handleAddAction(false)} disabled={!canSubmit} className="shrink-0">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => trySubmit(false)} aria-disabled={!canSubmit} className="shrink-0">
                             Enregistrer
                         </Button>
                         <Button
                             type="button"
                             variant="primary"
                             size="sm"
-                            onClick={() => handleAddAction(true)}
-                            disabled={!canSubmit}
+                            onClick={() => trySubmit(true)}
+                            aria-disabled={!canSubmit}
                             isLoading={addActionMutation.isPending}
                             className="shrink-0 gap-1.5"
                         >
@@ -1826,7 +1892,7 @@ export function UnifiedActionDrawer({
                         </Button>
                     </>
                 ) : (
-                    <Button type="button" variant="primary" size="sm" onClick={() => handleAddAction(false)} disabled={!canSubmit} isLoading={addActionMutation.isPending} className="shrink-0 gap-1.5">
+                    <Button type="button" variant="primary" size="sm" onClick={() => trySubmit(false)} aria-disabled={!canSubmit} isLoading={addActionMutation.isPending} className="shrink-0 gap-1.5">
                         <Check className="size-4" aria-hidden="true" />
                         Enregistrer
                     </Button>
@@ -1869,6 +1935,11 @@ export function UnifiedActionDrawer({
     const lastAction = newestAction
         ? { label: statusLabels[newestAction.result] ?? newestAction.result.replaceAll("_", " "), at: newestAction.createdAt, by: newestAction.sdr?.name ?? null }
         : null;
+    const paneStatus = lastAction
+        ? { label: lastAction.label, when: relativeDay(lastAction.at), fresh: false }
+        : actionsLoading
+          ? null
+          : { label: "Nouveau", fresh: true };
     const headcountText = company ? companyHeadcountText(company.size, company.customData) : null;
     const revenueText = company ? companyRevenueText(company.customData) : null;
     const ficheFacts: FicheFact[] = [];
@@ -1950,6 +2021,9 @@ export function UnifiedActionDrawer({
                         }}
                         linkedin={contact?.linkedin ?? null}
                         website={company?.website ?? null}
+                        onAddPhone={contactId || companyId ? addPhoneFromStrip : undefined}
+                        addPhoneLabel={contactId ? "Ligne directe" : "Standard de la société"}
+                        onFindPhone={showCompanyAiEnrichment && company ? findPhoneWithAi : undefined}
                     />
                 )
             ) : (
@@ -3106,22 +3180,24 @@ export function UnifiedActionDrawer({
             // Docked (calling): the name is the headline, bigger than the number in the call
             // strip, and can be corrected in place (pencil, Entrée, Échap).
             title={
-                docked && contact && contactId ? (
-                    <QuickRename
-                        contactId={contactId}
-                        firstName={contact.firstName ?? null}
-                        lastName={contact.lastName ?? null}
-                        onSaved={afterQuickFix}
-                        onError={(message) => showError("Erreur", message)}
-                    >
-                        <ProspectIdentity name={displayName} company={company?.name} role={contact.title} website={company?.website} />
-                    </QuickRename>
+                docked ? (
+                    <ProspectPaneHeader
+                        company={company}
+                        contact={contact}
+                        displayName={displayName}
+                        status={paneStatus}
+                        listName={company?.list?.name ?? null}
+                        headcount={company && !company.size ? companyHeadcountText(company.size, company.customData) : null}
+                        onSaved={afterHeaderEdit}
+                        onError={(message) => showError("Modification non enregistrée", message)}
+                    />
                 ) : (
                     <ProspectIdentity name={contact ? displayName : null} company={company?.name} role={contact?.title} website={company?.website} compact={!docked} />
                 )
             }
             // Docked: the identity alone (the mission is already chosen in the page toolbar).
             description={missionName && !docked ? `Mission : ${missionName}` : undefined}
+            ariaLabel={`Fiche de ${displayName}`}
             size="lg"
             docked={docked}
             bodyClassName={docked ? "p-0" : undefined}
@@ -3129,16 +3205,6 @@ export function UnifiedActionDrawer({
             footer={paneFooter}
 
         >
-            <style>{`
-                @keyframes uadSectionIn {
-                    from { opacity: 0; transform: translateY(6px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-                @keyframes uadPulse {
-                    0%, 100% { opacity: 1; }
-                    50% { opacity: 0.5; }
-                }
-            `}</style>
             {docked && (
                 <div className="sticky top-0 z-[2]">
                     <PaneTabs
@@ -3933,16 +3999,16 @@ export function UnifiedActionDrawer({
                                             </div>
                                         )}
                                         <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
+                                            {/* Shown once there is something to summarise: no pale button with no reason. */}
+                                            {(summarizeNoteMutation.isPending ||
+                                                !!newActionNote.trim() ||
+                                                !!linkedAlloCall?.summary?.trim() ||
+                                                !!linkedAlloCall?.transcript?.length ||
+                                                !!linkedAlloCall?.transcription?.trim()) && (
                                             <button
                                                 type="button"
                                                 onClick={handleSummarizeWithAi}
-                                                disabled={
-                                                    (!newActionNote.trim() &&
-                                                        !linkedAlloCall?.summary?.trim() &&
-                                                        !linkedAlloCall?.transcript?.length &&
-                                                        !linkedAlloCall?.transcription?.trim()) ||
-                                                    summarizeNoteMutation.isPending
-                                                }
+                                                disabled={summarizeNoteMutation.isPending}
                                                 aria-label="Résumer avec l'IA"
                                                 title="Générer un résumé factuel et concis avec l'IA"
                                                 className="flex items-center gap-1.5 text-xs font-semibold text-primary-600 hover:text-primary-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-400 rounded-lg px-2 py-1 hover:bg-primary-50 border border-transparent hover:border-primary-100"
@@ -3954,6 +4020,7 @@ export function UnifiedActionDrawer({
                                                 )}
                                                 {summarizeNoteMutation.isPending ? "Résumé en cours…" : "Résumer avec l'IA"}
                                             </button>
+                                            )}
                                             {/* Twilio links the call by itself: the Allo matcher is for Allo users only. */}
                                             {isCallCampaign && !softphoneEnabled && (
                                                 <button
@@ -4076,7 +4143,9 @@ export function UnifiedActionDrawer({
                                     note={prospectOriginText}
                                     enrichment={
                                         showCompanyAiEnrichment && company ? (
-                                            <CompanyAiEnrichment companyId={company.id} company={company} onApplied={handleGooglePhoneApplied} />
+                                            <div id="pane-ai-enrichment">
+                                                <CompanyAiEnrichment companyId={company.id} company={company} onApplied={handleGooglePhoneApplied} />
+                                            </div>
                                         ) : null
                                     }
                                     hasContact={!!contact}

@@ -1839,7 +1839,7 @@ export default function SDRActionPage() {
                             rows={filteredQueueItems.map((r) => ({
                                 key: queueRowKey(r),
                                 name: r._displayName ?? r.company.name,
-                                company: r.contactId ? r._companyName ?? r.company.name : null,
+                                company: r.contactId ? r._companyName ?? r.company.name : companyRowMeta(r.company),
                                 hint: rowHint(r),
                             }))}
                             activeKey={unifiedDrawerOpen && drawerRow ? queueRowKey(drawerRow) : null}
@@ -2099,4 +2099,9 @@ export default function SDRActionPage() {
             {overlaysEl}
         </div>
     );
+}
+
+/** Second line of a company row in the queue: what it does and where, so 93 rows do not all read « Appel au standard ». */
+function companyRowMeta(company: { industry?: string | null; country?: string | null }): string {
+    return [company.industry?.trim(), company.country?.trim()].filter(Boolean).join(", ") || "Appel au standard";
 }

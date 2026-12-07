@@ -46,6 +46,8 @@ interface DrawerProps {
     headerLeft?: React.ReactNode;
     /** Optional actions rendered in the header's right slot, before the close button. */
     headerActions?: React.ReactNode;
+    /** Accessible name of the panel when `title` is not plain text. */
+    ariaLabel?: string;
     /** If false, drawer behaves as non-modal side panel (no full-screen blocking layer). */
     modal?: boolean;
     /**
@@ -100,10 +102,12 @@ export function DrawerHeader({
 }: DrawerHeaderProps) {
     if (align === "start") {
         return (
-            <div className={cn("flex h-14 shrink-0 items-center gap-2 border-b border-line-subtle bg-surface pl-5 pr-2", className)}>
+            // Grows with its content (a record header has two rows); a string title stays a heading,
+            // a rich one (identity, editable fields) is not wrapped in <h2>.
+            <div className={cn("cp-pane-header flex min-h-14 shrink-0 items-center gap-2 border-b border-line-subtle bg-surface py-2 pl-5 pr-2", typeof title !== "string" && !!title && "items-start py-3", className)}>
                 {left && <div className="flex shrink-0 items-center gap-1">{left}</div>}
                 <div className="min-w-0 flex-1">
-                    {title && <h2 className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{title}</h2>}
+                    {title && (typeof title === "string" ? <h2 className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">{title}</h2> : title)}
                     {subtitle && <p className="truncate text-[12px] text-ink-3">{subtitle}</p>}
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
@@ -175,6 +179,7 @@ export function Drawer({
     footerHelperLink,
     headerLeft,
     headerActions,
+    ariaLabel,
     modal = true,
     docked = false,
     bodyClassName,
@@ -220,7 +225,7 @@ export function Drawer({
                 ref={drawerRef}
                 tabIndex={-1}
                 role="dialog"
-                aria-label={typeof title === "string" ? title : "Panneau latéral"}
+                aria-label={typeof title === "string" ? title : ariaLabel ?? "Panneau latéral"}
                 className={cn(
                     "cp-docked-pane cp-pane-in fixed bottom-0 right-0 top-0 z-[81] flex flex-col border-l border-line bg-surface outline-none",
                     "shadow-overlay xl:shadow-[-1px_0_0_var(--ds-line-subtle)]",
@@ -272,7 +277,7 @@ export function Drawer({
                 tabIndex={-1}
                 role="dialog"
                 aria-modal={modal ? "true" : undefined}
-                aria-label={typeof title === "string" ? title : "Panneau latéral"}
+                aria-label={typeof title === "string" ? title : ariaLabel ?? "Panneau latéral"}
                 className={cn(
                     "fixed top-2 bottom-[calc(0.5rem+var(--softphone-dock-h,0px))] z-[81] flex w-[calc(100%-1rem)] flex-col outline-none sm:top-3 sm:bottom-[calc(0.75rem+var(--softphone-dock-h,0px))] sm:w-[calc(100%-1.5rem)]",
                     DRAWER_PANEL_SURFACE_CLASS,

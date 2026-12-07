@@ -8,8 +8,10 @@
 // button hangs up.
 // ============================================
 
-import { useState } from "react";
-import { Check, Copy, Globe, Linkedin, Mail, Phone, PhoneOff } from "@/components/icons";
+import { useRef, useState } from "react";
+import { Check, Copy, Globe, Linkedin, Loader2, Mail, Phone, PhoneOff, Plus, Sparkles } from "@/components/icons";
+import { FIELD_BASE, FIELD_ERROR } from "@/components/ui/recipes";
+import { validatePhone } from "./InlineField";
 import { cn } from "@/lib/utils";
 import { displayPhone } from "@/lib/sdr-queue/display";
 
@@ -25,6 +27,9 @@ export function ProspectCallStrip({
     who = null,
     hint = null,
     onEmail,
+    onAddPhone,
+    addPhoneLabel = "Numéro",
+    onFindPhone,
 }: {
     phone: string | null;
     phoneKind: "Direct" | "Standard";
@@ -42,6 +47,12 @@ export function ProspectCallStrip({
     hint?: string | null;
     /** Opens the pane's email composer (instead of the mail app). */
     onEmail?: () => void;
+    /** No number on the fiche: save one typed in place (throws when refused). */
+    onAddPhone?: (phone: string) => Promise<void>;
+    /** Where a typed number goes (« Ligne directe », « Standard de la société »). */
+    addPhoneLabel?: string;
+    /** No number: look it up on the web (AI enrichment). */
+    onFindPhone?: () => void;
 }) {
     const [copied, setCopied] = useState(false);
     const url = (u: string) => (u.startsWith("http") ? u : `https://${u}`);
@@ -87,10 +98,7 @@ export function ProspectCallStrip({
                             <p className="mt-0.5 truncate text-[14px] font-semibold leading-5 text-ink tabular-nums">{shown.text}</p>
                         </>
                     ) : (
-                        <>
-                            <p className="text-[12px] font-medium leading-4 text-ink-3">Téléphone</p>
-                            <p className="mt-0.5 text-[14px] leading-5 text-ink-2">Aucun numéro sur la fiche</p>
-                        </>
+                        <AddPhone label={addPhoneLabel} onAdd={onAddPhone} onFind={onFindPhone} />
                     )}
                 </div>
                 {shown && (
@@ -141,5 +149,112 @@ export function ProspectCallStrip({
             </div>
             {hint && !live && shown && <p className="mt-2 text-[12px] leading-4 text-ink-3 text-pretty">{hint}</p>}
         </section>
+    );
+}
+
+/**
+ * The strip without a number: say so, then offer the two ways out right here,
+ * typing the number (Entrée saves, Échap cancels) or looking it up on the web.
+ */
+function AddPhone({ label, onAdd, onFind }: { label: string; onAdd?: (phone: string) => Promise<void>; onFind?: () => void }) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState("");
+    const [error, setError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const addRef = useRef<HTMLButtonElement>(null);
+    const action =
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none";
+
+    const save = async () => {
+        const next = draft.trim();
+        const problem = next ? validatePhone(next) : "Saisissez un numéro";
+        if (problem) return setError(problem);
+        setSaving(true);
+        try {
+            await onAdd?.(next);
+            setEditing(false);
+            setDraft("");
+        } catch {
+            // The pane shows the reason; the field stays open with what was typed.
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (editing && onAdd) {
+        return (
+            <form
+                className="flex min-w-0 flex-col"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void save();
+                }}
+            >
+                <label htmlFor="strip-add-phone" className="text-[12px] font-medium leading-4 text-ink-3">
+                    {label}
+                </label>
+                <div className="mt-1 flex min-w-0 items-center gap-1.5">
+                    <input
+                        id="strip-add-phone"
+                        autoFocus
+                        value={draft}
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="off"
+                        placeholder="01 84 60 12 34"
+                        aria-invalid={!!error}
+                        aria-describedby={error ? "strip-add-phone-error" : undefined}
+                        onChange={(e) => {
+                            setDraft(e.target.value);
+                            if (error) setError(null);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setEditing(false);
+                                setError(null);
+                                requestAnimationFrame(() => addRef.current?.focus());
+                            }
+                        }}
+                        className={cn(FIELD_BASE, error && FIELD_ERROR, "h-8 w-48 min-w-0 px-2.5 text-[14px] tabular-nums")}
+                    />
+                    <button type="submit" disabled={saving} className={cn(action, "bg-ink text-surface hover:bg-ink/90 disabled:opacity-60")}>
+                        {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Check size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />}
+                        Enregistrer
+                    </button>
+                </div>
+                {error && (
+                    <p id="strip-add-phone-error" className="mt-1 text-[12px] leading-4 text-danger-ink">
+                        {error}
+                    </p>
+                )}
+            </form>
+        );
+    }
+
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0">
+                <p className="text-[12px] font-medium leading-4 text-ink-3">Téléphone</p>
+                <p className="mt-0.5 text-[14px] leading-5 text-ink-2">Aucun numéro sur la fiche</p>
+            </div>
+            {(onAdd || onFind) && (
+                <div className="flex items-center gap-1.5">
+                    {onAdd && (
+                        <button ref={addRef} type="button" onClick={() => setEditing(true)} className={cn(action, "border border-dashed border-line-strong text-ink-2 hover:bg-surface-2 hover:text-ink")}>
+                            <Plus size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />
+                            Ajouter un numéro
+                        </button>
+                    )}
+                    {onFind && (
+                        <button type="button" onClick={onFind} className={cn(action, "bg-accent-soft text-accent-soft-ink hover:brightness-95")}>
+                            <Sparkles size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
+                            Trouver avec l&apos;IA
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
