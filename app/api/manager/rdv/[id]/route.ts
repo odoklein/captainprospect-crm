@@ -18,6 +18,7 @@ import {
   sendRdvCancelledEmailNotification,
 } from "@/lib/notifications";
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from "@/lib/meetings/clientEmailGate";
+import { emailClientOfAbsence } from "@/lib/meetings/absenceClientEmail";
 
 const updateSchema = z.object({
   note: z.string().optional(),
@@ -225,6 +226,7 @@ export const PUT = withErrorHandler(
       body.feedbackRecontact !== undefined ||
       body.feedbackNote !== undefined
     ) {
+      const previousFeedback = await prisma.meetingFeedback.findUnique({ where: { actionId: id }, select: { outcome: true } });
       await prisma.meetingFeedback.upsert({
         where: { actionId: id },
         create: {
@@ -243,6 +245,9 @@ export const PUT = withErrorHandler(
           reportedById: session.user.id,
         },
       });
+      if (body.feedbackOutcome === "NO_SHOW" && previousFeedback?.outcome !== "NO_SHOW") {
+        void emailClientOfAbsence(id);
+      }
     }
 
     return successResponse(updated);

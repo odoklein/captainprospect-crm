@@ -118,7 +118,6 @@ export default function ClientPortal() {
                 userName={userName}
                 showCallHistory={!!portalSettings?.portalShowCallHistory}
                 showDatabase={!!portalSettings?.portalShowDatabase}
-                onAssumptionsSaved={() => { fetchLetter().catch(() => undefined); }}
             />
 
             {/* Floating "rapport de la veille" — appears from 7:30 each morning. */}

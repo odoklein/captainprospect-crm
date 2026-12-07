@@ -19,6 +19,7 @@ import {
     NO_SHOW_WINDOW_CLOSED_MESSAGE,
 } from '@/lib/meetings/noShowWindow';
 import { notifySdrOfAbsence } from '@/lib/meetings/absenceSdrAlert';
+import { emailClientOfAbsence } from '@/lib/meetings/absenceClientEmail';
 
 export const GET = withErrorHandler(async (
     request: NextRequest,
@@ -114,6 +115,8 @@ export const POST = withErrorHandler(async (
         throw new AuthError(NO_SHOW_WINDOW_CLOSED_MESSAGE, 403);
     }
 
+    const previous = await prisma.meetingFeedback.findUnique({ where: { actionId }, select: { outcome: true } });
+
     const feedback = await prisma.meetingFeedback.upsert({
         where: { actionId },
         create: {
@@ -155,6 +158,7 @@ export const POST = withErrorHandler(async (
         if (outcome === "NO_SHOW") {
             notifyManagersClientSignal({ ...alertData, outcome, recontact, clientNote: clientNote || null }).catch(() => {});
             void notifySdrOfAbsence(actionId, recontact, "client");
+            if (previous?.outcome !== 'NO_SHOW') void emailClientOfAbsence(actionId);
         } else {
             notifyManagersClientFeedback({ ...alertData, outcome, clientNote: clientNote || null }).catch(() => {});
         }

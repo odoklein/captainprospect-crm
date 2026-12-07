@@ -13,18 +13,16 @@ import type { ReactNode } from "react";
 import { ArrowRight, Database, PhoneCall } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { formatPercent, paceLabel, type PaceVerdict } from "@/lib/missions/pulse";
-import { formatEuros, formatMultiple, type ClientLetter, type LetterUpcomingMeeting } from "@/lib/client-portal/letter";
+import { formatEuros, type ClientLetter, type LetterUpcomingMeeting } from "@/lib/client-portal/letter";
 import { Shimmer } from "./AccueilUI";
 import { DEFINED, Definition } from "@/components/client/letter/Definition";
 import { DispositionChart, FunnelChart, ReasonsChart, WeeklyChart } from "@/components/client/letter/LetterCharts";
-import { AssumptionsForm } from "@/components/client/letter/AssumptionsForm";
 
 export interface ClientHomeViewProps {
     letter: ClientLetter;
     userName: string;
     showCallHistory: boolean;
     showDatabase: boolean;
-    onAssumptionsSaved: () => void;
 }
 
 const fr = (n: number) => n.toLocaleString("fr-FR");
@@ -39,7 +37,7 @@ const VERDICT_TONE: Partial<Record<PaceVerdict, string>> = {
     ended: "text-warning-ink",
 };
 
-export function ClientHomeView({ letter, userName, showCallHistory, showDatabase, onAssumptionsSaved }: ClientHomeViewProps) {
+export function ClientHomeView({ letter, userName, showCallHistory, showDatabase }: ClientHomeViewProps) {
     const asOf = `Arrêté au ${letter.cutoffLabel}.`;
     const since = letter.sinceLabel ? `le ${letter.sinceLabel}` : "le lancement";
     const called = letter.funnel.find((s) => s.key === "called")?.count ?? 0;
@@ -52,8 +50,6 @@ export function ClientHomeView({ letter, userName, showCallHistory, showDatabase
     return (
         <div className="mx-auto w-full max-w-[1200px] space-y-6 pb-12 text-ink antialiased sm:space-y-7">
             <LetterHeader letter={letter} userName={userName} />
-
-            <RoiBand letter={letter} since={since} />
 
             {/* ═══ Chiffres clés ═══ */}
             <section aria-label="Chiffres clés" className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", hasCost ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
@@ -124,16 +120,6 @@ export function ClientHomeView({ letter, userName, showCallHistory, showDatabase
 
             <UpcomingMeetings meetings={letter.upcoming} total={letter.upcomingTotal} />
 
-            {/* ═══ Vos hypothèses ═══ */}
-            <section id="hypotheses" aria-labelledby="letter-assumptions" className={cn(CARD, "scroll-mt-24 border-dashed")}>
-                <CardHead
-                    id="letter-assumptions"
-                    title="Vos hypothèses"
-                    sub="Deux chiffres que vous seul connaissez. Ils servent uniquement à estimer le pipeline généré par les RDV tenus."
-                />
-                <AssumptionsForm value={letter.assumptions} onSaved={onAssumptionsSaved} />
-            </section>
-
             {(showCallHistory || showDatabase) && (
                 <nav aria-label="Pour aller plus loin" className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {showCallHistory && (
@@ -195,130 +181,6 @@ function LiveDot() {
             <span className="absolute inline-flex h-full w-full rounded-full bg-success opacity-50 motion-safe:animate-ping" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
         </span>
-    );
-}
-
-// ── ROI band ──────────────────────────────────────────────────────────────
-
-function RoiBand({ letter, since }: { letter: ClientLetter; since: string }) {
-    const { roi, assumptions } = letter;
-    const asOf = `Arrêté au ${letter.cutoffLabel}.`;
-    const ready = roi.pipeline !== null;
-    const rate = assumptions.meetingToOppRate !== null ? formatPercent(assumptions.meetingToOppRate) : null;
-    const deal = assumptions.avgDealValue !== null ? formatEuros(assumptions.avgDealValue) : null;
-    const comparable = roi.invested !== null && roi.pipelineInvoiced !== null;
-    const barMax = comparable ? Math.max(roi.invested as number, roi.pipelineInvoiced as number, 1) : 1;
-    const heldDef = `RDV confirmés qui ont eu lieu : un retour le dit, ou le délai de 48 h pour signaler une absence est passé sans signalement (même règle que la facturation). ${asOf}`;
-
-    return (
-        <section aria-labelledby="letter-roi" className="rounded-3xl bg-inverse p-5 text-inverse-ink sm:p-8">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                <h2 id="letter-roi" className="font-display text-xl font-semibold tracking-[-0.02em] sm:text-[22px]">
-                    Ce que la mission a produit depuis {since}
-                </h2>
-                <a href="#hypotheses" className="rounded text-sm text-inverse-ink-2 underline decoration-inverse-ink-3 underline-offset-4 hover:text-inverse-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-                    {ready ? "Vos hypothèses · les modifier" : "Renseigner vos hypothèses"}
-                </a>
-            </div>
-
-            <div className="mt-6 flex flex-col gap-8 lg:flex-row lg:items-center lg:gap-12">
-                <div className="min-w-0 flex-1 space-y-5">
-                    {comparable ? (
-                        <>
-                            <BandBar
-                                label={`Investi · facturé pour ${roi.investedLabel}`}
-                                definition={`Montants HT facturés pour ${roi.investedLabel} : factures validées, envoyées ou payées, avoirs déduits. ${asOf}`}
-                                value={formatEuros(roi.invested as number)}
-                                width={(roi.invested as number) / barMax}
-                                fill="bg-inverse-ink-3"
-                            />
-                            <BandBar
-                                label={`Pipeline généré · RDV tenus de ${roi.investedLabel}`}
-                                definition={`RDV tenus de ${roi.investedLabel} × votre taux de passage en opportunité × votre panier moyen. Une estimation fondée sur vos hypothèses, pas un chiffre d’affaires. ${asOf}`}
-                                value={formatEuros(roi.pipelineInvoiced as number)}
-                                width={(roi.pipelineInvoiced as number) / barMax}
-                                fill="bg-accent"
-                            />
-                            <p className="text-sm text-inverse-ink-2">
-                                {roi.heldInvoiced} {roi.heldInvoiced > 1 ? "RDV tenus" : "RDV tenu"} × {rate} qui deviennent une opportunité × {deal} de panier moyen.
-                                {roi.heldOutsideInvoices > 0 && roi.pipeline !== null && (
-                                    <> En plus, {roi.heldOutsideInvoices} {roi.heldOutsideInvoices > 1 ? "RDV tenus" : "RDV tenu"} hors des mois facturés, soit {formatEuros(roi.pipeline - (roi.pipelineInvoiced as number))} de pipeline non compté dans le multiple.</>
-                                )}
-                            </p>
-                        </>
-                    ) : ready ? (
-                        <>
-                            <BandBar
-                                label={`Pipeline généré · ${roi.held} ${roi.held > 1 ? "RDV tenus" : "RDV tenu"}`}
-                                definition={`RDV tenus × votre taux de passage en opportunité × votre panier moyen. Une estimation fondée sur vos hypothèses, pas un chiffre d’affaires. ${asOf}`}
-                                value={formatEuros(roi.pipeline as number)}
-                                width={roi.pipeline ? 1 : 0}
-                                fill="bg-accent"
-                            />
-                            <p className="text-sm text-inverse-ink-2">
-                                {roi.held} {roi.held > 1 ? "RDV tenus" : "RDV tenu"} × {rate} qui deviennent une opportunité × {deal} de panier moyen.
-                                {" "}Aucune facture n’est encore émise pour cette mission : le coût n’est pas connu, le multiple sera calculé dès la première facture.
-                            </p>
-                        </>
-                    ) : (
-                        <div className="space-y-3">
-                            <Definition text={heldDef} className="max-w-md rounded-xl">
-                                <div className="flex items-baseline gap-3">
-                                    <span className="font-display text-6xl font-semibold leading-none tracking-[-0.05em] tabular-nums">{roi.held}</span>
-                                    <span className={cn("text-sm text-inverse-ink-2", DEFINED, "decoration-inverse-ink-3")}>{roi.held > 1 ? "RDV tenus" : "RDV tenu"} depuis {since}</span>
-                                </div>
-                            </Definition>
-                            <p className="max-w-xl text-sm text-inverse-ink-2">
-                                Pour chiffrer le pipeline qu’ils représentent, indiquez votre panier moyen et la part de RDV tenus qui deviennent une opportunité.
-                                {roi.invested === null && " Aucune facture n’est encore émise : le coût de la mission n’est pas encore connu."}
-                            </p>
-                            {roi.invested !== null && (
-                                <Definition text={`Montants HT facturés pour ${roi.investedLabel} : factures validées, envoyées ou payées, avoirs déduits. ${asOf}`} className="max-w-md rounded-xl">
-                                    <p className="text-sm text-inverse-ink-2">
-                                        <span className={cn(DEFINED, "decoration-inverse-ink-3")}>Investi, facturé pour {roi.investedLabel}</span>
-                                        {" "}<span className="font-mono text-base tabular-nums text-inverse-ink">{formatEuros(roi.invested)}</span>
-                                    </p>
-                                </Definition>
-                            )}
-                        </div>
-                    )}
-                    {letter.heldPending > 0 && (
-                        <p className="text-sm text-inverse-ink-2">
-                            {letter.heldPending} {letter.heldPending > 1 ? "RDV passés juste avant lundi ne sont" : "RDV passé juste avant lundi n’est"} pas encore {letter.heldPending > 1 ? "comptés" : "compté"} :
-                            une absence peut être signalée jusqu’à 48 h après le RDV. Ils entreront dans la lettre de lundi prochain.
-                        </p>
-                    )}
-                </div>
-
-                {roi.multiple !== null ? (
-                    <Definition text={`Pipeline des mois facturés ÷ montant facturé pour ces mêmes mois. ${asOf}`} className="shrink-0 rounded-xl lg:w-[240px]">
-                        <p className="font-display text-[64px] font-semibold leading-[0.85] tracking-[-0.06em] text-inverse-ink tabular-nums sm:text-[96px]">{formatMultiple(roi.multiple)}</p>
-                        <p className={cn("mt-3 text-sm text-inverse-ink-2", DEFINED, "decoration-inverse-ink-3")}>le pipeline rapporté à ce qui vous a été facturé</p>
-                    </Definition>
-                ) : ready ? (
-                    <Definition text={heldDef} className="shrink-0 rounded-xl lg:w-[240px]">
-                        <p className="font-display text-[64px] font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums sm:text-[88px]">{roi.held}</p>
-                        <p className={cn("mt-3 text-sm text-inverse-ink-2", DEFINED, "decoration-inverse-ink-3")}>{roi.held > 1 ? "RDV tenus" : "RDV tenu"} depuis {since}</p>
-                    </Definition>
-                ) : null}
-            </div>
-        </section>
-    );
-}
-
-function BandBar({ label, definition, value, width, fill }: { label: string; definition: string; value: string; width: number; fill: string }) {
-    return (
-        <Definition text={definition} className="rounded-xl">
-            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-4">
-                <div className="min-w-0">
-                    <p className={cn("text-[13px] text-inverse-ink-2", DEFINED, "decoration-inverse-ink-3")}>{label}</p>
-                    <p className="font-mono text-xl tabular-nums sm:text-[22px]">{value}</p>
-                </div>
-                <div className="h-3 rounded-r-md bg-inverse-raised sm:h-[22px]" aria-hidden>
-                    <div className={cn("h-full rounded-r-md", fill, width > 0 && "min-w-[10px]")} style={{ width: `${Math.max(0, Math.min(1, width)) * 100}%` }} />
-                </div>
-            </div>
-        </Definition>
     );
 }
 
@@ -470,7 +332,6 @@ export function ClientHomeSkeleton() {
                 <Shimmer className="h-14 w-[36rem] max-w-full rounded-xl" />
                 <Shimmer className="h-4 w-80 max-w-full rounded-md" />
             </div>
-            <div className="h-[260px] rounded-3xl bg-inverse/90 motion-safe:animate-pulse" />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => <Shimmer key={i} className="h-[150px] rounded-[18px]" />)}
             </div>

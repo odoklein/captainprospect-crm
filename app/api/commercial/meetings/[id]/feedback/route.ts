@@ -16,6 +16,7 @@ import {
     NO_SHOW_WINDOW_CLOSED_MESSAGE,
 } from '@/lib/meetings/noShowWindow';
 import { notifySdrOfAbsence } from '@/lib/meetings/absenceSdrAlert';
+import { emailClientOfAbsence } from '@/lib/meetings/absenceClientEmail';
 
 async function verifyCommercialAccessToAction(actionId: string, interlocuteurId: string) {
     const interlocuteur = await prisma.clientInterlocuteur.findUnique({
@@ -137,6 +138,7 @@ export const POST = withErrorHandler(async (
     if (outcome === 'NO_SHOW') {
         notifyManagersCommercialAbsent({ ...alertData, recontact: recontactRequested, clientNote }).catch(() => {});
         void notifySdrOfAbsence(actionId, recontactRequested, "commercial");
+        void emailClientOfAbsence(actionId);
     } else {
         notifyManagersClientFeedback({ ...alertData, outcome, clientNote }).catch(() => {});
     }
@@ -212,6 +214,7 @@ export const PATCH = withErrorHandler(async (
             clientNote: clientNote ?? existing.clientNote,
         }).catch(() => {});
         void notifySdrOfAbsence(actionId, recontactRequested || existing.recontactRequested, "commercial");
+        void emailClientOfAbsence(actionId);
     }
 
     return successResponse(updated);

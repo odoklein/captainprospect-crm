@@ -21,6 +21,7 @@ import {
     NO_SHOW_REPORT_WINDOW_HOURS,
 } from "@/lib/meetings/noShowWindow";
 import { notifyManagersClientSignal, createNotification } from "@/lib/notifications";
+import { emailClientOfAbsence } from "@/lib/meetings/absenceClientEmail";
 import { emitCrmEvent } from "@/lib/integrations/messaging/events";
 
 /** How far back the list looks. Older than this and a no-show is history, not a task. */
@@ -246,6 +247,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
             standById: null,
         },
     });
+
+    // First time this RDV is flagged absent: confirm it to the client by email.
+    if (action.meetingFeedback?.outcome !== "NO_SHOW") void emailClientOfAbsence(action.id);
 
     // Reassign SDR if a target SDR was selected and differs from current
     let targetSdrId = action.sdr?.id;

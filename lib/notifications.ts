@@ -649,3 +649,15 @@ export async function sendRdvFeedbackRequestEmail(
 ): Promise<void> {
     return sendNewRdvEmailNotification(clientId, { ...data, variant: "feedback" });
 }
+
+/**
+ * Tell the client (and the commercial the RDV was booked for) that the
+ * prospect's absence was recorded and that the team is calling them back.
+ * Same recipients and per-client toggle as the other RDV mails.
+ */
+export async function sendRdvAbsentEmailNotification(
+    clientId: string,
+    data: RdvEmailNotificationData
+): Promise<void> {
+    return sendNewRdvEmailNotification(clientId, { ...data, variant: "absent" });
+}
