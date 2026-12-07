@@ -7,7 +7,7 @@ import {
     requireAuth,
     withErrorHandler,
 } from '@/lib/api-utils';
-import { createClientPortalNotification } from '@/lib/notifications';
+import { createClientPortalNotification, notifyAllManagers } from '@/lib/notifications';
 
 // ============================================
 // POST /api/files/upload - Upload file
@@ -140,6 +140,21 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                 type: 'info',
                 link: '/client/portal/files',
             });
+        }
+
+        // A file a client drops in their space is for the team: say so, or it
+        // sits unseen in the client's folder.
+        if (fileRecord.clientId && session.user.role === 'CLIENT') {
+            const client = await prisma.client.findUnique({
+                where: { id: fileRecord.clientId },
+                select: { name: true },
+            });
+            void notifyAllManagers({
+                title: `Fichier déposé : ${client?.name ?? 'client'}`,
+                message: `« ${fileRecord.originalName} » a été déposé par ${session.user.name ?? 'le client'}.`,
+                type: 'info',
+                link: `/manager/clients/${fileRecord.clientId}`,
+            }).catch(() => {});
         }
 
         return successResponse(fileRecord, 201);

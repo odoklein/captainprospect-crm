@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { storageService } from "@/lib/storage/storage-service";
+import { notifyAllManagers } from "@/lib/notifications";
 import {
     successResponse,
     errorResponse,
@@ -125,7 +126,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
     const clientId = (session.user as { clientId?: string })?.clientId;
     if (!clientId) {
-        throw new AuthError("AccÃ¨s non autorisÃ©", 403);
+        throw new AuthError("Accès non autorisé", 403);
     }
 
     const body = await request.json().catch(() => null) as {
@@ -177,6 +178,13 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
             tags: ["link"],
         },
     });
+
+    void notifyAllManagers({
+        title: `Lien partagé : ${client?.name ?? "client"}`,
+        message: `« ${title} » a été partagé par ${session.user.name ?? "le client"}.`,
+        type: "info",
+        link: `/manager/clients/${clientId}`,
+    }).catch(() => {});
 
     return successResponse({
         ...link,

@@ -7,7 +7,7 @@ import {
   Calendar, Search, X, ThumbsUp, Minus, ThumbsDown, XCircle,
   Mail, Phone, Linkedin, Download, Check, Loader2, Eye,
   MessageSquare, Edit3, Clock, FileSpreadsheet, AlertTriangle,
-  CalendarClock, Send, Building2, MapPin, Trash2, Video,
+  CalendarClock, Send, Building2, MapPin, Video,
   UserCog, type LucideIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -828,9 +828,6 @@ export default function ClientPortalMeetingsPage() {
   const [cancelNote, setCancelNote]     = useState("");
   const [cancelSub, setCancelSub]       = useState(false);
 
-  const [deleteConfirm, setDeleteConfirm] = useState<Meeting|null>(null);
-  const [deleteSub, setDeleteSub]        = useState(false);
-
   const [openSignalCard, setOpenSignalCard] = useState<OpenSignalCard | null>(null);
   const [sigType, setSigType]     = useState<"NO_SHOW"|null>(null);
   const [sigRec, setSigRec]       = useState("");
@@ -1048,23 +1045,6 @@ export default function ClientPortalMeetingsPage() {
     finally { setCancelSub(false); }
   };
 
-  const deleteMeeting = async (m:Meeting)=>{
-    setDeleteSub(true);
-    try {
-      const r = await fetch(`/api/client/meetings/${m.id}`,{ method:"DELETE" });
-      if (r.status===204){
-        setMeetings(p=>p.filter(x=>x.id!==m.id));
-        if (sel?.id===m.id) closeModal();
-        setDeleteConfirm(null);
-        toast.success("Rendez-vous supprimé");
-      } else {
-        const j=await r.json().catch(()=>({}));
-        toast.error("Erreur",j.error??"Impossible de supprimer.");
-      }
-    } catch { toast.error("Erreur","Impossible de supprimer."); }
-    finally { setDeleteSub(false); }
-  };
-
   if (!clientId||loading) return <MeetingsSkeleton />;
 
   const STAT_CFG=[
@@ -1201,7 +1181,6 @@ export default function ClientPortalMeetingsPage() {
         <DetailModal m={sel} onClose={closeModal}
           onFeedback={()=>openModal(sel,"feedback")}
           onCancel={getRdvStatus(sel)==="upcoming"?()=>openModal(sel,"cancel"):undefined}
-          onDelete={()=>setDeleteConfirm(sel)}
         />
       )}
       {modal==="feedback" && sel && (
@@ -1221,22 +1200,6 @@ export default function ClientPortalMeetingsPage() {
           reason={cancelReason} note={cancelNote} sub={cancelSub}
           onReason={setCancelReason} onNote={setCancelNote} onSubmit={submitCancel}
         />
-      )}
-      {deleteConfirm && (
-        <div className="cp-modal-overlay fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-labelledby="delete-title"
-          onClick={()=>!deleteSub&&setDeleteConfirm(null)}>
-          <div className="cp-enter-scale bg-white rounded-2xl p-6 max-w-[400px] w-full shadow-2xl"
-            onClick={e=>e.stopPropagation()}>
-            <h3 id="delete-title" className="text-base font-bold text-slate-900 m-0">Supprimer ce rendez-vous ?</h3>
-            <p className="text-sm text-slate-500 mt-2.5 mb-5 leading-normal">Cette action est irréversible. Le rendez-vous sera définitivement supprimé.</p>
-            <div className="flex gap-2.5 justify-end">
-              <Btn variant="ghost" onClick={()=>setDeleteConfirm(null)} disabled={deleteSub}>Annuler</Btn>
-              <Btn variant="danger" onClick={()=>deleteMeeting(deleteConfirm)} loading={deleteSub}>
-                <Trash2 className="w-3.5 h-3.5" />Supprimer
-              </Btn>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );
@@ -1519,8 +1482,8 @@ function Card({
 /* ═══════════════════════════════════════════════════════════════
    DETAIL MODAL
 ═══════════════════════════════════════════════════════════════ */
-function DetailModal({ m, onClose, onFeedback, onCancel, onDelete }: {
-  m:Meeting; onClose:()=>void; onFeedback:()=>void; onCancel?:()=>void; onDelete?:()=>void;
+function DetailModal({ m, onClose, onFeedback, onCancel }: {
+  m:Meeting; onClose:()=>void; onFeedback:()=>void; onCancel?:()=>void;
 }) {
   const st = getRdvStatus(m);
   const sm = S[st];
@@ -1533,7 +1496,7 @@ function DetailModal({ m, onClose, onFeedback, onCancel, onDelete }: {
   return (
     <Modal wide title="Fiche du rendez-vous" subtitle={`${cn_name} · ${companyName}`} onClose={onClose}
       footer={<>
-        {onDelete && <Btn variant="ghost" onClick={onDelete} style={{color:tk.redText}}><Trash2 style={{width:14,height:14}} />Supprimer</Btn>}
+        {onCancel && <Btn variant="ghost" onClick={onCancel} style={{color:tk.redText}}><XCircle style={{width:14,height:14}} />Annuler le RDV</Btn>}
         {!up && !fb && st!=="cancelled" && <Btn variant="primary" onClick={onFeedback}><MessageSquare style={{width:14,height:14}} />Donner mon avis</Btn>}
         {fb && <Btn variant="secondary" onClick={onFeedback}><Edit3 style={{width:14,height:14}} />Modifier mon avis</Btn>}
         <Btn onClick={onClose}>Fermer</Btn>

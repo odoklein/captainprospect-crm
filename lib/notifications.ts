@@ -637,3 +637,15 @@ export async function sendRdvCancelledEmailNotification(
 ): Promise<void> {
     return sendNewRdvEmailNotification(clientId, { ...data, variant: "cancelled" });
 }
+
+/**
+ * Ask the client (and the commercial the RDV was booked for) how a finished
+ * RDV went, with a link to « Mon avis ». Same recipients and per-client toggle
+ * as the other RDV mails. Sent once per RDV by the meeting-feedback-requests cron.
+ */
+export async function sendRdvFeedbackRequestEmail(
+    clientId: string,
+    data: RdvEmailNotificationData
+): Promise<void> {
+    return sendNewRdvEmailNotification(clientId, { ...data, variant: "feedback" });
+}

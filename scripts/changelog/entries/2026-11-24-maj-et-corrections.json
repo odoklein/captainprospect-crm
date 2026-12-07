@@ -1,0 +1,41 @@
+{
+  "externalId": "release:2026-11-24-maj",
+  "kind": "release",
+  "title": "Mises à jour des 23 et 24 novembre",
+  "summary": "Les mises à jour de ces deux derniers jours ont causé plusieurs bugs et ont ralenti votre travail. Toutes mes excuses : la baisse du nombre d'appels par SDR sur cette période vient de l'outil, pas de l'équipe.\nLes corrections sont en cours. Si vous tombez encore sur un problème, envoyez-le-moi directement avec une capture d'écran.",
+  "version": "ca6ff52e",
+  "items": [
+    {
+      "type": "improved",
+      "title": "Rappels : un seul calcul partout",
+      "body": "La page Rappels, le compteur du menu et la file d'appels affichent désormais les mêmes rappels. Un rappel reste actif tant qu'aucune nouvelle action n'a été faite sur le même contact ou la même entreprise dans la mission.",
+      "module": "Rappels"
+    },
+    {
+      "type": "new",
+      "title": "Guide « Application d'appel par défaut »",
+      "body": "Un guide PDF explique comment choisir l'application qui s'ouvre quand vous cliquez sur « Appeler » (Windows et Mac). Lien dans Paramètres et dans l'aide « Appeler » de la file.",
+      "module": "File d'appels"
+    },
+    {
+      "type": "improved",
+      "title": "Page Paramètres simplifiée",
+      "body": "Menu latéral avec recherche, sections regroupées, et un affichage adapté au téléphone.",
+      "module": "Paramètres"
+    },
+    {
+      "type": "new",
+      "title": "Import de l'historique Onoff",
+      "body": "Les managers peuvent récupérer l'historique des appels Onoff : résumés IA, transcriptions et enregistrements sont rattachés aux actions des SDR.",
+      "module": "Intégrations"
+    },
+    {
+      "type": "fixed",
+      "title": "Inscription des clients via le lien d'invitation",
+      "body": "L'erreur « Origine non autorisée » qui bloquait l'inscription des clients est corrigée.",
+      "module": "Onboarding"
+    }
+  ],
+  "audience": "everyone",
+  "publishedAt": "2026-11-24T17:00:00Z"
+}

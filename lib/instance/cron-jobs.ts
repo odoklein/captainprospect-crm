@@ -56,6 +56,13 @@ export const CRON_JOBS: CronJob[] = [
         run: async (r) => (await import("@/app/api/cron/meeting-reminders/route")).GET(r),
     },
     {
+        id: "meeting-feedback-requests",
+        schedule: "15 * * * *",
+        description: "Demande au client son avis sur chaque RDV terminé sans retour (une fois par RDV, tant que l'absence peut encore être signalée).",
+        missedRun: "Les clients ne reçoivent pas la demande d'avis ; la fenêtre de 48 h pour signaler une absence peut passer.",
+        run: async (r) => (await import("@/app/api/cron/meeting-feedback-requests/route")).GET(r),
+    },
+    {
         id: "exclusion-sweep",
         schedule: "0 4 * * *",
         description: "Libère les prospects dont l'exclusion temporaire est arrivée à échéance.",

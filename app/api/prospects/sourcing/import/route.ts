@@ -163,31 +163,42 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     // Bulk insert in bounded transactions: 1 000 sequential creates per request
     // is slow on a hosted database, and the old per-row loop blocked large imports.
     const WRITE_CHUNK = 500;
-    for (let offset = 0; offset < pending.length; offset += WRITE_CHUNK) {
-        const chunk = pending.slice(offset, offset + WRITE_CHUNK);
-        await prisma.$transaction(
-            async (tx) => {
-                await tx.company.createMany({ data: chunk.map((p) => p.company) });
-                const createdRows = await tx.company.findMany({
-                    where: { listId: list.id, name: { in: chunk.map((p) => p.company.name) } },
-                    select: { id: true, name: true },
-                });
-                const idByName = new Map<string, string>();
-                for (const row of createdRows) {
-                    const key = normalizeCompanyName(row.name);
-                    if (!idByName.has(key)) idByName.set(key, row.id);
-                }
-                const contactData = chunk.flatMap((p) => {
-                    const companyId = idByName.get(normalizeCompanyName(p.company.name));
-                    if (!companyId) return [];
-                    return p.contacts.map((c) => ({ ...c, companyId }));
-                });
-                if (contactData.length > 0) {
-                    await tx.contact.createMany({ data: contactData });
-                }
-            },
-            { timeout: 30000 },
-        );
+    try {
+        for (let offset = 0; offset < pending.length; offset += WRITE_CHUNK) {
+            const chunk = pending.slice(offset, offset + WRITE_CHUNK);
+            await prisma.$transaction(
+                async (tx) => {
+                    await tx.company.createMany({ data: chunk.map((p) => p.company) });
+                    const createdRows = await tx.company.findMany({
+                        where: { listId: list.id, name: { in: chunk.map((p) => p.company.name) } },
+                        select: { id: true, name: true },
+                    });
+                    const idByName = new Map<string, string>();
+                    for (const row of createdRows) {
+                        const key = normalizeCompanyName(row.name);
+                        if (!idByName.has(key)) idByName.set(key, row.id);
+                    }
+                    const contactData = chunk.flatMap((p) => {
+                        const companyId = idByName.get(normalizeCompanyName(p.company.name));
+                        if (!companyId) return [];
+                        return p.contacts.map((c) => ({ ...c, companyId }));
+                    });
+                    if (contactData.length > 0) {
+                        await tx.contact.createMany({ data: contactData });
+                    }
+                },
+                { timeout: 30000 },
+            );
+        }
+    } catch (err) {
+        // A list created by this request that ends up with no company is a lie
+        // in the lists page ("0 société"): remove it so the import can be retried
+        // cleanly instead of leaving an empty shell behind.
+        if (body.newList) {
+            const kept = await prisma.company.count({ where: { listId: list.id } }).catch(() => 1);
+            if (kept === 0) await prisma.list.delete({ where: { id: list.id } }).catch(() => {});
+        }
+        throw err;
     }
 
     const created = pending.length;

@@ -12,6 +12,7 @@ import bcrypt from 'bcryptjs';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 import { checkSeatFor } from '@/lib/license/server';
 import { usesSeat } from '@/lib/license/resolve';
+import { revokeAllUserSessions } from '@/lib/user-session';
 
 // ============================================
 // GET /api/users/[id] - Get user details
@@ -329,9 +330,50 @@ export const DELETE = withErrorHandler(async (
         return errorResponse('Impossible de supprimer un compte manager', 400);
     }
 
-    await prisma.user.delete({
-        where: { id },
-    });
+    // A user who worked here leaves a trail other people rely on: calls and
+    // RDVs (Action.sdr has no cascade, so the delete used to fail outright),
+    // telephony recordings, HR month records, daily reports. Those cascade or
+    // block on delete, so such a user is archived instead: signed out, taken off
+    // every mission, unable to log in, with their history intact and still
+    // attributed. Only an account that never did anything is really removed.
+    const [actions, calls, hrMonths, dailyReports] = await Promise.all([
+        prisma.action.count({ where: { sdrId: id } }),
+        prisma.telephonyCall.count({ where: { sdrId: id } }),
+        prisma.hrMonthRecord.count({ where: { userId: id } }),
+        prisma.sdrDailyFeedback.count({ where: { sdrId: id } }),
+    ]);
+    const hasHistory = actions + calls + hrMonths + dailyReports > 0;
+
+    const archive = async () => {
+        await prisma.$transaction([
+            prisma.user.update({ where: { id }, data: { isActive: false } }),
+            prisma.sDRAssignment.deleteMany({ where: { sdrId: id } }),
+        ]);
+        const revokedSessions = await revokeAllUserSessions(id, session.user.id, 'DEACTIVATED').catch(() => 0);
+        audit(request, session, {
+            action: AUDIT_ACTIONS.STATUS_CHANGE,
+            entityType: 'User',
+            entityId: id,
+            summary: `Utilisateur "${user.name}" (${user.role}) archivé au lieu d'être supprimé : historique conservé`,
+            before: { isActive: true },
+            after: { isActive: false },
+            metadata: { actions, calls, hrMonths, dailyReports, revokedSessions },
+        });
+        return successResponse({
+            archived: true,
+            message: `"${user.name}" a un historique (${actions} action${actions > 1 ? 's' : ''}) : le compte est désactivé et retiré des missions, son historique est conservé.`,
+        });
+    };
+
+    if (hasHistory) return archive();
+
+    try {
+        await prisma.user.delete({ where: { id } });
+    } catch (err) {
+        // Any other row still pointing at the user (no cascade) — archive rather than 500.
+        if ((err as { code?: string })?.code === 'P2003') return archive();
+        throw err;
+    }
 
     audit(request, session, {
         action: AUDIT_ACTIONS.DELETE,

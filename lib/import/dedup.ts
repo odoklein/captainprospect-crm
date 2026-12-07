@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { companyNameKey } from "@/lib/exclusions/matching";
 
 // ============================================
 // Shared CSV-import dedup logic.
@@ -126,4 +127,50 @@ export async function resolveCompanyMatches(params: {
     }
 
     return result;
+}
+
+/**
+ * Companies that already gave this client a meeting must not come back in a new
+ * database: a fresh list for the same client would put an SDR on the phone to a
+ * prospect who already has (or had) an RDV. Looked up across every mission of
+ * the client, matched on the accent/legal-form-insensitive name key used by
+ * exclusions, so "ACME SAS" in the new file catches "Acme" booked last month.
+ *
+ * Returns the subset of `normalizedNames` (normalizeCompanyName keys) to leave
+ * out of the import.
+ */
+export async function findClientBookedCompanyNames(params: {
+    missionId: string | null;
+    normalizedNames: string[];
+}): Promise<Set<string>> {
+    const { missionId, normalizedNames } = params;
+    const hit = new Set<string>();
+    if (!missionId || normalizedNames.length === 0) return hit;
+
+    const mission = await prisma.mission.findUnique({
+        where: { id: missionId },
+        select: { clientId: true },
+    });
+    if (!mission?.clientId) return hit;
+
+    const booked = await prisma.company.findMany({
+        where: {
+            list: { mission: { clientId: mission.clientId } },
+            OR: [
+                { actions: { some: { result: "MEETING_BOOKED" } } },
+                { contacts: { some: { actions: { some: { result: "MEETING_BOOKED" } } } } },
+            ],
+        },
+        select: { name: true },
+    });
+    const bookedKeys = new Set(
+        booked.map((c) => companyNameKey(c.name)).filter((k): k is string => !!k)
+    );
+    if (bookedKeys.size === 0) return hit;
+
+    for (const n of normalizedNames) {
+        const key = companyNameKey(n);
+        if (key && bookedKeys.has(key)) hit.add(n);
+    }
+    return hit;
 }

@@ -11,11 +11,13 @@ import {
     normalizeEmail,
     splitPhoneValues,
     resolveCompanyMatches,
+    findClientBookedCompanyNames,
     type CompanyMatch,
     type DuplicateStrategy,
     type DuplicateScope,
 } from "@/lib/import/dedup";
 import { applyActiveExclusionsToList } from "@/lib/exclusions/service";
+import { readAdditionalPhones, unionPhones } from "@/lib/phones/additional";
 
 const IMPORT_CALLBACK_RESULTS = new Set<string>(["CALLBACK_REQUESTED", "RELANCE", "RAPPEL"]);
 
@@ -459,6 +461,7 @@ export async function POST(req: NextRequest) {
         let companiesCreated = 0;
         let companiesUpdated = 0;
         let companiesSkipped = 0;
+        let companiesSkippedBooked = 0;
         let contactsCreated = 0;
         let contactsUpdated = 0;
         let contactsSkipped = 0;
@@ -505,6 +508,7 @@ export async function POST(req: NextRequest) {
                         companiesCreated += result.companiesCreated;
                         companiesUpdated += result.companiesUpdated;
                         companiesSkipped += result.companiesSkipped;
+                        companiesSkippedBooked += result.companiesSkippedBooked;
                         contactsCreated += result.contactsCreated;
                         contactsUpdated += result.contactsUpdated;
                         contactsSkipped += result.contactsSkipped;
@@ -566,6 +570,7 @@ export async function POST(req: NextRequest) {
                             companiesCreated,
                             companiesUpdated,
                             companiesSkipped,
+                            companiesSkippedBooked,
                             contactsCreated,
                             contactsUpdated,
                             contactsSkipped,
@@ -651,6 +656,7 @@ async function processBatch(
     companiesCreated: number;
     companiesUpdated: number;
     companiesSkipped: number;
+    companiesSkippedBooked: number;
     contactsCreated: number;
     contactsUpdated: number;
     contactsSkipped: number;
@@ -661,6 +667,7 @@ async function processBatch(
     let companiesCreated = 0;
     let companiesUpdated = 0;
     let companiesSkipped = 0;
+    let companiesSkippedBooked = 0;
     let contactsCreated = 0;
     let contactsUpdated = 0;
     let contactsSkipped = 0;
@@ -733,13 +740,25 @@ async function processBatch(
     });
     const companyMap = new Map<string, CompanyMatch>(matches);
 
+    // A company that already booked an RDV for this client (any mission) never
+    // re-enters through a new database. Rows already in this very list are left
+    // to the usual strategy: they are the booked record itself, not a newcomer.
+    const bookedNames = await findClientBookedCompanyNames({
+        missionId: options?.missionId ?? null,
+        normalizedNames: uniqueNormalizedNames.filter((n) => {
+            const m = companyMap.get(n);
+            return !m || m.crossList;
+        }),
+    });
+    companiesSkippedBooked = bookedNames.size;
+
     // When "skip already-worked": exclude company names whose matched record already has actions
-    const namesToConsider = skipAlreadyWorked
-        ? uniqueNormalizedNames.filter((n) => {
-            const existing = companyMap.get(n);
-            return !existing || !existing.hasActions;
-        })
-        : uniqueNormalizedNames;
+    const namesToConsider = uniqueNormalizedNames.filter((n) => {
+        if (bookedNames.has(n)) return false;
+        if (!skipAlreadyWorked) return true;
+        const existing = companyMap.get(n);
+        return !existing || !existing.hasActions;
+    });
 
     // A name needs a *new row* in the target list when there's no match at all, or when the
     // only match found is in another list (mission scope) — it still gets linked via linkedFromId.
@@ -756,6 +775,7 @@ async function processBatch(
     const namesNeedingPayload = new Set([...namesToCreate, ...namesToUpdateInPlace]);
 
     for (const n of uniqueNormalizedNames) {
+        if (bookedNames.has(n)) continue; // counted in companiesSkippedBooked
         if (!namesToConsider.includes(n)) {
             companiesSkipped++; // filtered out by "already worked" + skip
             continue;
@@ -945,8 +965,22 @@ async function processBatch(
             }
 
             const customDataToMerge: Record<string, string> = { ...companyCustomData };
-            if (csvExtraPhones.length > 0) customDataToMerge.additionalPhones = csvExtraPhones.join(",");
-            const mergedCustomData = mergeCustomData(match.customData, customDataToMerge, duplicateStrategy);
+            let mergedCustomData = mergeCustomData(match.customData, customDataToMerge, duplicateStrategy);
+            if (csvExtraPhones.length > 0) {
+                // Always a list: a comma-joined string here was invisible to the fiche and to
+                // inbound matching. The file's numbers join the ones the company already has.
+                const existing =
+                    match.customData && typeof match.customData === "object" && !Array.isArray(match.customData)
+                        ? (match.customData as Record<string, unknown>)
+                        : {};
+                mergedCustomData = {
+                    ...(mergedCustomData ?? existing),
+                    additionalPhones: unionPhones(
+                        [readAdditionalPhones(existing.additionalPhones), csvExtraPhones],
+                        [(updateData.phone as string | undefined) ?? match.phone],
+                    ),
+                };
+            }
             if (mergedCustomData !== undefined) updateData.customData = mergedCustomData;
 
             if (Object.keys(updateData).length > 0) {
@@ -1352,6 +1386,7 @@ async function processBatch(
         companiesCreated,
         companiesUpdated,
         companiesSkipped,
+        companiesSkippedBooked,
         contactsCreated,
         contactsUpdated,
         contactsSkipped,

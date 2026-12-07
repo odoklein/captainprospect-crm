@@ -26,8 +26,10 @@ export interface RdvNotificationData {
    * new booking: the wording changes and the old slot is shown struck through.
    * "cancelled" announces a cancellation: no join link / address, and a
    * reminder to remove the RDV from the recipient's own calendar.
+   * "feedback" asks, once the RDV is over, how it went (or whether the
+   * prospect was absent, within the 48 h reporting window).
    */
-  variant?: "new" | "rescheduled" | "cancelled";
+  variant?: "new" | "rescheduled" | "cancelled" | "feedback";
   /** The slot the RDV used to occupy. Only read when variant is "rescheduled". */
   previousScheduledAt?: Date | null;
 }
@@ -170,20 +172,27 @@ export function buildRdvNotificationEmail(data: RdvNotificationData, brand: Bran
 
   const isRescheduled = data.variant === "rescheduled";
   const isCancelled = data.variant === "cancelled";
+  const isFeedback = data.variant === "feedback";
 
-  const subject = isCancelled
+  const subject = isFeedback
+    ? `Votre avis sur le RDV avec ${contactName} (${company})`
+    : isCancelled
     ? `RDV annulé — ${contactName} (${company})`
     : isRescheduled
       ? `RDV déplacé — ${contactName} (${company})`
       : `Nouveau RDV confirmé — ${contactName} (${company})`;
 
-  const tone = isCancelled
+  const tone = isFeedback
+    ? { bg: "#eff6ff", border: "#93c5fd", text: "#1d4ed8", badge: "Votre avis", title: "Comment s'est passé ce rendez-vous ?" }
+    : isCancelled
     ? { bg: "#fef2f2", border: "#fca5a5", text: "#b91c1c", badge: "RDV annulé", title: "Un rendez-vous a été annulé" }
     : isRescheduled
       ? { bg: "#fffbeb", border: "#fcd34d", text: "#b45309", badge: "RDV déplacé", title: "Votre rendez-vous a été déplacé" }
       : { bg: "#f0fdf4", border: "#86efac", text: "#15803d", badge: "Nouveau RDV confirmé", title: "Un rendez-vous a été réservé" };
 
-  const intro = isCancelled
+  const intro = isFeedback
+    ? `Le rendez-vous avec <strong style="color: #0f172a;">${contactName}</strong> (${company}) sur votre mission <strong style="color: #0f172a;">${mission}</strong> a eu lieu. Dites-nous en 30 secondes comment il s'est passé. <strong style="color: #0f172a;">Si le prospect était absent, signalez-le sous 48 h</strong> : nous le rappelons pour replacer le RDV.`
+    : isCancelled
     ? `Le rendez-vous avec <strong style="color: #0f172a;">${contactName}</strong> (${company}) sur votre mission <strong style="color: #0f172a;">${mission}</strong> a été annulé. Il n'aura pas lieu au créneau indiqué ci-dessous.`
     : isRescheduled
       ? `La date du rendez-vous avec <strong style="color: #0f172a;">${contactName}</strong> (${company}) sur votre mission <strong style="color: #0f172a;">${mission}</strong> a changé. Voici le nouveau créneau :`
@@ -350,7 +359,7 @@ export function buildRdvNotificationEmail(data: RdvNotificationData, brand: Bran
 
               <!-- Connection block (VISIO / PHYSIQUE / TELEPHONIQUE) -->
               <table cellpadding="0" cellspacing="0" width="100%">
-                ${isCancelled ? "" : connectionBlock(data)}
+                ${isCancelled || isFeedback ? "" : connectionBlock(data)}
               </table>
 
               <!-- CTA button -->
@@ -359,7 +368,7 @@ export function buildRdvNotificationEmail(data: RdvNotificationData, brand: Bran
                   <td align="center" style="padding: 8px 0 0;">
                     <a href="${appUrl}${portalPath}"
                        style="display: inline-block; padding: 13px 32px; background-color: ${EMAIL_BRAND.primary}; color: #ffffff; font-size: 14px; font-weight: 700; border-radius: 8px; text-decoration: none; letter-spacing: 0.01em;">
-                      Voir tous mes RDVs →
+                      ${isFeedback ? "Donner mon avis →" : "Voir tous mes RDVs →"}
                     </a>
                   </td>
                 </tr>

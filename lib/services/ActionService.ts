@@ -7,6 +7,8 @@ import { DEFAULT_CALLBACK_CODES } from '@/lib/callbacks/codes';
 import { createClientPortalNotification, sendNewRdvEmailNotification, createNotification } from '@/lib/notifications';
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from '@/lib/meetings/clientEmailGate';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
+import { retireAbsenceIfCapped } from '@/lib/meetings/absentAttempts';
+import { after } from 'next/server';
 import type { EffectiveStatusDefinition } from './StatusConfigService';
 
 // ============================================
@@ -241,6 +243,19 @@ export class ActionService {
 
  return action;
  });
+
+        // An absent prospect is called back 5 times at most, then retired as
+        // hors scope (see absentAttempts.ts). Never blocks the call being logged.
+        if (actionRecord.result !== 'MEETING_BOOKED' && actionRecord.channel === 'CALL') {
+            const retire = () => retireAbsenceIfCapped({
+                contactId: actionRecord.contactId,
+                companyId: actionRecord.companyId,
+                campaignId: actionRecord.campaignId,
+            }).then(() => undefined, (err) => console.error('retireAbsenceIfCapped failed:', err));
+            // after() keeps the work alive past the response on serverless; outside
+            // a request (scripts, workers) it throws, so run it inline there.
+            try { after(retire); } catch { await retire(); }
+        }
 
         // 4. Notify client portal (outside transaction)
         if (actionRecord.result === 'MEETING_BOOKED' || actionRecord.result === 'INTERESTED') {

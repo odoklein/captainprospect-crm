@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Drawer, DrawerSection, DrawerField, Button, Input, Select, useToast } from "@/components/ui";
-import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
+import { Drawer, Button, Input, Select, useToast } from "@/components/ui";
+import { FIELD_BASE } from "@/components/ui/recipes";
+import { ACTION_RESULT_LABELS } from "@/lib/types";
+import { displayPhone } from "@/lib/sdr-queue/display";
+import { relativeDay } from "./ProspectFiche";
 import {
     User,
     Mail,
@@ -11,8 +14,7 @@ import {
     Briefcase,
     Building2,
     Edit,
-    Save,
-    X,
+    Check,
     Copy,
     ExternalLink,
     AlertCircle,
@@ -73,10 +75,143 @@ interface ContactDrawerProps {
 // ============================================
 
 const STATUS_CONFIG = {
-    INCOMPLETE: { label: "Incomplet", color: "text-red-500", bg: "bg-red-50", borderColor: "border-red-200", icon: AlertCircle },
-    PARTIAL: { label: "Partiel", color: "text-amber-500", bg: "bg-amber-50", borderColor: "border-amber-200", icon: Clock },
-    ACTIONABLE: { label: "Actionnable", color: "text-emerald-500", bg: "bg-emerald-50", borderColor: "border-emerald-200", icon: CheckCircle },
+    INCOMPLETE: { label: "Incomplet", color: "text-danger-ink", bg: "bg-danger-soft", borderColor: "border-danger-line", icon: AlertCircle },
+    PARTIAL: { label: "Partiel", color: "text-warning-ink", bg: "bg-warning-soft", borderColor: "border-warning-line", icon: Clock },
+    ACTIONABLE: { label: "Actionnable", color: "text-success-ink", bg: "bg-success-soft", borderColor: "border-success-line", icon: CheckCircle },
 };
+
+// ============================================
+// SMALL BUILDING BLOCKS
+// ============================================
+
+/** Icon button living at the end of an info row. */
+const ROW_ICON_BTN =
+    "grid size-8 shrink-0 place-items-center rounded-md text-ink-4 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** Copies `text`; swaps to a check for a moment so the click is acknowledged. */
+function CopyButton({ text, label }: { text: string; label: string }) {
+    const [done, setDone] = useState(false);
+    useEffect(() => {
+        if (!done) return;
+        const t = setTimeout(() => setDone(false), 1400);
+        return () => clearTimeout(t);
+    }, [done]);
+    return (
+        <button
+            type="button"
+            onClick={() => {
+                void navigator.clipboard?.writeText(text);
+                setDone(true);
+            }}
+            aria-label={done ? "Copié" : `Copier ${label}`}
+            title={done ? "Copié" : `Copier ${label}`}
+            className={cn(
+                ROW_ICON_BTN,
+                // Hidden until hover only where hover exists; always reachable on touch and by keyboard.
+                "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+                done && "opacity-100! text-success"
+            )}
+        >
+            {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
+        </button>
+    );
+}
+
+function InfoRow({
+    icon,
+    label,
+    actions,
+    children,
+}: {
+    icon: React.ReactNode;
+    label: string;
+    actions?: React.ReactNode;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="group flex items-center gap-3 px-3.5 py-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-3">{icon}</span>
+            <div className="min-w-0 flex-1">
+                <p className="text-[11.5px] leading-4 text-ink-4">{label}</p>
+                <div className="truncate text-sm leading-5 text-ink">{children}</div>
+            </div>
+            {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
+        </div>
+    );
+}
+
+function Missing({ onAdd }: { onAdd?: () => void }) {
+    return (
+        <span className="inline-flex items-center gap-2 text-ink-4">
+            Non renseigné
+            {onAdd && (
+                <button
+                    type="button"
+                    onClick={onAdd}
+                    className="rounded-md px-1.5 py-0.5 text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                    Ajouter
+                </button>
+            )}
+        </span>
+    );
+}
+
+/** A list of extra phones / emails: one input per row, delete at the end, add below. */
+function RepeaterField({
+    label,
+    addLabel,
+    values,
+    type,
+    icon,
+    onChange,
+}: {
+    label: string;
+    addLabel: string;
+    values: string[];
+    type: "tel" | "email";
+    icon: React.ReactNode;
+    onChange: (next: string[]) => void;
+}) {
+    return (
+        <div>
+            {values.length > 0 && <p className="mb-1.5 text-[13px] font-medium text-ink-2">{label}</p>}
+            <div className="space-y-2">
+                {values.map((value, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                        <Input
+                            type={type}
+                            inputMode={type === "tel" ? "tel" : "email"}
+                            autoComplete="off"
+                            aria-label={`${label} ${idx + 1}`}
+                            value={value}
+                            onChange={(e) => onChange(values.map((v, i) => (i === idx ? e.target.value : v)))}
+                            icon={icon}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => onChange(values.filter((_, i) => i !== idx))}
+                            className="grid size-10 shrink-0 place-items-center rounded-control text-ink-4 transition-colors hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            aria-label={`Supprimer ${label.toLowerCase()} ${idx + 1}`}
+                        >
+                            <Trash2 className="h-4 w-4" aria-hidden />
+                        </button>
+                    </div>
+                ))}
+            </div>
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onChange([...values, ""])}
+                className={cn("gap-1.5", values.length > 0 && "mt-1.5")}
+            >
+                <Plus className="h-4 w-4" aria-hidden />
+                {addLabel}
+            </Button>
+        </div>
+    );
+}
 
 const STATUS_HOVER_HINTS: Record<string, string> = {
     RELANCE: "Rappel demandé\nLe prospect attend ton appel\nIl y a un signal d'intérêt",
@@ -159,6 +294,15 @@ export function ContactDrawer({
     const [managerMeetingDate, setManagerMeetingDate] = useState('');
     const [managerCallbackDate, setManagerCallbackDate] = useState('');
     const [managerSaving, setManagerSaving] = useState(false);
+
+    const [tab, setTab] = useState<"fiche" | "activite">("fiche");
+    const [showAllHistory, setShowAllHistory] = useState(false);
+
+    // A different contact always opens on the Fiche tab, history collapsed.
+    useEffect(() => {
+        setTab("fiche");
+        setShowAllHistory(false);
+    }, [contact?.id]);
 
     const effectiveMissionId = contact?.missionId ?? resolvedMissionId ?? undefined;
 
@@ -475,11 +619,6 @@ export function ContactDrawer({
     // COPY TO CLIPBOARD
     // ============================================
 
-    const copyToClipboard = (text: string, label: string) => {
-        navigator.clipboard.writeText(text);
-        success("Copié", `${label} copié dans le presse-papier`);
-    };
-
     const recordAction = async (result: string, note?: string, callbackDate?: string) => {
         const campaignId = campaigns[0]?.id;
         if (!contact || !campaignId) return false;
@@ -677,47 +816,90 @@ export function ContactDrawer({
         }
     };
 
+    const isViewing = !isEditing && !isCreating && !!contact;
+    const initials =
+        ((contact?.firstName?.[0] ?? "") + (contact?.lastName?.[0] ?? "")).toUpperCase() || "?";
+    const phoneText = (raw: string) => displayPhone(raw)?.text ?? raw;
+    const callNumber = contact ? contact.phone || contact.companyPhone || null : null;
+    const extraPhones = (contact?.additionalPhones ?? []).filter(Boolean) as string[];
+    const extraEmails = (contact?.additionalEmails ?? []).filter(Boolean) as string[];
+    const linkedinHref = contact?.linkedin
+        ? contact.linkedin.startsWith("http") ? contact.linkedin : `https://${contact.linkedin}`
+        : null;
+    const linkedinLabel = contact?.linkedin
+        ? contact.linkedin.replace(/^https?:\/\/(www\.)?linkedin\.com\//i, "").replace(/\/$/, "")
+        : "";
+    const missing: string[] = [];
+    if (contact && !contact.phone && !contact.companyPhone && extraPhones.length === 0) missing.push("téléphone");
+    if (contact && !contact.email && extraEmails.length === 0) missing.push("email");
+    const lastAction = actions[0];
+    const openEdit = isManager ? () => setIsEditing(true) : undefined;
+
+    const cancelEdit = () => {
+        if (isCreating || !contact) {
+            setIsEditing(false);
+            onClose();
+            return;
+        }
+        setFormData({
+            firstName: contact.firstName || "",
+            lastName: contact.lastName || "",
+            email: contact.email || "",
+            phone: contact.phone || "",
+            additionalPhones: contact.additionalPhones ?? [],
+            additionalEmails: contact.additionalEmails ?? [],
+            title: contact.title || "",
+            linkedin: contact.linkedin || "",
+        });
+        setIsEditing(false);
+    };
+
+    const resultDot = (code: string) =>
+        code === "MEETING_BOOKED"
+            ? "bg-success"
+            : code === "MEETING_CANCELLED"
+                ? "bg-danger"
+                : isCallbackResult(code)
+                    ? "bg-warning"
+                    : "bg-line-strong";
+
+    const noteRequired = !!newActionResult && getRequiresNote(newActionResult) && !newActionNote.trim();
+    const visibleActions = showAllHistory ? actions : actions.slice(0, 6);
+
+    const switchTab = (next: "fiche" | "activite") => {
+        setTab(next);
+        requestAnimationFrame(() => document.getElementById(`contact-tab-${next}`)?.focus());
+    };
+
     return (
         <Drawer
             isOpen={isOpen}
             onClose={onClose}
-            title={isCreating ? "Nouveau contact" : (isEditing ? "Modifier le contact" : fullName)}
-            description={isCreating ? "Ajoutez un nouveau contact à une société" : (isEditing ? "Modifiez les informations du contact" : contact!.companyName)}
-            size="lg"
+            title={isCreating ? "Nouveau contact" : isEditing ? "Modifier le contact" : "Fiche contact"}
+            description={isCreating ? "Ajoutez un nouveau contact à une société" : isEditing ? fullName : undefined}
+            size="md"
+            bodyClassName="overscroll-contain px-5 pb-8 pt-5"
             footer={
                 isManager && (
-                    <div className="flex items-center justify-end gap-3">
-                        {(isEditing || isCreating) ? (
+                    <div className="flex items-center justify-end gap-2">
+                        {isEditing || isCreating ? (
                             <>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    onClick={() => {
-                                        setIsEditing(false);
-                                        onClose();
-                                    }}
-                                    disabled={isSaving}
-                                >
-                                    <X className="w-4 h-4 mr-2" />
+                                <Button type="button" variant="ghost" onClick={cancelEdit} disabled={isSaving}>
                                     Annuler
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="primary"
                                     onClick={handleSave}
+                                    isLoading={isSaving}
                                     disabled={isSaving || (isCreating && !selectedCompanyId)}
                                 >
-                                    <Save className="w-4 h-4 mr-2" />
-                                    {isSaving ? (isCreating ? "Création..." : "Enregistrement...") : (isCreating ? "Créer" : "Enregistrer")}
+                                    {isSaving ? (isCreating ? "Création…" : "Enregistrement…") : isCreating ? "Créer le contact" : "Enregistrer"}
                                 </Button>
                             </>
                         ) : (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={() => setIsEditing(true)}
-                            >
-                                <Edit className="w-4 h-4 mr-2" />
+                            <Button type="button" variant="secondary" onClick={() => setIsEditing(true)}>
+                                <Edit className="mr-2 h-4 w-4" aria-hidden />
                                 Modifier
                             </Button>
                         )}
@@ -725,299 +907,316 @@ export function ContactDrawer({
                 )
             }
         >
-            <div className="space-y-6">
-                {/* Avatar & Status */}
-                {!isEditing && !isCreating && StatusIcon && (
-                    <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center text-2xl font-bold text-emerald-600">
-                            {(contact!.firstName?.[0] || contact!.lastName?.[0] || "?").toUpperCase()}
+            {/* ───────────── EDIT / CREATE FORM ───────────── */}
+            {(isEditing || isCreating) && (
+                <form
+                    className="space-y-6"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSave();
+                    }}
+                >
+                    <fieldset className="space-y-4">
+                        <legend className="mb-3 text-[13px] font-semibold text-ink">Identité</legend>
+                        {isCreating && (
+                            <Select
+                                label="Société *"
+                                placeholder="Sélectionner une société…"
+                                options={companies.map((c) => ({ value: c.id, label: c.name }))}
+                                value={selectedCompanyId}
+                                onChange={setSelectedCompanyId}
+                            />
+                        )}
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Input
+                                label="Prénom"
+                                autoComplete="off"
+                                value={formData.firstName}
+                                onChange={(e) => setFormData((prev) => ({ ...prev, firstName: e.target.value }))}
+                                icon={<User className="h-4 w-4" aria-hidden />}
+                            />
+                            <Input
+                                label="Nom"
+                                autoComplete="off"
+                                value={formData.lastName}
+                                onChange={(e) => setFormData((prev) => ({ ...prev, lastName: e.target.value }))}
+                                icon={<User className="h-4 w-4" aria-hidden />}
+                            />
                         </div>
-                        <div>
-                            <div className={cn(
-                                "inline-flex items-center gap-2 px-3 py-1.5 rounded-full",
-                                contactStatusConfig!.bg,
-                                contactStatusConfig!.borderColor,
-                                "border"
-                            )}>
-                                <StatusIcon className={cn("w-4 h-4", contactStatusConfig!.color)} />
-                                <span className={cn("text-sm font-medium", contactStatusConfig!.color)}>
-                                    {contactStatusConfig!.label}
-                                </span>
+                        <Input
+                            label="Poste"
+                            autoComplete="off"
+                            value={formData.title}
+                            onChange={(e) => setFormData((prev) => ({ ...prev, title: e.target.value }))}
+                            icon={<Briefcase className="h-4 w-4" aria-hidden />}
+                        />
+                    </fieldset>
+
+                    <fieldset className="space-y-4 border-t border-line-subtle pt-5">
+                        <legend className="mb-3 text-[13px] font-semibold text-ink">Coordonnées</legend>
+                        <Input
+                            label="Téléphone"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="off"
+                            value={formData.phone}
+                            onChange={(e) => setFormData((prev) => ({ ...prev, phone: e.target.value }))}
+                            icon={<Phone className="h-4 w-4" aria-hidden />}
+                        />
+                        <RepeaterField
+                            label="Autres numéros"
+                            addLabel="Ajouter un numéro"
+                            values={formData.additionalPhones}
+                            type="tel"
+                            icon={<Phone className="h-4 w-4" aria-hidden />}
+                            onChange={(next) => setFormData((prev) => ({ ...prev, additionalPhones: next }))}
+                        />
+                        <Input
+                            label="Email"
+                            type="email"
+                            autoComplete="off"
+                            value={formData.email}
+                            onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+                            icon={<Mail className="h-4 w-4" aria-hidden />}
+                        />
+                        <RepeaterField
+                            label="Autres emails"
+                            addLabel="Ajouter un email"
+                            values={formData.additionalEmails}
+                            type="email"
+                            icon={<Mail className="h-4 w-4" aria-hidden />}
+                            onChange={(next) => setFormData((prev) => ({ ...prev, additionalEmails: next }))}
+                        />
+                        <Input
+                            label="LinkedIn"
+                            autoComplete="off"
+                            value={formData.linkedin}
+                            onChange={(e) => setFormData((prev) => ({ ...prev, linkedin: e.target.value }))}
+                            icon={<Linkedin className="h-4 w-4" aria-hidden />}
+                        />
+                    </fieldset>
+                    <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
+                </form>
+            )}
+
+            {/* ───────────── VIEW MODE ───────────── */}
+            {isViewing && contact && (
+                <div className="space-y-5">
+                    {/* Hero */}
+                    <div className="flex items-start gap-4">
+                        <div
+                            aria-hidden
+                            className="grid size-14 shrink-0 place-items-center rounded-full bg-primary-soft text-lg font-semibold text-primary-soft-ink"
+                        >
+                            {initials}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <h3 className="break-words text-xl font-semibold leading-tight tracking-[-0.01em] text-ink">{fullName}</h3>
+                            {(contact.title || contact.companyName) && (
+                                <p className="mt-0.5 break-words text-sm text-ink-3">
+                                    {contact.title}
+                                    {contact.title && contact.companyName ? " · " : ""}
+                                    {contact.companyName && <span className="text-ink-2">{contact.companyName}</span>}
+                                </p>
+                            )}
+                            <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                                {contactStatusConfig && StatusIcon && (
+                                    <span
+                                        className={cn(
+                                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+                                            contactStatusConfig.bg,
+                                            contactStatusConfig.borderColor,
+                                            contactStatusConfig.color
+                                        )}
+                                    >
+                                        <StatusIcon className="h-3.5 w-3.5" aria-hidden />
+                                        {contactStatusConfig.label}
+                                    </span>
+                                )}
+                                {missing.length > 0 && (
+                                    <span className="text-xs text-ink-3">Manque : {missing.join(", ")}</span>
+                                )}
                             </div>
-                            {contact!.title && (
-                                <p className="text-sm text-slate-500 mt-1">{contact!.title}</p>
+                            {lastAction && (
+                                <p className="mt-2 text-xs text-ink-3">
+                                    Dernier échange · <span className="text-ink-2">{statusLabels[lastAction.result] ?? lastAction.result}</span>
+                                    {" · "}
+                                    {relativeDay(lastAction.createdAt)}
+                                </p>
                             )}
                         </div>
                     </div>
-                )}
 
-                {/* Quick Actions */}
-                {!isEditing && !isCreating && contact && (
-                    <>
-                        {/* Primary Call Button - Contact or Company Phone */}
-                        {(contact.phone || contact.companyPhone) && (
-                            <a
-                                href={`tel:${contact.phone || contact.companyPhone}`}
-                                className="flex items-center justify-center gap-3 px-6 py-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold text-base shadow-sm transition-colors"
-                            >
-                                <PhoneCall className="w-5 h-5" />
-                                {contact.phone ? (
-                                    <span>Appeler {contact.firstName || 'le contact'}</span>
-                                ) : (
-                                    <span>Appeler {contact.companyName || 'la société'}</span>
-                                )}
-                            </a>
-                        )}
-
-                        {/* Secondary Actions */}
-                        {(contact.email || contact.linkedin) && (
-                            <div className="flex items-center gap-2">
-                                {contact.email && (
-                                    <a
-                                        href={`mailto:${contact.email}`}
-                                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-primary-50 text-primary-600 rounded-xl font-medium text-sm hover:bg-primary-100 transition-colors"
-                                    >
-                                        <Send className="w-4 h-4" />
-                                        Email
-                                    </a>
-                                )}
-                                {contact.linkedin && (
-                                    <a
-                                        href={contact.linkedin.startsWith("http") ? contact.linkedin : `https://${contact.linkedin}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-blue-50 text-blue-600 rounded-xl font-medium text-sm hover:bg-blue-100 transition-colors"
-                                    >
-                                        <Linkedin className="w-4 h-4" />
-                                        LinkedIn
-                                    </a>
-                                )}
-                            </div>
-                        )}
-                    </>
-                )}
-
-                {/* Contact Info */}
-                <DrawerSection title="Informations">
-                    {(isEditing || isCreating) ? (
-                        <div className="space-y-4">
-                            {isCreating && (
-                                <Select
-                                    label="Société *"
-                                    placeholder="Sélectionner une société..."
-                                    options={companies.map(c => ({ value: c.id, label: c.name }))}
-                                    value={selectedCompanyId}
-                                    onChange={setSelectedCompanyId}
-                                />
+                    {/* Primary actions */}
+                    {(callNumber || contact.email || linkedinHref) && (
+                        <div className="flex flex-wrap gap-2">
+                            {callNumber && (
+                                <a
+                                    href={`tel:${callNumber}`}
+                                    className="inline-flex h-11 min-w-0 flex-[2_1_14rem] items-center justify-center gap-2.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg shadow-primary transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+                                >
+                                    <PhoneCall className="h-4 w-4 shrink-0" aria-hidden />
+                                    <span className="truncate">
+                                        {contact.phone ? "Appeler" : "Appeler la société"}
+                                        <span className="ml-2 font-normal tabular-nums opacity-80">{phoneText(callNumber)}</span>
+                                    </span>
+                                </a>
                             )}
-                            <div className="grid grid-cols-2 gap-4">
-                                <Input
-                                    label="Prénom"
-                                    value={formData.firstName}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, firstName: e.target.value }))}
-                                    icon={<User className="w-4 h-4 text-slate-400" />}
-                                />
-                                <Input
-                                    label="Nom"
-                                    value={formData.lastName}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, lastName: e.target.value }))}
-                                    icon={<User className="w-4 h-4 text-slate-400" />}
-                                />
-                            </div>
-                            <Input
-                                label="Poste"
-                                value={formData.title}
-                                onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
-                                icon={<Briefcase className="w-4 h-4 text-slate-400" />}
-                            />
-                            <Input
-                                label="Email"
-                                type="email"
-                                value={formData.email}
-                                onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                                icon={<Mail className="w-4 h-4 text-slate-400" />}
-                            />
-                            <Input
-                                label="Téléphone"
-                                value={formData.phone}
-                                onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                                icon={<Phone className="w-4 h-4 text-slate-400" />}
-                            />
-                            {/* Additional phone numbers */}
-                            <div className="space-y-2">
-                                <label className="block text-sm font-medium text-slate-700">Autres numéros</label>
-                                {formData.additionalPhones.map((num, idx) => (
-                                    <div key={idx} className="flex items-center gap-2">
-                                        <Input
-                                            value={num}
-                                            onChange={(e) => {
-                                                const next = [...formData.additionalPhones];
-                                                next[idx] = e.target.value;
-                                                setFormData(prev => ({ ...prev, additionalPhones: next }));
-                                            }}
-                                            icon={<Phone className="w-4 h-4 text-slate-400" />}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setFormData(prev => ({
-                                                ...prev,
-                                                additionalPhones: prev.additionalPhones.filter((_, i) => i !== idx),
-                                            }))}
-                                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                                            aria-label="Supprimer"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                ))}
-                                <Button
+                            {contact.email && (
+                                <button
                                     type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setFormData(prev => ({ ...prev, additionalPhones: [...prev.additionalPhones, ""] }))}
-                                    className="gap-2"
+                                    onClick={() => setShowQuickEmailModal(true)}
+                                    title="Envoyer un email depuis la boîte de la mission, avec un modèle"
+                                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-sm font-medium text-ink shadow-2xs transition-colors hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                                 >
-                                    <Plus className="w-4 h-4" />
-                                    Ajouter un numéro
-                                </Button>
-                            </div>
-                            <Input
-                                label="LinkedIn"
-                                value={formData.linkedin}
-                                onChange={(e) => setFormData(prev => ({ ...prev, linkedin: e.target.value }))}
-                                icon={<Linkedin className="w-4 h-4 text-slate-400" />}
-                            />
-                            {/* Additional emails */}
-                            <div className="space-y-2">
-                                <label className="block text-sm font-medium text-slate-700">Autres emails</label>
-                                {formData.additionalEmails.map((em, idx) => (
-                                    <div key={idx} className="flex items-center gap-2">
-                                        <Input
-                                            type="email"
-                                            value={em}
-                                            onChange={(e) => {
-                                                const next = [...formData.additionalEmails];
-                                                next[idx] = e.target.value;
-                                                setFormData(prev => ({ ...prev, additionalEmails: next }));
-                                            }}
-                                            icon={<Mail className="w-4 h-4 text-slate-400" />}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setFormData(prev => ({
-                                                ...prev,
-                                                additionalEmails: prev.additionalEmails.filter((_, i) => i !== idx),
-                                            }))}
-                                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                                            aria-label="Supprimer"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                ))}
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setFormData(prev => ({ ...prev, additionalEmails: [...prev.additionalEmails, ""] }))}
-                                    className="gap-2"
+                                    <Send className="h-4 w-4 text-ink-3" aria-hidden />
+                                    Email
+                                </button>
+                            )}
+                            {linkedinHref && (
+                                <a
+                                    href={linkedinHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-sm font-medium text-ink shadow-2xs transition-colors hover:border-line-strong hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                                 >
-                                    <Plus className="w-4 h-4" />
-                                    Ajouter un email
-                                </Button>
-                            </div>
+                                    <Linkedin className="h-4 w-4 text-ink-3" aria-hidden />
+                                    LinkedIn
+                                </a>
+                            )}
                         </div>
-                    ) : contact ? (
-                        <div className="space-y-4">
-                            <DrawerField
-                                label="Société"
-                                value={contact.companyName}
-                                icon={<Building2 className="w-5 h-5 text-primary-500" />}
-                            />
-                            <div className="grid grid-cols-2 gap-4">
-                                <DrawerField
-                                    label="Prénom"
-                                    value={contact.firstName}
-                                    icon={<User className="w-5 h-5 text-primary-500" />}
-                                />
-                                <DrawerField
-                                    label="Nom"
-                                    value={contact.lastName}
-                                    icon={<User className="w-5 h-5 text-primary-500" />}
-                                />
-                            </div>
-                            <DrawerField
-                                label="Poste"
-                                value={contact.title}
-                                icon={<Briefcase className="w-5 h-5 text-primary-500" />}
-                            />
-                            <DrawerField
-                                label="Email"
-                                value={
-                                    contact.email && (
-                                        <div className="flex items-center gap-2">
-                                            <a
-                                                href={`mailto:${contact.email}`}
-                                                className="text-primary-600 hover:underline truncate max-w-[200px]"
-                                            >
-                                                {contact.email}
-                                            </a>
-                                            <button
-                                                onClick={() => copyToClipboard(contact.email!, "Email")}
-                                                className="text-slate-400 hover:text-slate-600"
-                                            >
-                                                <Copy className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
-                                    )
-                                }
-                                icon={<Mail className="w-5 h-5 text-primary-500" />}
-                            />
-                            <DrawerField
-                                label="Téléphone"
-                                value={
-                                    (contact.phone || contact.companyPhone) && (
-                                        <div className="space-y-2">
-                                            {contact.phone && (
-                                                <div className="flex items-center gap-2">
-                                                    <a
-                                                        href={`tel:${contact.phone}`}
-                                                        className="text-emerald-600 hover:underline font-medium"
-                                                    >
-                                                        {contact.phone}
-                                                    </a>
-                                                    <button
-                                                        onClick={() => copyToClipboard(contact.phone!, "Téléphone")}
-                                                        className="text-slate-400 hover:text-slate-600"
-                                                    >
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            )}
-                                            {!contact.phone && contact.companyPhone && (
-                                                <div className="flex items-center gap-2">
-                                                    <a
-                                                        href={`tel:${contact.companyPhone}`}
-                                                        className="text-slate-600 hover:underline"
-                                                    >
-                                                        {contact.companyPhone}
-                                                    </a>
-                                                    <span className="text-xs text-slate-400 px-2 py-0.5 bg-slate-100 rounded">
-                                                        Société
-                                                    </span>
-                                                    <button
-                                                        onClick={() => copyToClipboard(contact.companyPhone!, "Téléphone")}
-                                                        className="text-slate-400 hover:text-slate-600"
-                                                    >
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )
-                                }
-                                icon={<Phone className="w-5 h-5 text-emerald-500" />}
-                            />
+                    )}
+
+                    {/* Tabs */}
+                    <div
+                        role="tablist"
+                        aria-label="Sections de la fiche"
+                        className="sticky top-0 z-10 -mx-5 flex gap-5 border-b border-line-subtle bg-surface px-5"
+                        onKeyDown={(e) => {
+                            if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End") {
+                                e.preventDefault();
+                                switchTab(
+                                    e.key === "Home" ? "fiche" : e.key === "End" ? "activite" : tab === "fiche" ? "activite" : "fiche"
+                                );
+                            }
+                        }}
+                    >
+                        {(
+                            [
+                                { id: "fiche", label: "Fiche" },
+                                { id: "activite", label: "Activité", count: actions.length },
+                            ] as const
+                        ).map((t) => (
+                            <button
+                                key={t.id}
+                                id={`contact-tab-${t.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === t.id}
+                                aria-controls={`contact-panel-${t.id}`}
+                                tabIndex={tab === t.id ? 0 : -1}
+                                onClick={() => setTab(t.id)}
+                                className={cn(
+                                    "relative -mb-px inline-flex h-11 items-center gap-1.5 border-b-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+                                    tab === t.id ? "border-ink text-ink" : "border-transparent text-ink-3 hover:text-ink"
+                                )}
+                            >
+                                {t.label}
+                                {"count" in t && t.count > 0 && (
+                                    <span className="rounded-full bg-surface-3 px-1.5 text-[11px] tabular-nums leading-5 text-ink-3">{t.count}</span>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* ── Tab: Fiche ── */}
+                    {tab === "fiche" && (
+                        <div id="contact-panel-fiche" role="tabpanel" aria-labelledby="contact-tab-fiche" className="space-y-5">
+                            <section aria-label="Coordonnées" className="divide-y divide-line-subtle rounded-panel border border-line bg-surface">
+                                <InfoRow
+                                    icon={<Phone className="h-4 w-4" aria-hidden />}
+                                    label={contact.phone || !contact.companyPhone ? "Téléphone" : "Téléphone société"}
+                                    actions={callNumber ? <CopyButton text={callNumber} label="le numéro" /> : undefined}
+                                >
+                                    {callNumber ? (
+                                        <a href={`tel:${callNumber}`} className="font-medium tabular-nums hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                            {phoneText(callNumber)}
+                                        </a>
+                                    ) : (
+                                        <Missing onAdd={openEdit} />
+                                    )}
+                                </InfoRow>
+                                {extraPhones.map((num, idx) => (
+                                    <InfoRow
+                                        key={`p-${idx}`}
+                                        icon={<Phone className="h-4 w-4" aria-hidden />}
+                                        label="Autre numéro"
+                                        actions={<CopyButton text={num} label="le numéro" />}
+                                    >
+                                        <a href={`tel:${num}`} className="tabular-nums hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                            {phoneText(num)}
+                                        </a>
+                                    </InfoRow>
+                                ))}
+                                <InfoRow
+                                    icon={<Mail className="h-4 w-4" aria-hidden />}
+                                    label="Email"
+                                    actions={contact.email ? <CopyButton text={contact.email} label="l’email" /> : undefined}
+                                >
+                                    {contact.email ? (
+                                        <a href={`mailto:${contact.email}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                            {contact.email}
+                                        </a>
+                                    ) : (
+                                        <Missing onAdd={openEdit} />
+                                    )}
+                                </InfoRow>
+                                {extraEmails.map((em, idx) => (
+                                    <InfoRow
+                                        key={`e-${idx}`}
+                                        icon={<Mail className="h-4 w-4" aria-hidden />}
+                                        label="Autre email"
+                                        actions={<CopyButton text={em} label="l’email" />}
+                                    >
+                                        <a href={`mailto:${em}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                            {em}
+                                        </a>
+                                    </InfoRow>
+                                ))}
+                                <InfoRow
+                                    icon={<Linkedin className="h-4 w-4" aria-hidden />}
+                                    label="LinkedIn"
+                                    actions={
+                                        linkedinHref ? (
+                                            <>
+                                                <CopyButton text={contact.linkedin!} label="le lien LinkedIn" />
+                                                <a
+                                                    href={linkedinHref}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    aria-label="Ouvrir le profil LinkedIn"
+                                                    title="Ouvrir le profil"
+                                                    className={cn(ROW_ICON_BTN, "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}
+                                                >
+                                                    <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                                                </a>
+                                            </>
+                                        ) : undefined
+                                    }
+                                >
+                                    {linkedinHref ? (
+                                        <a href={linkedinHref} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                            {linkedinLabel}
+                                        </a>
+                                    ) : (
+                                        <Missing onAdd={openEdit} />
+                                    )}
+                                </InfoRow>
+                                <InfoRow icon={<Building2 className="h-4 w-4" aria-hidden />} label="Société">
+                                    {contact.companyName ? contact.companyName : <Missing />}
+                                </InfoRow>
+                            </section>
+
                             {enableGooglePhoneLookup &&
                                 !hasUsablePhone(contact.phone, contact.additionalPhones ?? []) &&
                                 !hasUsablePhone(contact.companyPhone) && (
@@ -1032,521 +1231,475 @@ export function ContactDrawer({
                                         }
                                     />
                                 )}
-                            {(() => {
-                                const extraPhones = contact.additionalPhones && Array.isArray(contact.additionalPhones) ? contact.additionalPhones.filter(Boolean) : [];
-                                return extraPhones.length > 0 ? (
-                                    <div className="space-y-2">
-                                        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider flex items-center gap-2">
-                                            <Phone className="w-3.5 h-3.5 text-emerald-500" />
-                                            Autres numéros
-                                        </p>
-                                        <div className="flex flex-wrap gap-2">
-                                            {extraPhones.map((num, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-100 text-sm"
-                                                >
-                                                    <a href={`tel:${num}`} className="text-emerald-700 hover:underline font-medium">
-                                                        {num}
-                                                    </a>
-                                                    <button
-                                                        onClick={() => copyToClipboard(num, "Numéro")}
-                                                        className="p-1 text-emerald-500 hover:bg-emerald-100 rounded-lg transition-colors"
-                                                        aria-label="Copier"
-                                                    >
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ) : null;
-                            })()}
-                            {(() => {
-                                const extraEmails = contact.additionalEmails && Array.isArray(contact.additionalEmails) ? contact.additionalEmails.filter(Boolean) : [];
-                                return extraEmails.length > 0 ? (
-                                    <div className="space-y-2">
-                                        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider flex items-center gap-2">
-                                            <Mail className="w-3.5 h-3.5 text-primary-500" />
-                                            Autres emails
-                                        </p>
-                                        <div className="flex flex-wrap gap-2">
-                                            {extraEmails.map((em, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary-50 border border-primary-100 text-sm"
-                                                >
-                                                    <a href={`mailto:${em}`} className="text-primary-700 hover:underline truncate max-w-[180px]">
-                                                        {em}
-                                                    </a>
-                                                    <button
-                                                        onClick={() => copyToClipboard(em, "Email")}
-                                                        className="p-1 text-primary-500 hover:bg-primary-100 rounded-lg transition-colors shrink-0"
-                                                        aria-label="Copier"
-                                                    >
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ) : null;
-                            })()}
-                            <DrawerField
-                                label="LinkedIn"
-                                value={
-                                    contact.linkedin && (
-                                        <div className="flex items-center gap-2">
-                                            <a
-                                                href={contact.linkedin.startsWith("http") ? contact.linkedin : `https://${contact.linkedin}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="text-primary-600 hover:underline truncate max-w-[200px]"
-                                            >
-                                                {contact.linkedin}
-                                            </a>
-                                            <button
-                                                onClick={() => copyToClipboard(contact.linkedin!, "LinkedIn")}
-                                                className="text-slate-400 hover:text-slate-600"
-                                            >
-                                                <Copy className="w-3.5 h-3.5" />
-                                            </button>
-                                            <a
-                                                href={contact.linkedin.startsWith("http") ? contact.linkedin : `https://${contact.linkedin}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="text-slate-400 hover:text-slate-600"
-                                            >
-                                                <ExternalLink className="w-3.5 h-3.5" />
-                                            </a>
-                                        </div>
-                                    )
-                                }
-                                icon={<Linkedin className="w-5 h-5 text-primary-500" />}
-                            />
-                        </div>
-                    ) : null}
-                </DrawerSection>
 
-                {/* Ajouter une action / note — always show when in view mode so user can leave a note */}
-                {!isEditing && !isCreating && contact && (
-                    <DrawerSection title="Ajouter une action / note">
-                        {missionIdLoading ? (
-                            <div className="flex items-center gap-2 py-4 text-slate-500 text-sm">
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Chargement...
-                            </div>
-                        ) : campaignsLoading ? (
-                            <div className="flex items-center gap-2 py-4 text-slate-500 text-sm">
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Chargement des campagnes...
-                            </div>
-                        ) : !effectiveMissionId ? (
-                            <p className="text-sm text-slate-500 py-4">Impossible de charger la mission pour ce contact.</p>
-                        ) : campaigns.length === 0 ? (
-                            <p className="text-sm text-slate-500 py-4">Aucune campagne disponible pour cette mission.</p>
-                        ) : (
-                            <div className="space-y-4">
-                                <Select
-                                    label="Résultat"
-                                    placeholder="Sélectionner un résultat..."
-                                    options={statusOptions}
-                                    value={newActionResult}
-                                    onChange={setNewActionResult}
-                                />
-                                {/* Meeting booké: show client booking drawer */}
-                                {newActionResult === "MEETING_BOOKED" && (clientBookingUrl || clientInterlocuteurs.some(i => (i.bookingLinks?.length ?? 0) > 0)) && contact && (
-                                    <div className="rounded-lg border border-primary-200 bg-primary-50/50 p-3 space-y-3">
-                                        <div className="flex items-center gap-2">
-                                            <Calendar className="w-5 h-5 text-primary-600" />
-                                            <span className="text-sm font-medium text-slate-900">Calendrier client</span>
-                                        </div>
-                                        <div>
-                                            <label
-                                                htmlFor="contact-rdv-date"
-                                                className="block text-xs font-semibold text-slate-700 mb-1.5"
-                                            >
-                                                Date et heure du RDV <span className="text-red-500">*</span>
-                                            </label>
-                                            <input
-                                                id="contact-rdv-date"
-                                                type="datetime-local"
-                                                value={rdvDate}
-                                                onChange={(e) => setRdvDate(e.target.value)}
-                                                min={new Date().toISOString().slice(0, 16)}
-                                                className="w-full px-3 py-2 text-sm border border-primary-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-300"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Type de RDV <span className="text-red-500">*</span></label>
-                                            <div className="flex flex-wrap gap-2">
-                                                {(["VISIO", "PHYSIQUE", "TELEPHONIQUE"] as const).map((type) => (
-                                                    <button
-                                                        key={type}
-                                                        type="button"
-                                                        onClick={() => setMeetingType(type)}
-                                                        className={cn(
-                                                            "inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors",
-                                                            meetingType === type ? "border-primary-500 bg-primary-100 text-primary-800" : "border-slate-200 bg-white text-slate-600 hover:border-primary-200 hover:bg-primary-50/50"
-                                                        )}
+                            {/* Manager-only: manage booking status & date directly */}
+                            {isManager && (latestMeetingAction || latestCallbackAction) && (
+                                <section aria-label="Gestion RDV / rappel" className="rounded-panel border border-line bg-surface-2 p-4">
+                                    <div className="mb-3 flex items-center gap-2">
+                                        <h4 className="text-[13px] font-semibold text-ink">
+                                            {latestMeetingAction ? "Rendez-vous" : "Rappel"}
+                                        </h4>
+                                        <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-ink-3">Manager</span>
+                                    </div>
+                                    {latestMeetingAction ? (
+                                        <div className="space-y-3">
+                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                <div>
+                                                    <label htmlFor="contact-mgr-status" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                        Statut
+                                                    </label>
+                                                    <select
+                                                        id="contact-mgr-status"
+                                                        className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                        value={managerMeetingResult}
+                                                        onChange={(e) =>
+                                                            setManagerMeetingResult(e.target.value === "MEETING_CANCELLED" ? "MEETING_CANCELLED" : "MEETING_BOOKED")
+                                                        }
                                                     >
-                                                        {type === "VISIO" && <Video className="w-4 h-4" />}
-                                                        {type === "PHYSIQUE" && <MapPin className="w-4 h-4" />}
-                                                        {type === "TELEPHONIQUE" && <Phone className="w-4 h-4" />}
-                                                        {type === "VISIO" && "Visio"}
-                                                        {type === "PHYSIQUE" && "Physique"}
-                                                        {type === "TELEPHONIQUE" && "Téléphonique"}
-                                                    </button>
-                                                ))}
+                                                        <option value="MEETING_BOOKED">RDV confirmé</option>
+                                                        <option value="MEETING_CANCELLED">RDV annulé</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label htmlFor="contact-mgr-date" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                        Date et heure
+                                                    </label>
+                                                    <input
+                                                        id="contact-mgr-date"
+                                                        type="datetime-local"
+                                                        className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                        value={effectiveMeetingInput}
+                                                        onChange={(e) => setManagerMeetingDate(e.target.value)}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="flex justify-end">
+                                                <Button
+                                                    type="button"
+                                                    variant="primary"
+                                                    size="sm"
+                                                    onClick={handleManagerSave}
+                                                    isLoading={managerSaving}
+                                                    disabled={managerSaving || !effectiveMeetingInput}
+                                                >
+                                                    Enregistrer
+                                                </Button>
                                             </div>
                                         </div>
-                                        {meetingType === "VISIO" && (
+                                    ) : (
+                                        <div className="space-y-3">
                                             <div>
-                                                <label htmlFor="contact-meeting-join-url" className="block text-xs font-medium text-slate-700 mb-1">
-                                                    Lien de rejoindre <span className="text-slate-400 font-normal">(optionnel)</span>
+                                                <label htmlFor="contact-mgr-callback" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                    Date et heure du rappel
                                                 </label>
                                                 <input
-                                                    id="contact-meeting-join-url"
-                                                    type="url"
-                                                    value={meetingJoinUrl}
-                                                    onChange={(e) => setMeetingJoinUrl(e.target.value)}
-                                                    placeholder="Récupéré automatiquement depuis le calendrier si disponible"
-                                                    className="w-full px-3 py-2 text-sm border border-primary-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-300"
-                                                />
-                                                <p className="text-xs text-slate-500 mt-1.5">
-                                                    Le lien visio sera auto-renseigné si le calendrier le renvoie après réservation.
-                                                </p>
-                                            </div>
-                                        )}
-                                        {meetingType === "PHYSIQUE" && (
-                                            <div>
-                                                <label htmlFor="contact-meeting-address" className="block text-xs font-medium text-slate-700 mb-1">Adresse <span className="text-red-500">*</span></label>
-                                                <input
-                                                    id="contact-meeting-address"
-                                                    type="text"
-                                                    value={meetingAddress}
-                                                    onChange={(e) => setMeetingAddress(e.target.value)}
-                                                    placeholder="Adresse du rendez-vous"
-                                                    className="w-full px-3 py-2 text-sm border border-primary-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-300"
+                                                    id="contact-mgr-callback"
+                                                    type="datetime-local"
+                                                    className={cn(FIELD_BASE, "h-10 max-w-xs px-3 text-sm")}
+                                                    value={effectiveCallbackInput}
+                                                    onChange={(e) => setManagerCallbackDate(e.target.value)}
                                                 />
                                             </div>
-                                        )}
-                                        {meetingType === "TELEPHONIQUE" && (
-                                            <div>
-                                                <label htmlFor="contact-meeting-phone" className="block text-xs font-medium text-slate-700 mb-1">Numéro à appeler</label>
-                                                <input
-                                                    id="contact-meeting-phone"
-                                                    type="tel"
-                                                    value={meetingPhone || (contact?.phone ?? "")}
-                                                    onChange={(e) => setMeetingPhone(e.target.value)}
-                                                    placeholder={contact?.phone ?? "Numéro du contact"}
-                                                    className="w-full px-3 py-2 text-sm border border-primary-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-300"
-                                                />
+                                            <div className="flex justify-end">
+                                                <Button
+                                                    type="button"
+                                                    variant="primary"
+                                                    size="sm"
+                                                    onClick={handleManagerSave}
+                                                    isLoading={managerSaving}
+                                                    disabled={managerSaving || !effectiveCallbackInput}
+                                                >
+                                                    Enregistrer la date
+                                                </Button>
                                             </div>
-                                        )}
-                                        <Button
-                                            type="button"
-                                            variant="secondary"
-                                            onClick={() => setShowBookingDrawer(true)}
-                                            disabled={
-                                                !rdvDate ||
-                                                !meetingType ||
-                                                (meetingType === "PHYSIQUE" && !meetingAddress.trim())
-                                            }
-                                            className="gap-2"
-                                        >
-                                            <Calendar className="w-4 h-4" />
-                                            Ouvrir le calendrier client
-                                        </Button>
-                                    </div>
-                                )}
-                                {/* Envoie mail: ouvrir l'envoi par template */}
-                                {newActionResult === "ENVOIE_MAIL" && (
-                                    <div className="rounded-lg border border-primary-200 bg-primary-50/50 p-3">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <Send className="w-5 h-5 text-primary-600" />
-                                            <span className="text-sm font-medium text-slate-900">Envoyer un email avec template</span>
                                         </div>
-                                        <p className="text-xs text-slate-600 mb-3">
-                                            Choisissez un template et envoyez l&apos;email directement depuis cette fiche.
-                                        </p>
-                                        <Button
-                                            type="button"
-                                            variant="primary"
-                                            onClick={() => setShowQuickEmailModal(true)}
-                                            className="gap-2"
-                                        >
-                                            <Send className="w-4 h-4" />
-                                            Envoyer avec template
-                                        </Button>
+                                    )}
+                                </section>
+                            )}
+                        </div>
+                    )}
+
+                    {/* ── Tab: Activité ── */}
+                    {tab === "activite" && (
+                        <div id="contact-panel-activite" role="tabpanel" aria-labelledby="contact-tab-activite" className="space-y-7">
+                            {/* Composer */}
+                            <section aria-label="Nouvelle action" className="rounded-panel border border-line bg-surface p-4">
+                                <h4 className="mb-3 text-[13px] font-semibold text-ink">Nouvelle action ou note</h4>
+                                {missionIdLoading || campaignsLoading ? (
+                                    <div className="flex items-center gap-2 py-3 text-sm text-ink-3" role="status">
+                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                                        Chargement…
                                     </div>
-                                )}
-                                {/* Rappel demandé: date de rappel */}
-                                {isCallbackResult(newActionResult) && (
-                                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <Clock className="w-5 h-5 text-amber-600" />
-                                            <label className="text-sm font-medium text-slate-900">Date de rappel</label>
-                                        </div>
-                                        <input
-                                            type="datetime-local"
-                                            value={newCallbackDateValue}
-                                            onChange={(e) => setNewCallbackDateValue(e.target.value)}
-                                            min={new Date().toISOString().slice(0, 16)}
-                                            className="w-full px-3 py-2 text-sm border border-amber-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-300"
+                                ) : !effectiveMissionId ? (
+                                    <p className="py-2 text-sm text-ink-3">Impossible de charger la mission pour ce contact.</p>
+                                ) : campaigns.length === 0 ? (
+                                    <p className="py-2 text-sm text-ink-3">Aucune campagne disponible pour cette mission.</p>
+                                ) : (
+                                    <div className="space-y-4">
+                                        <Select
+                                            label="Résultat"
+                                            placeholder="Sélectionner un résultat…"
+                                            options={statusOptions}
+                                            value={newActionResult}
+                                            onChange={setNewActionResult}
                                         />
-                                        <p className="text-xs text-slate-500 mt-2">
-                                            Optionnel. Vous pouvez aussi indiquer la date dans la note.
-                                        </p>
+
+                                        {/* Meeting booked: client booking calendar */}
+                                        {newActionResult === "MEETING_BOOKED" &&
+                                            (clientBookingUrl || clientInterlocuteurs.some((i) => (i.bookingLinks?.length ?? 0) > 0)) && (
+                                                <div className="space-y-3.5 rounded-panel bg-surface-2 p-3.5">
+                                                    <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                                                        <Calendar className="h-4 w-4 text-ink-3" aria-hidden />
+                                                        Calendrier client
+                                                    </div>
+                                                    <div>
+                                                        <label htmlFor="contact-rdv-date" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                            Date et heure du RDV <span className="text-accent" aria-hidden>*</span>
+                                                        </label>
+                                                        <input
+                                                            id="contact-rdv-date"
+                                                            type="datetime-local"
+                                                            value={rdvDate}
+                                                            onChange={(e) => setRdvDate(e.target.value)}
+                                                            min={new Date().toISOString().slice(0, 16)}
+                                                            required
+                                                            className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                        />
+                                                    </div>
+                                                    <div role="group" aria-labelledby="contact-rdv-type-label">
+                                                        <p id="contact-rdv-type-label" className="mb-1.5 text-[13px] font-medium text-ink-2">
+                                                            Type de RDV <span className="text-accent" aria-hidden>*</span>
+                                                        </p>
+                                                        <div className="grid grid-cols-3 gap-2">
+                                                            {(["VISIO", "PHYSIQUE", "TELEPHONIQUE"] as const).map((type) => (
+                                                                <button
+                                                                    key={type}
+                                                                    type="button"
+                                                                    aria-pressed={meetingType === type}
+                                                                    onClick={() => setMeetingType(type)}
+                                                                    className={cn(
+                                                                        "inline-flex h-10 items-center justify-center gap-1.5 rounded-control border text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                                                                        meetingType === type
+                                                                            ? "border-primary-500 bg-primary-soft text-primary-soft-ink"
+                                                                            : "border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-surface-2"
+                                                                    )}
+                                                                >
+                                                                    {type === "VISIO" && <Video className="h-4 w-4" aria-hidden />}
+                                                                    {type === "PHYSIQUE" && <MapPin className="h-4 w-4" aria-hidden />}
+                                                                    {type === "TELEPHONIQUE" && <Phone className="h-4 w-4" aria-hidden />}
+                                                                    {type === "VISIO" && "Visio"}
+                                                                    {type === "PHYSIQUE" && "Physique"}
+                                                                    {type === "TELEPHONIQUE" && "Téléphone"}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                    {meetingType === "VISIO" && (
+                                                        <div>
+                                                            <label htmlFor="contact-meeting-join-url" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                                Lien pour rejoindre <span className="font-normal text-ink-4">(optionnel)</span>
+                                                            </label>
+                                                            <input
+                                                                id="contact-meeting-join-url"
+                                                                type="url"
+                                                                value={meetingJoinUrl}
+                                                                onChange={(e) => setMeetingJoinUrl(e.target.value)}
+                                                                placeholder="https://…"
+                                                                className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                            />
+                                                            <p className="mt-1.5 text-xs text-ink-3">
+                                                                Rempli automatiquement si le calendrier renvoie un lien après la réservation.
+                                                            </p>
+                                                        </div>
+                                                    )}
+                                                    {meetingType === "PHYSIQUE" && (
+                                                        <div>
+                                                            <label htmlFor="contact-meeting-address" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                                Adresse <span className="text-accent" aria-hidden>*</span>
+                                                            </label>
+                                                            <input
+                                                                id="contact-meeting-address"
+                                                                type="text"
+                                                                value={meetingAddress}
+                                                                onChange={(e) => setMeetingAddress(e.target.value)}
+                                                                placeholder="Adresse du rendez-vous"
+                                                                required
+                                                                className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    {meetingType === "TELEPHONIQUE" && (
+                                                        <div>
+                                                            <label htmlFor="contact-meeting-phone" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                                Numéro à appeler
+                                                            </label>
+                                                            <input
+                                                                id="contact-meeting-phone"
+                                                                type="tel"
+                                                                value={meetingPhone || (contact?.phone ?? "")}
+                                                                onChange={(e) => setMeetingPhone(e.target.value)}
+                                                                placeholder={contact?.phone ?? "Numéro du contact"}
+                                                                className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        onClick={() => setShowBookingDrawer(true)}
+                                                        disabled={!rdvDate || !meetingType || (meetingType === "PHYSIQUE" && !meetingAddress.trim())}
+                                                        className="w-full gap-2"
+                                                    >
+                                                        <Calendar className="h-4 w-4" aria-hidden />
+                                                        Ouvrir le calendrier client
+                                                    </Button>
+                                                </div>
+                                            )}
+
+                                        {/* Send an email with a template */}
+                                        {newActionResult === "ENVOIE_MAIL" && (
+                                            <div className="space-y-3 rounded-panel bg-surface-2 p-3.5">
+                                                <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                                                    <Send className="h-4 w-4 text-ink-3" aria-hidden />
+                                                    Envoyer un email avec template
+                                                </div>
+                                                <p className="text-xs text-ink-3">
+                                                    Choisissez un template et envoyez l’email directement depuis cette fiche.
+                                                </p>
+                                                <Button type="button" variant="primary" onClick={() => setShowQuickEmailModal(true)} className="w-full gap-2">
+                                                    <Send className="h-4 w-4" aria-hidden />
+                                                    Envoyer avec template
+                                                </Button>
+                                            </div>
+                                        )}
+
+                                        {/* Callback date */}
+                                        {isCallbackResult(newActionResult) && (
+                                            <div className="rounded-panel bg-surface-2 p-3.5">
+                                                <label htmlFor="contact-callback-date" className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-ink">
+                                                    <Clock className="h-4 w-4 text-ink-3" aria-hidden />
+                                                    Date de rappel
+                                                    <span className="font-normal text-ink-4">(optionnel)</span>
+                                                </label>
+                                                <input
+                                                    id="contact-callback-date"
+                                                    type="datetime-local"
+                                                    value={newCallbackDateValue}
+                                                    onChange={(e) => setNewCallbackDateValue(e.target.value)}
+                                                    min={new Date().toISOString().slice(0, 16)}
+                                                    className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                                />
+                                                <p className="mt-1.5 text-xs text-ink-3">Vous pouvez aussi indiquer la date dans la note.</p>
+                                            </div>
+                                        )}
+
+                                        {newActionResult !== "ENVOIE_MAIL" && (
+                                            <>
+                                                <div>
+                                                    <div className="mb-1.5 flex items-baseline justify-between">
+                                                        <label htmlFor="contact-action-note" className="text-[13px] font-medium text-ink-2">
+                                                            Note
+                                                            {newActionResult && getRequiresNote(newActionResult) && (
+                                                                <span className="ml-1 text-accent" aria-hidden>*</span>
+                                                            )}
+                                                        </label>
+                                                        {newActionNote.length > 0 && (
+                                                            <span className="text-xs tabular-nums text-ink-4">{newActionNote.length}/500</span>
+                                                        )}
+                                                    </div>
+                                                    <textarea
+                                                        id="contact-action-note"
+                                                        value={newActionNote}
+                                                        onChange={(e) => setNewActionNote(e.target.value)}
+                                                        placeholder="Ce qui s’est dit, la prochaine étape…"
+                                                        rows={3}
+                                                        maxLength={500}
+                                                        aria-describedby={noteRequired ? "contact-action-note-hint" : undefined}
+                                                        className={cn(FIELD_BASE, "resize-none px-3 py-2.5 text-sm")}
+                                                    />
+                                                    {noteRequired && (
+                                                        <p id="contact-action-note-hint" className="mt-1.5 text-xs text-warning-ink">
+                                                            Une note est requise pour ce résultat.
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    variant="primary"
+                                                    onClick={handleAddAction}
+                                                    disabled={Boolean(newActionSaving || !newActionResult || noteRequired)}
+                                                    isLoading={newActionSaving}
+                                                    className="w-full"
+                                                >
+                                                    Enregistrer l’action
+                                                </Button>
+                                            </>
+                                        )}
                                     </div>
                                 )}
-                                {newActionResult !== "ENVOIE_MAIL" && (
+                            </section>
+
+                            {/* Emails */}
+                            <section aria-label="Emails">
+                                <h4 className="mb-2.5 text-[13px] font-semibold text-ink">Emails</h4>
+                                <EmailHistoryPanel contactId={contact.id} />
+                            </section>
+
+                            {/* History timeline */}
+                            <section aria-label="Historique des actions">
+                                <div className="mb-3 flex items-baseline gap-2">
+                                    <h4 className="text-[13px] font-semibold text-ink">Historique</h4>
+                                    {actions.length > 0 && <span className="text-xs tabular-nums text-ink-4">{actions.length}</span>}
+                                </div>
+                                {actionsLoading ? (
+                                    <div className="space-y-4" role="status" aria-label="Chargement de l’historique">
+                                        {[0, 1, 2].map((i) => (
+                                            <div key={i} className="flex gap-3">
+                                                <div className="mt-1 size-2.5 shrink-0 animate-pulse rounded-full bg-surface-3" />
+                                                <div className="flex-1 space-y-2">
+                                                    <div className="h-3.5 w-1/2 animate-pulse rounded bg-surface-3" />
+                                                    <div className="h-3 w-3/4 animate-pulse rounded bg-surface-2" />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : actions.length === 0 ? (
+                                    <div className="rounded-panel border border-dashed border-line px-4 py-6 text-center">
+                                        <p className="text-sm font-medium text-ink-2">Aucune action pour l’instant</p>
+                                        <p className="mt-0.5 text-xs text-ink-3">Le premier échange apparaîtra ici.</p>
+                                    </div>
+                                ) : (
                                     <>
-                                        <div>
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Note</label>
-                                            <textarea
-                                                value={newActionNote}
-                                                onChange={(e) => setNewActionNote(e.target.value)}
-                                                placeholder="Ajouter une note (requise pour Intéressé / Rappel demandé)..."
-                                                rows={3}
-                                                maxLength={500}
-                                                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
-                                            />
-                                            <p className="text-xs text-slate-400 mt-1 text-right">{newActionNote.length}/500</p>
-                                        </div>
-                                        <Button
-                                            type="button"
-                                            variant="primary"
-                                            onClick={handleAddAction}
-                                            disabled={Boolean(
-                                                newActionSaving ||
-                                                !newActionResult ||
-                                                (newActionResult && getRequiresNote(newActionResult) && !newActionNote.trim())
-                                            )}
-                                            isLoading={newActionSaving}
-                                        >
-                                            Enregistrer l&apos;action
-                                        </Button>
+                                        <ol>
+                                            {visibleActions.map((a, i) => (
+                                                <li key={a.id} className="relative pb-5 pl-6 last:pb-0">
+                                                    {i < visibleActions.length - 1 && (
+                                                        <span aria-hidden className="absolute bottom-0 left-[4.5px] top-3.5 w-px bg-line" />
+                                                    )}
+                                                    <span
+                                                        aria-hidden
+                                                        className={cn("absolute left-0 top-[5px] size-2.5 rounded-full ring-4 ring-surface", resultDot(a.result))}
+                                                    />
+                                                    <div className="flex items-baseline justify-between gap-3">
+                                                        <span className="min-w-0 text-sm font-medium text-ink">{statusLabels[a.result] ?? a.result}</span>
+                                                        <time
+                                                            dateTime={a.createdAt}
+                                                            title={new Date(a.createdAt).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })}
+                                                            className="shrink-0 text-xs text-ink-3"
+                                                        >
+                                                            {relativeDay(a.createdAt)}
+                                                        </time>
+                                                    </div>
+                                                    {(a.sdr?.name || a.campaign?.name) && (
+                                                        <p className="mt-0.5 text-xs text-ink-3">
+                                                            {[a.sdr?.name, a.campaign?.name].filter(Boolean).join(" · ")}
+                                                        </p>
+                                                    )}
+                                                    {a.callbackDate && (
+                                                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-ink">
+                                                            <Clock className="h-3 w-3" aria-hidden />
+                                                            {isCallbackResult(a.result) ? "Rappel" : "Prévu"} le{" "}
+                                                            {new Date(a.callbackDate).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                                                        </p>
+                                                    )}
+                                                    {a.note && (
+                                                        <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-surface-2 px-3 py-2 text-[13px] leading-5 text-ink-2">
+                                                            {a.note}
+                                                        </p>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ol>
+                                        {actions.length > 6 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowAllHistory((v) => !v)}
+                                                aria-expanded={showAllHistory}
+                                                className="mt-4 rounded-md px-2 py-1 text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                            >
+                                                {showAllHistory ? "Réduire" : `Voir les ${actions.length - 6} autres`}
+                                            </button>
+                                        )}
                                     </>
                                 )}
-                            </div>
-                        )}
-                    </DrawerSection>
-                )}
+                            </section>
+                        </div>
+                    )}
+                </div>
+            )}
 
-                {/* Manager-only: manage booking status & date directly */}
-                {isManager && !isEditing && !isCreating && contact && (latestMeetingAction || latestCallbackAction) && (
-                    <DrawerSection title="Gestion RDV / rappel (Manager)">
-                        {latestMeetingAction ? (
-                            <div className="space-y-3">
-                                <p className="text-xs text-slate-500">
-                                    Ajustez manuellement le statut et la date du rendez-vous pour ce contact.
-                                </p>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-700 mb-1">
-                                            Statut du rendez-vous
-                                        </label>
-                                        <select
-                                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-                                            value={managerMeetingResult}
-                                            onChange={(e) =>
-                                                setManagerMeetingResult(
-                                                    e.target.value === "MEETING_CANCELLED"
-                                                        ? "MEETING_CANCELLED"
-                                                        : "MEETING_BOOKED"
-                                                )
-                                            }
-                                        >
-                                            <option value="MEETING_BOOKED">RDV confirmé</option>
-                                            <option value="MEETING_CANCELLED">RDV annulé</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-700 mb-1">
-                                            Date / heure du rendez-vous
-                                        </label>
-                                        <input
-                                            type="datetime-local"
-                                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                                            value={effectiveMeetingInput}
-                                            onChange={(e) => setManagerMeetingDate(e.target.value)}
-                                        />
-                                    </div>
-                                </div>
-                                <div className="flex justify-end">
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        onClick={handleManagerSave}
-                                        isLoading={managerSaving}
-                                        disabled={managerSaving || !effectiveMeetingInput}
-                                    >
-                                        Enregistrer les changements
-                                    </Button>
-                                </div>
-                            </div>
-                        ) : latestCallbackAction ? (
-                            <div className="space-y-3">
-                                <p className="text-xs text-slate-500">
-                                    Ajustez la date du rappel pour ce contact.
-                                </p>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                                        Date / heure du rappel
-                                    </label>
-                                    <input
-                                        type="datetime-local"
-                                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg max-w-xs"
-                                        value={effectiveCallbackInput}
-                                        onChange={(e) => setManagerCallbackDate(e.target.value)}
-                                    />
-                                </div>
-                                <div className="flex justify-end">
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        onClick={handleManagerSave}
-                                        isLoading={managerSaving}
-                                        disabled={managerSaving || !effectiveCallbackInput}
-                                    >
-                                        Enregistrer la nouvelle date
-                                    </Button>
-                                </div>
-                            </div>
-                        ) : null}
-                    </DrawerSection>
-                )}
+            {/* Quick Email Modal (ENVOIE_MAIL) */}
+            {!isCreating && contact && (
+                <QuickEmailModal
+                    isOpen={showQuickEmailModal}
+                    onClose={() => setShowQuickEmailModal(false)}
+                    onSent={handleEmailSent}
+                    contact={{
+                        id: contact.id,
+                        firstName: contact.firstName,
+                        lastName: contact.lastName,
+                        email: contact.email,
+                        title: contact.title,
+                        company: contact.companyId && contact.companyName ? { id: contact.companyId, name: contact.companyName } : undefined,
+                    }}
+                    missionId={effectiveMissionId ?? undefined}
+                    missionName={missionName || undefined}
+                />
+            )}
 
-                {/* Quick Email Modal (ENVOIE_MAIL) */}
-                {!isCreating && contact && (
-                    <QuickEmailModal
-                        isOpen={showQuickEmailModal}
-                        onClose={() => setShowQuickEmailModal(false)}
-                        onSent={handleEmailSent}
-                        contact={{
-                            id: contact.id,
-                            firstName: contact.firstName,
-                            lastName: contact.lastName,
-                            email: contact.email,
-                            title: contact.title,
-                            company: contact.companyId && contact.companyName ? { id: contact.companyId, name: contact.companyName } : undefined,
-                        }}
-                        missionId={effectiveMissionId ?? undefined}
-                        missionName={missionName || undefined}
-                    />
-                )}
-
-                {/* Booking drawer (MEETING_BOOKED) */}
-                {!isCreating && contact && (clientBookingUrl || clientInterlocuteurs.some(i => (i.bookingLinks?.length ?? 0) > 0)) && (
-                    <BookingDrawer
-                        isOpen={showBookingDrawer}
-                        onClose={() => setShowBookingDrawer(false)}
-                        bookingUrl={clientBookingUrl || ""}
-                        contactId={contact.id}
-                        contactName={`${contact.firstName || ""} ${contact.lastName || ""}`.trim() || "Contact"}
-                        contactInfo={{
-                            firstName: contact.firstName,
-                            lastName: contact.lastName,
-                            email: contact.email,
-                            phone: contact.phone,
-                            title: contact.title,
-                            companyName: contact.companyName ?? undefined,
-                        }}
-                        rdvDate={rdvDate ? new Date(rdvDate).toISOString() : undefined}
-                        meetingType={meetingType || undefined}
-                        meetingAddress={meetingType === "PHYSIQUE" ? meetingAddress : undefined}
-                        meetingJoinUrl={meetingType === "VISIO" ? meetingJoinUrl : undefined}
-                        meetingPhone={meetingType === "TELEPHONIQUE" ? (meetingPhone || contact.phone || undefined) : undefined}
-                        interlocuteurs={clientInterlocuteurs}
-                        preferredInterlocuteurId={preferredInterlocuteurId}
-                        preferredInterlocuteurIds={preferredInterlocuteurIds}
-                        onBookingSuccess={() => {
-                            setShowBookingDrawer(false);
-                            setRdvDate("");
-                            setMeetingType("");
-                            setMeetingJoinUrl("");
-                            setMeetingAddress("");
-                            setMeetingPhone("");
-                            fetch(`/api/actions?contactId=${contact.id}&limit=20`)
-                                .then((res) => res.json())
-                                .then((json) => {
-                                    if (json.success && Array.isArray(json.data)) {
-                                        setActions(
-                                            (json.data as Array<{ id: string; result: string; note: string | null; createdAt: string; campaign?: { name: string }; sdr?: { id: string; name: string } }>).map(
-                                                (a) => ({
-                                                    id: a.id,
-                                                    result: a.result,
-                                                    note: a.note ?? null,
-                                                    createdAt: a.createdAt,
-                                                    campaign: a.campaign,
-                                                    sdr: a.sdr,
-                                                })
-                                            )
-                                        );
-                                    }
-                                });
-                        }}
-                    />
-                )}
-
-                {/* Emails échangés (opens the inbox thread) */}
-                {!isEditing && !isCreating && contact && (
-                    <DrawerSection title="Emails">
-                        <EmailHistoryPanel contactId={contact.id} />
-                    </DrawerSection>
-                )}
-
-                {/* Historique des actions (result + note) */}
-                {!isEditing && !isCreating && contact && (
-                    <DrawerSection title="Historique des actions">
-                        {actionsLoading ? (
-                            <div className="flex items-center justify-center py-6">
-                                <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
-                            </div>
-                        ) : actions.length === 0 ? (
-                            <p className="text-sm text-slate-500 py-4">Aucune action enregistrée</p>
-                        ) : (
-                            <div className="space-y-3 max-h-[280px] overflow-y-auto">
-                                {actions.map((a) => (
-                                    <div
-                                        key={a.id}
-                                        className="p-3 rounded-lg border border-slate-100 bg-slate-50/50 text-sm"
-                                    >
-                                        <div className="flex items-center justify-between gap-2 mb-1">
-                                            <span className="font-medium text-slate-700">
-                                                {statusLabels[a.result] ?? a.result}
-                                            </span>
-                                            <span className="text-xs text-slate-400">
-                                                {new Date(a.createdAt).toLocaleDateString("fr-FR", {
-                                                    day: "2-digit",
-                                                    month: "short",
-                                                    year: "numeric",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit",
-                                                })}
-                                            </span>
-                                        </div>
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            {a.campaign?.name && (
-                                                <p className="text-xs text-slate-500">{a.campaign.name}</p>
-                                            )}
-                                            {a.sdr?.name && (
-                                                <span className="text-xs text-primary-500 font-medium bg-primary-50 px-1.5 py-0.5 rounded">
-                                                    {a.sdr.name}
-                                                </span>
-                                            )}
-                                        </div>
-                                        {a.note && (
-                                            <p className="text-slate-600 mt-1 whitespace-pre-wrap">{a.note}</p>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </DrawerSection>
-                )}
-            </div>
+            {/* Booking drawer (MEETING_BOOKED) */}
+            {!isCreating && contact && (clientBookingUrl || clientInterlocuteurs.some((i) => (i.bookingLinks?.length ?? 0) > 0)) && (
+                <BookingDrawer
+                    isOpen={showBookingDrawer}
+                    onClose={() => setShowBookingDrawer(false)}
+                    bookingUrl={clientBookingUrl || ""}
+                    contactId={contact.id}
+                    contactName={`${contact.firstName || ""} ${contact.lastName || ""}`.trim() || "Contact"}
+                    contactInfo={{
+                        firstName: contact.firstName,
+                        lastName: contact.lastName,
+                        email: contact.email,
+                        phone: contact.phone,
+                        title: contact.title,
+                        companyName: contact.companyName ?? undefined,
+                    }}
+                    rdvDate={rdvDate ? new Date(rdvDate).toISOString() : undefined}
+                    meetingType={meetingType || undefined}
+                    meetingAddress={meetingType === "PHYSIQUE" ? meetingAddress : undefined}
+                    meetingJoinUrl={meetingType === "VISIO" ? meetingJoinUrl : undefined}
+                    meetingPhone={meetingType === "TELEPHONIQUE" ? (meetingPhone || contact.phone || undefined) : undefined}
+                    interlocuteurs={clientInterlocuteurs}
+                    preferredInterlocuteurId={preferredInterlocuteurId}
+                    preferredInterlocuteurIds={preferredInterlocuteurIds}
+                    onBookingSuccess={() => {
+                        setShowBookingDrawer(false);
+                        setRdvDate("");
+                        setMeetingType("");
+                        setMeetingJoinUrl("");
+                        setMeetingAddress("");
+                        setMeetingPhone("");
+                        fetch(`/api/actions?contactId=${contact.id}&limit=20`)
+                            .then((res) => res.json())
+                            .then((json) => {
+                                if (json.success && Array.isArray(json.data)) {
+                                    setActions(
+                                        (json.data as Array<{ id: string; result: string; note: string | null; createdAt: string; callbackDate?: string | null; campaign?: { name: string }; sdr?: { id: string; name: string } }>).map(
+                                            (a) => ({
+                                                id: a.id,
+                                                result: a.result,
+                                                note: a.note ?? null,
+                                                createdAt: a.createdAt,
+                                                callbackDate: a.callbackDate ?? null,
+                                                campaign: a.campaign,
+                                                sdr: a.sdr,
+                                            })
+                                        )
+                                    );
+                                }
+                            });
+                    }}
+                />
+            )}
         </Drawer>
     );
 }

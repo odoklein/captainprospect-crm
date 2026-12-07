@@ -1053,8 +1053,14 @@ function AccesTab({ user, onUserUpdate }: { user: UserDetail; onUserUpdate: (u: 
     const deleteUser = async () => {
         const res = await fetch(`/api/users/${user.id}`, { method: "DELETE" });
         const j = await res.json();
-        if (j.success) router.push("/manager/utilisateurs");
-        else showError("Erreur", j.error ?? "Impossible de supprimer");
+        if (!j.success) return showError("Erreur", j.error ?? "Impossible de supprimer");
+        if (j.data?.archived) {
+            // Worked here: kept as an inactive account, history intact.
+            onUserUpdate({ isActive: false });
+            success("Compte désactivé", j.data.message ?? "");
+            return;
+        }
+        router.push("/manager/utilisateurs");
     };
 
     const groupedPerms = allPerms.reduce<Record<string, Permission[]>>((acc, p) => {
@@ -1226,8 +1232,8 @@ function AccesTab({ user, onUserUpdate }: { user: UserDetail; onUserUpdate: (u: 
                 onClose={() => setDeleteConfirm(false)}
                 onConfirm={deleteUser}
                 title="Supprimer le compte"
-                message={`Êtes-vous sûr de vouloir supprimer "${user.name}" ? Cette action est irréversible et supprime toutes les données associées.`}
-                confirmText="Supprimer définitivement"
+                message={`Supprimer "${user.name}" ? S'il a déjà travaillé (appels, RDV, suivi RH), son compte est désactivé et retiré des missions, et tout son historique est conservé. Sinon, le compte est supprimé définitivement.`}
+                confirmText="Supprimer"
                 variant="danger"
                 isLoading={false}
             />

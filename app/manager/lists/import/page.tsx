@@ -42,6 +42,7 @@ import {
     ListChecks,
     PhoneCall,
     PlusCircle,
+    AlertTriangle,
     type LucideIcon,
 } from "@/components/icons";
 import Link from "next/link";
@@ -83,6 +84,8 @@ interface SimulationResult {
     newCompanies: number;
     existingCompanies: number;
     alreadyWorked: number;
+    /** Companies that already booked an RDV for this client: never imported. */
+    alreadyBooked?: number;
     sampleMatches: SimulationMatch[];
 }
 
@@ -327,6 +330,7 @@ export default function ImportListPage() {
         companies: number;
         companiesUpdated: number;
         companiesSkipped: number;
+        companiesSkippedBooked?: number;
         contacts: number;
         contactsUpdated: number;
         contactsSkipped: number;
@@ -1163,6 +1167,7 @@ export default function ImportListPage() {
                 companiesCreated: number;
                 companiesUpdated?: number;
                 companiesSkipped?: number;
+                companiesSkippedBooked?: number;
                 contactsCreated: number;
                 contactsUpdated?: number;
                 contactsSkipped?: number;
@@ -1265,6 +1270,7 @@ export default function ImportListPage() {
                     companies: single.data.companiesCreated,
                     companiesUpdated: single.data.companiesUpdated ?? 0,
                     companiesSkipped: single.data.companiesSkipped ?? 0,
+                    companiesSkippedBooked: single.data.companiesSkippedBooked ?? 0,
                     contacts: single.data.contactsCreated,
                     contactsUpdated: single.data.contactsUpdated ?? 0,
                     contactsSkipped: single.data.contactsSkipped ?? 0,
@@ -1289,6 +1295,7 @@ export default function ImportListPage() {
             let companiesTotal = 0;
             let companiesUpdatedTotal = 0;
             let companiesSkippedTotal = 0;
+            let companiesSkippedBookedTotal = 0;
             let contactsTotal = 0;
             let contactsUpdatedTotal = 0;
             let contactsSkippedTotal = 0;
@@ -1314,6 +1321,7 @@ export default function ImportListPage() {
                 companiesTotal += result.data.companiesCreated;
                 companiesUpdatedTotal += result.data.companiesUpdated ?? 0;
                 companiesSkippedTotal += result.data.companiesSkipped ?? 0;
+                companiesSkippedBookedTotal += result.data.companiesSkippedBooked ?? 0;
                 contactsTotal += result.data.contactsCreated;
                 contactsUpdatedTotal += result.data.contactsUpdated ?? 0;
                 contactsSkippedTotal += result.data.contactsSkipped ?? 0;
@@ -1328,6 +1336,7 @@ export default function ImportListPage() {
                 companies: companiesTotal,
                 companiesUpdated: companiesUpdatedTotal,
                 companiesSkipped: companiesSkippedTotal,
+                companiesSkippedBooked: companiesSkippedBookedTotal,
                 contacts: contactsTotal,
                 contactsUpdated: contactsUpdatedTotal,
                 contactsSkipped: contactsSkippedTotal,
@@ -2354,6 +2363,12 @@ export default function ImportListPage() {
                                         />
                                     </div>
 
+                                    {(simulation.alreadyBooked ?? 0) > 0 && (
+                                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex items-center gap-3">
+                                            <AlertTriangle className="w-5 h-5 shrink-0" />
+                                            {simulation.alreadyBooked} société{(simulation.alreadyBooked ?? 0) > 1 ? "s ont" : " a"} déjà un RDV pour ce client : elle{(simulation.alreadyBooked ?? 0) > 1 ? "s ne seront pas importées" : " ne sera pas importée"}.
+                                        </div>
+                                    )}
                                     {simulation.existingCompanies === 0 ? (
                                         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-700 flex items-center gap-3">
                                             <CheckCircle2 className="w-5 h-5 shrink-0" />
@@ -2503,10 +2518,15 @@ export default function ImportListPage() {
                             />
                             <StatCard
                                 label="Doublons évités"
-                                value={importResult.companiesSkipped}
+                                value={importResult.companiesSkipped + (importResult.companiesSkippedBooked ?? 0)}
                                 icon={SkipForward}
                                 iconBg="bg-slate-100"
                                 iconColor="text-slate-500"
+                                subtitle={
+                                    (importResult.companiesSkippedBooked ?? 0) > 0
+                                        ? <span className="text-slate-500">dont {importResult.companiesSkippedBooked} déjà en RDV pour ce client</span>
+                                        : undefined
+                                }
                             />
                             <StatCard
                                 label="Contacts créés"

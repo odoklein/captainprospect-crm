@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import {
     normalizeCompanyName,
     resolveCompanyMatches,
+    findClientBookedCompanyNames,
     type DuplicateScope,
 } from "@/lib/import/dedup";
 
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
         if (companyNames.length === 0) {
             return NextResponse.json({
                 success: true,
-                data: { newCompanies: 0, existingCompanies: 0, alreadyWorked: 0, sampleMatches: [] },
+                data: { newCompanies: 0, existingCompanies: 0, alreadyWorked: 0, alreadyBooked: 0, sampleMatches: [] },
             });
         }
 
@@ -87,6 +88,14 @@ export async function POST(req: NextRequest) {
             normalizedNames: uniqueNormalized,
         });
 
+        const booked = await findClientBookedCompanyNames({
+            missionId,
+            normalizedNames: uniqueNormalized.filter((n) => {
+                const m = matches.get(n);
+                return !m || m.crossList;
+            }),
+        });
+
         let alreadyWorked = 0;
         for (const match of matches.values()) {
             if (match.hasActions) alreadyWorked++;
@@ -114,9 +123,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
             success: true,
             data: {
-                newCompanies: uniqueNormalized.length - matches.size,
+                newCompanies: uniqueNormalized.length - matches.size - [...booked].filter((n) => !matches.has(n)).length,
                 existingCompanies: matches.size,
                 alreadyWorked,
+                alreadyBooked: booked.size,
                 sampleMatches,
             },
         });
