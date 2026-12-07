@@ -118,9 +118,9 @@ export const RING_HEX: Record<AccueilTone, string> = {
 
 // ── Surfaces ────────────────────────────────────────────────────────────────
 
-export const CARD = "bg-surface rounded-3xl border border-line shadow-card";
+export const CARD = BOARD_CARD;
 /** Hover for a whole card that is a link: edge darkens, shadow lifts, nothing moves. */
-export const CARD_HOVER = "transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-raised";
+export const CARD_HOVER = BOARD_CARD_HOVER;
 
 export function AccueilCard({ className, children }: { className?: string; children: ReactNode }) {
     return <section className={cn(CARD, "p-6", className)}>{children}</section>;

@@ -11,11 +11,13 @@ import {
     Plus, RefreshCw, Star, Target, TrendingUp, Trophy, Users,
 } from "@/components/icons";
 import {
-    Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
+    Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { cn } from "@/lib/utils";
 import { DateRangeFilter, type DateRangeValue } from "@/components/dashboard/DateRangeFilter";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { ChartCard, CHART_AXIS, CHART_COLORS, CHART_CURSOR } from "@/components/ui/ChartCard";
+import { BOARD_TILE } from "@/components/ui/board";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
@@ -23,7 +25,7 @@ import { groupOutcomes, outcomeOf, prettyResult } from "@/lib/manager-home/outco
 import { relativeChange } from "@/lib/manager-home/rules";
 import type { ManagerHomePeriod } from "@/lib/manager-home/types";
 import {
-    BADGE, CARD, ChartTooltip, DashboardAction, Delta, EmptyBlock, FOCUS, HeroCard, ICON_BUTTON, Initials,
+    BADGE, CARD, DashboardAction, Delta, EmptyBlock, FOCUS, ICON_BUTTON, Initials,
     ProgressBar, ROW, SECONDARY_BUTTON, SectionHeader, SelectField, Shimmer, TextLink,
     formatInt, relativeTime, type AccueilTone,
 } from "./AccueilUI";
@@ -240,7 +242,6 @@ export function ManagerDashboardView(props: ManagerDashboardViewProps) {
                     meetings={meetings}
                     callsPerRdv={callsPerRdv}
                     periodLabel={periodLabel}
-                    delta={deltas.meetings}
                     previousMeetings={prev?.meetings ?? null}
                     rangeDays={rangeDays}
                     period={period}
@@ -301,12 +302,11 @@ function CountUp({ value }: { value: number }) {
 
 // ─── Hero: RDV décrochés ────────────────────────────────────────────────────
 
-function RdvHero({ className, meetings, callsPerRdv, periodLabel, delta, previousMeetings, rangeDays, period }: {
+function RdvHero({ className, meetings, callsPerRdv, periodLabel, previousMeetings, rangeDays, period }: {
     className?: string;
     meetings: number;
     callsPerRdv: number | null;
     periodLabel: string;
-    delta: number | null;
     previousMeetings: number | null;
     rangeDays: number;
     period: ManagerHomePeriod | null;
@@ -329,74 +329,89 @@ function RdvHero({ className, meetings, callsPerRdv, periodLabel, delta, previou
         return points;
     }, [period, previousMeetings]);
 
+    const [hover, setHover] = useState<number | null>(null);
+    const point = hover !== null ? data[hover] : null;
+
+    // BoardUI chart card: the period total counts up, hovering a bar (or the
+    // cumulative line) swaps the headline for that bucket.
     return (
-        <HeroCard className={cn("flex min-w-0 flex-col gap-5", className)}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-                        <CalendarCheck className="size-4 text-accent-300" aria-hidden /> RDV décrochés
-                    </h2>
-                    <p className="mt-1 text-xs text-inverse-ink-2">{periodLabel}</p>
-                </div>
+        <ChartCard
+            className={cn("min-w-0", className)}
+            icon={CalendarCheck}
+            title="RDV décrochés"
+            subtitle={periodLabel}
+            total={meetings}
+            previous={previousMeetings}
+            previousLabel="sur la période précédente"
+            format={(n) => formatInt(Math.round(n))}
+            focus={
+                point
+                    ? cumulative
+                        ? { label: `Cumul au ${point.label}`, value: point.cumul, previous: point.pace, previousLabel: "au même rythme qu'avant" }
+                        : { label: point.label, value: point.meetings, previous: null }
+                    : null
+            }
+            legend={[
+                { label: cumulative ? "RDV cumulés" : `RDV par ${unit}`, color: CHART_COLORS.currentActive },
+                ...(cumulative && previousMeetings !== null ? [{ label: "Rythme précédent", color: CHART_COLORS.previous, dashed: true }] : []),
+            ]}
+            action={
                 <SegmentedControl
                     ariaLabel="Affichage des RDV"
+                    size="sm"
                     value={chartMode}
                     onChange={setChartMode}
                     options={[
                         { value: "period", label: `Par ${unit}` },
                         { value: "cumulative", label: "Cumul" },
                     ]}
-                    tone="inverse"
                     sliding
                 />
-            </div>
-
-            <div className="grid flex-1 items-center gap-4 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,2fr)]">
-                <div>
-                    <p className="text-6xl font-semibold leading-none tracking-tighter text-white tabular-nums">{formatInt(meetings)}</p>
-                    <div className="mt-2"><Delta value={delta} onDark suffix="vs période préc." /></div>
-                </div>
-                <div className="min-w-0">
-                    {data.length ? (
-                        <>
-                            <div className="h-36" role="region" aria-label={cumulative ? "RDV cumulés" : `RDV par ${unit}`}>
-                                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                                    <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                                        <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.12)" />
-                                        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "var(--ds-inverse-ink-2)" }} axisLine={false} tickLine={false} minTickGap={18} interval="preserveStartEnd" />
-                                        <YAxis allowDecimals={false} width={32} tickCount={3} tick={{ fontSize: 10, fill: "var(--ds-inverse-ink-2)" }} axisLine={false} tickLine={false} />
-                                        <Tooltip cursor={{ fill: "rgba(255,255,255,0.06)", stroke: "rgba(255,255,255,0.18)" }} content={(p) => <ChartTooltip active={p.active} payload={p.payload} label={p.label} />} />
-                                        {cumulative && previousMeetings !== null && (
-                                            <Line dataKey="pace" name="Rythme précédent" stroke="#a1a1aa" strokeDasharray="4 4" dot={data.length === 1} isAnimationActive={false} />
-                                        )}
-                                        {cumulative
-                                            ? <Line dataKey="cumul" name="RDV cumulés" stroke="#6ee7b7" strokeWidth={3} dot={data.length === 1} isAnimationActive={false} />
-                                            : <Bar dataKey="meetings" name="RDV" fill="#6ee7b7" radius={[3, 3, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
-                                    </ComposedChart>
-                                </ResponsiveContainer>
-                            </div>
+            }
+            height={180}
+            footer={
+                <dl className="grid grid-cols-3 gap-2">
+                    {[
+                        ["Période préc.", previousMeetings === null ? "—" : formatInt(previousMeetings)],
+                        ["RDV / jour", rangeDays > 0 ? (meetings / rangeDays).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—"],
+                        ["Appels / RDV", callsPerRdv === null ? "—" : formatInt(callsPerRdv)],
+                    ].map(([label, value]) => (
+                        <div key={label} className={cn(BOARD_TILE, "px-3 py-2")}>
+                            <dt className="text-[12px] font-medium leading-4 text-[#737373]">{label}</dt>
+                            <dd className="mt-0.5 text-[16px] font-semibold leading-6 text-[#0a0a0a] tabular-nums">{value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            }
+        >
+            {data.length ? (
+                <div className="h-full" role="region" aria-label={cumulative ? "RDV cumulés" : `RDV par ${unit}`}>
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                        <ComposedChart
+                            data={data}
+                            margin={{ top: 4, right: 6, left: -10, bottom: 0 }}
+                            onMouseMove={(state) => {
+                                const i = Number(state?.activeTooltipIndex);
+                                setHover(state?.isTooltipActive && Number.isFinite(i) ? i : null);
+                            }}
+                            onMouseLeave={() => setHover(null)}
+                        >
+                            <XAxis dataKey="label" {...CHART_AXIS} minTickGap={18} tickMargin={10} interval="preserveStartEnd" />
+                            <YAxis allowDecimals={false} width={36} tickCount={3} {...CHART_AXIS} />
+                            <Tooltip content={() => null} cursor={cumulative ? CHART_CURSOR : { fill: "rgb(0 0 0 / 0.03)" }} />
                             {cumulative && previousMeetings !== null && (
-                                <p className="flex items-center justify-end gap-2 text-[11px] text-inverse-ink-2">
-                                    <span className="w-4 border-t border-dashed" aria-hidden /> Rythme moyen de la période précédente
-                                </p>
+                                <Line dataKey="pace" name="Rythme précédent" stroke={CHART_COLORS.previous} strokeWidth={2} strokeDasharray="5 5" dot={data.length === 1} activeDot={false} isAnimationActive={false} />
                             )}
-                        </>
-                    ) : <p className="grid h-36 place-items-center text-sm text-inverse-ink-2">Évolution indisponible</p>}
+                            {cumulative
+                                ? <Line dataKey="cumul" name="RDV cumulés" stroke={CHART_COLORS.currentActive} strokeWidth={2.5} dot={data.length === 1} activeDot={{ r: 4, fill: CHART_COLORS.currentActive, stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} />
+                                : <Bar dataKey="meetings" name="RDV" fill={CHART_COLORS.current} activeBar={{ fill: CHART_COLORS.currentActive }} radius={[6, 6, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
+                        </ComposedChart>
+                    </ResponsiveContainer>
                 </div>
-            </div>
-            <dl className="grid grid-cols-3 gap-3 border-t border-inverse-line pt-4">
-                {[
-                    ["Période préc.", previousMeetings === null ? "—" : formatInt(previousMeetings)],
-                    ["RDV / jour", rangeDays > 0 ? (meetings / rangeDays).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—"],
-                    ["Appels / RDV", callsPerRdv === null ? "—" : formatInt(callsPerRdv)],
-                ].map(([label, value]) => (
-                    <div key={label}>
-                        <dt className="text-xs text-inverse-ink-2">{label}</dt>
-                        <dd className="mt-1 text-lg font-semibold leading-tight text-white tabular-nums">{value}</dd>
-                    </div>
-                ))}
-            </dl>
-        </HeroCard>
+            ) : (
+                <p className="grid h-full place-items-center text-sm text-[#a3a3a3]">Évolution indisponible</p>
+            )}
+        </ChartCard>
     );
 }
 

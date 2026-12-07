@@ -11,6 +11,7 @@
  */
 
 import type { ReactNode } from "react";
+import type { LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { BOARD_CARD, BOARD_LABEL, BOARD_VALUE, DeltaChip, useCountUp } from "./board";
 
@@ -85,9 +86,18 @@ export function ChartCard({
     legend,
     action,
     height = 260,
+    icon: TitleIcon,
+    subtitle,
+    footer,
     className,
     children,
 }: {
+    /** Small icon before the label (a hero card that names its subject). */
+    icon?: LucideIcon;
+    /** Second line under the comparison caption ("1er – 7 déc."). */
+    subtitle?: ReactNode;
+    /** Band under the chart: secondary figures, a note. */
+    footer?: ReactNode;
     /** Headline label when nothing is hovered. */
     title: ReactNode;
     /** Headline figure (counts up when it changes). */
@@ -119,7 +129,10 @@ export function ChartCard({
         <section className={cn(BOARD_CARD, "flex min-w-0 flex-col gap-5 px-4 pb-3 pt-4", className)}>
             <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <p className={cn(BOARD_LABEL, "truncate")}>{focus ? focus.label : title}</p>
+                    <p className={cn(BOARD_LABEL, "flex min-w-0 items-center gap-1.5")}>
+                        {TitleIcon && !focus && <TitleIcon size={16} strokeWidth={1.75} absoluteStrokeWidth className="shrink-0 text-[#a3a3a3]" aria-hidden />}
+                        <span className="truncate">{focus ? focus.label : title}</span>
+                    </p>
                     <div className="flex flex-wrap items-center gap-2">
                         <p className={BOARD_VALUE} aria-live="polite">{format(display)}</p>
                         {comparison !== null && comparison !== undefined && <DeltaChip value={delta} unit={unit} invert={invert} />}
@@ -129,6 +142,7 @@ export function ChartCard({
                             {format(comparison)} {focus ? focus.previousLabel ?? previousLabel : previousLabel}
                         </p>
                     )}
+                    {subtitle && <p className="text-[12px] font-medium leading-4 text-[#a3a3a3]">{subtitle}</p>}
                 </div>
                 {(legend || action) && (
                     <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
@@ -140,6 +154,7 @@ export function ChartCard({
             <div className="min-h-0 w-full" style={{ height }}>
                 {children}
             </div>
+            {footer}
         </section>
     );
 }

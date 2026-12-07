@@ -12,8 +12,6 @@ import {
     Users,
     FileText,
     Euro,
-    ArrowUpRight,
-    ArrowDownRight,
     Loader2,
     Plus,
     Download,
@@ -40,6 +38,7 @@ import {
     Area,
     AreaChart,
 } from "recharts";
+import { StatCard } from "@/components/ui/StatCard";
 import { ChartCard, CHART_AXIS, CHART_COLORS, CHART_CURSOR } from "@/components/ui/ChartCard";
 
 interface BillingStats {
@@ -236,77 +235,43 @@ export default function BillingDashboardPage() {
                 </div>
             </div>
 
-            {/* KPI Grid */}
+            {/* KPI Grid: BoardUI stat cards */}
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                {/* Revenue */}
-                <div className="col-span-2 lg:col-span-1 rounded-2xl border border-slate-200 bg-white p-5 hover:shadow-lg hover:border-primary-200 transition-all duration-300">
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="w-10 h-10 rounded-xl bg-primary-50 ring-1 ring-inset ring-primary-100 flex items-center justify-center">
-                            <Euro className="w-5 h-5 text-primary-600" />
-                        </div>
-                        {growth !== 0 && (
-                            <div className={`flex items-center gap-0.5 text-xs font-semibold px-2 py-1 rounded-full ${
-                                growth >= 0 ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"
-                            }`}>
-                                {growth >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                                {Math.abs(growth)}%
-                            </div>
-                        )}
-                    </div>
-                    <p className="text-2xl font-bold text-slate-900 tabular-nums">{formatCurrency(stats?.totalTtc || 0)}</p>
-                    <p className="text-xs text-slate-500 mt-1">Chiffre d&apos;affaires total</p>
-                </div>
-
-                {/* Invoices */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 hover:shadow-lg hover:border-primary-200 transition-all duration-300">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 ring-1 ring-inset ring-blue-100 flex items-center justify-center mb-3">
-                        <FileText className="w-5 h-5 text-blue-600" />
-                    </div>
-                    <p className="text-2xl font-bold text-slate-900">{stats?.totalInvoices || 0}</p>
-                    <p className="text-xs text-slate-500 mt-1">Factures total</p>
-                    <p className="text-[11px] text-primary-600 font-medium mt-1">{stats?.paidCount || 0} payées</p>
-                </div>
-
-                {/* DSO */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 hover:shadow-lg hover:border-primary-200 transition-all duration-300">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-100 flex items-center justify-center mb-3">
-                        <Clock className="w-5 h-5 text-amber-600" />
-                    </div>
-                    <p className="text-2xl font-bold text-slate-900">{dso}<span className="text-sm font-normal text-slate-400 ml-1">j</span></p>
-                    <p className="text-xs text-slate-500 mt-1">DSO moyen</p>
-                </div>
-
-                {/* Overdue */}
-                <div className={`rounded-2xl border p-5 hover:shadow-lg transition-all duration-300 ${
-                    (stats?.overdueCount || 0) > 0
-                        ? "border-red-200 bg-red-50/30"
-                        : "border-slate-200 bg-white"
-                }`}>
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${
-                        (stats?.overdueCount || 0) > 0
-                            ? "bg-red-50 ring-1 ring-inset ring-red-100"
-                            : "bg-slate-100"
-                    }`}>
-                        <AlertTriangle className={`w-5 h-5 ${(stats?.overdueCount || 0) > 0 ? "text-red-500" : "text-slate-400"}`} />
-                    </div>
-                    <p className={`text-2xl font-bold ${(stats?.overdueCount || 0) > 0 ? "text-red-600" : "text-slate-900"}`}>
-                        {stats?.overdueCount || 0}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1">En retard</p>
-                    {(stats?.overdueCount || 0) > 0 && (
-                        <p className="text-[11px] text-red-500 font-medium mt-1">Action requise</p>
-                    )}
-                </div>
-
-                {/* Credit Notes */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 hover:shadow-lg hover:border-primary-200 transition-all duration-300">
-                    <div className="w-10 h-10 rounded-xl bg-accent-50 ring-1 ring-inset ring-accent-100 flex items-center justify-center mb-3">
-                        <FileX2 className="w-5 h-5 text-accent-600" />
-                    </div>
-                    <p className="text-2xl font-bold text-slate-900">{stats?.creditNoteCount || 0}</p>
-                    <p className="text-xs text-slate-500 mt-1">Avoirs</p>
-                    <p className="text-[11px] text-primary-600 font-medium mt-1">{stats?.totalClients || 0} clients</p>
-                </div>
+                <StatCard
+                    className="col-span-2 lg:col-span-1"
+                    label="Chiffre d'affaires total"
+                    value={formatCurrency(stats?.totalTtc || 0)}
+                    icon={Euro}
+                    trend={growth !== 0 ? { value: `${Math.abs(growth)}%`, isPositive: growth >= 0 } : undefined}
+                    subtitle={growth !== 0 ? "vs mois précédent" : undefined}
+                />
+                <StatCard
+                    label="Factures total"
+                    value={stats?.totalInvoices || 0}
+                    icon={FileText}
+                    subtitle={`${stats?.paidCount || 0} payées`}
+                />
+                <StatCard
+                    label="DSO moyen"
+                    value={`${dso} j`}
+                    icon={Clock}
+                    subtitle="Délai moyen d'encaissement"
+                />
+                <StatCard
+                    label="En retard"
+                    value={stats?.overdueCount || 0}
+                    icon={AlertTriangle}
+                    iconBg={(stats?.overdueCount || 0) > 0 ? "bg-rose-50" : undefined}
+                    iconColor={(stats?.overdueCount || 0) > 0 ? "text-rose-600" : undefined}
+                    className={(stats?.overdueCount || 0) > 0 ? "border-rose-200" : undefined}
+                    subtitle={(stats?.overdueCount || 0) > 0 ? <span className="text-rose-600">Action requise</span> : "Aucune facture en retard"}
+                />
+                <StatCard
+                    label="Avoirs"
+                    value={stats?.creditNoteCount || 0}
+                    icon={FileX2}
+                    subtitle={`${stats?.totalClients || 0} clients`}
+                />
             </div>
 
             {/* Charts Row */}
