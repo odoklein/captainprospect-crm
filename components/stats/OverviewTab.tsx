@@ -6,9 +6,11 @@ import {
     AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Info, Lightbulb, TrendingDown, TrendingUp,
 } from "@/components/icons";
 import {
-    Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis,
+    Bar, ComposedChart, Line, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis,
 } from "recharts";
 import { cn } from "@/lib/utils";
+import { BOARD_CARD, BOARD_LABEL, BOARD_VALUE } from "@/components/ui/board";
+import { ChartCard, ChartTooltip, CHART_AXIS, CHART_COLORS } from "@/components/ui/ChartCard";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { CARD, Delta, EmptyBlock, FOCUS, HeroCard } from "@/components/accueil/AccueilUI";
 import { OUTCOME_META, OUTCOME_ORDER, outcomeOf, prettyResult, type OutcomeKey } from "@/lib/manager-home/outcomes";
@@ -36,9 +38,10 @@ function familyCounts(byResult: Record<string, number>): Record<OutcomeKey, numb
 
 // ── KPI strip ───────────────────────────────────────────────────────
 
-const KPI_CARD = cn(CARD, "flex min-w-0 flex-col justify-between gap-3 p-5");
-const KPI_LABEL = "block truncate text-[11px] font-bold uppercase tracking-wider text-ink-4";
-const KPI_VALUE = "text-[28px] sm:text-[34px] font-black leading-none tracking-tight text-ink tabular-nums";
+// BoardUI stat cards: label over a medium-weight figure, the change as a chip.
+const KPI_CARD = cn(BOARD_CARD, "flex min-w-0 flex-col justify-between gap-3 p-4");
+const KPI_LABEL = cn(BOARD_LABEL, "block truncate");
+const KPI_VALUE = cn(BOARD_VALUE, "leading-none");
 
 function RdvHero({ o }: { o: StatsOverview }) {
     const { current: c, previous: p, rdv } = o;
@@ -160,6 +163,7 @@ function KpiStrip({ o, telephony, scoped }: { o: StatsOverview; telephony: { cur
 
 function ActivityChart({ o }: { o: StatsOverview }) {
     const [metric, setMetric] = useState<ChartMetric>("meetings");
+    const [hover, setHover] = useState<number | null>(null);
     const m = CHART_METRICS[metric];
     const pick = (p: SeriesPoint | undefined) => (p ? p[metric] : null);
 
@@ -176,12 +180,22 @@ function ActivityChart({ o }: { o: StatsOverview }) {
     const total = o.series.reduce((acc, p) => acc + p[metric], 0);
     const prevTotal = o.prevSeries.reduce((acc, p) => acc + p[metric], 0);
     const weekly = o.range.granularity === "week";
+    const point = hover !== null ? data[hover] : null;
 
+    // BoardUI chart card: the total counts up, hovering a bar swaps it for that bar.
     return (
-        <Panel
-            title="Évolution"
-            subtitle={`${formatInt(total)} ${m.unit} · ${weekly ? "par semaine" : "par jour"}, comparé aux ${formatInt(prevTotal)} de la période précédente`}
-            right={
+        <ChartCard
+            title={`${m.label} · ${weekly ? "par semaine" : "par jour"}`}
+            total={total}
+            previous={prevTotal}
+            format={(n) => formatInt(Math.round(n))}
+            previousLabel="sur la période précédente"
+            focus={point ? { label: point.label, value: point.value, previous: point.prev, previousLabel: point.prevLabel ? `le ${point.prevLabel}` : "avant" } : null}
+            legend={[
+                { label: "Cette période", color: m.color },
+                { label: "Période précédente", color: CHART_COLORS.previous, dashed: true },
+            ]}
+            action={
                 <SegmentedControl
                     ariaLabel="Indicateur du graphique"
                     size="sm"
@@ -190,45 +204,44 @@ function ActivityChart({ o }: { o: StatsOverview }) {
                     options={(Object.keys(CHART_METRICS) as ChartMetric[]).map((k) => ({ value: k, label: CHART_METRICS[k].label }))}
                 />
             }
+            height={280}
         >
-            <div className="h-[290px] w-full" role="img" aria-label={`Courbe des ${m.unit} par ${weekly ? "semaine" : "jour"} avec la période précédente en pointillés`}>
+            <div className="h-full w-full" role="img" aria-label={`Barres des ${m.unit} par ${weekly ? "semaine" : "jour"} avec la période précédente en pointillés`}>
                 <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={data} margin={{ top: 8, right: 4, left: -18, bottom: 0 }} barCategoryGap="22%">
-                        <CartesianGrid stroke="var(--ds-line-subtle)" vertical={false} />
-                        <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={18} tick={{ fontSize: 11, fill: "var(--ds-ink-4)", fontWeight: 600 }} dy={8} />
-                        <YAxis allowDecimals={false} axisLine={false} tickLine={false} width={44} tick={{ fontSize: 11, fill: "var(--ds-ink-4)", fontWeight: 600 }} />
+                    <ComposedChart
+                        data={data}
+                        margin={{ top: 4, right: 6, left: -10, bottom: 0 }}
+                        barCategoryGap="22%"
+                        onMouseMove={(state) => {
+                            const i = Number(state?.activeTooltipIndex);
+                            setHover(state?.isTooltipActive && Number.isFinite(i) ? i : null);
+                        }}
+                        onMouseLeave={() => setHover(null)}
+                    >
+                        <XAxis dataKey="label" {...CHART_AXIS} minTickGap={18} tickMargin={10} />
+                        <YAxis allowDecimals={false} {...CHART_AXIS} width={44} />
                         <RechartsTooltip
-                            cursor={{ fill: "color-mix(in oklab, var(--brand-primary) 6%, transparent)" }}
+                            cursor={{ fill: "rgb(0 0 0 / 0.03)" }}
                             content={({ active, payload }) => {
                                 if (!active || !payload?.length) return null;
                                 const row = payload[0].payload as (typeof data)[number];
                                 return (
-                                    <div className="min-w-[160px] rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-overlay">
-                                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-ink-4">{row.label}</p>
-                                        <p className="flex items-center justify-between gap-3 py-0.5">
-                                            <span className="flex items-center gap-1.5 font-semibold text-ink-2"><span className="size-2 rounded-sm" style={{ background: m.color }} aria-hidden />Période</span>
-                                            <span className="font-black tabular-nums text-ink">{formatInt(row.value)}</span>
-                                        </p>
-                                        {row.prev !== null && (
-                                            <p className="flex items-center justify-between gap-3 py-0.5">
-                                                <span className="flex items-center gap-1.5 font-semibold text-ink-3"><span className="h-0 w-2 border-t-2 border-dashed border-ink-4" aria-hidden />{row.prevLabel}</span>
-                                                <span className="font-bold tabular-nums text-ink-3">{formatInt(row.prev)}</span>
-                                            </p>
-                                        )}
-                                    </div>
+                                    <ChartTooltip
+                                        title={row.label}
+                                        rows={[
+                                            { label: "Période", value: formatInt(row.value), color: m.color },
+                                            ...(row.prev !== null ? [{ label: row.prevLabel ?? "Avant", value: formatInt(row.prev), color: CHART_COLORS.previous, dashed: true, muted: true }] : []),
+                                        ]}
+                                    />
                                 );
                             }}
                         />
-                        <Bar dataKey="value" name={m.label} fill={m.color} radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-                        <Line dataKey="prev" name="Période précédente" stroke="var(--ds-ink-4)" strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={{ r: 3.5 }} isAnimationActive={false} connectNulls />
+                        <Bar dataKey="value" name={m.label} fill={m.color} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                        <Line dataKey="prev" name="Période précédente" stroke={CHART_COLORS.previous} strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={{ r: 3.5, fill: "#a3a3a3", stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} connectNulls />
                     </ComposedChart>
                 </ResponsiveContainer>
             </div>
-            <div className="mt-2 flex items-center gap-4 text-[11px] font-semibold text-ink-3">
-                <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: m.color }} aria-hidden />Cette période</span>
-                <span className="inline-flex items-center gap-1.5"><span className="h-0 w-3.5 border-t-2 border-dashed border-ink-4" aria-hidden />Période précédente</span>
-            </div>
-        </Panel>
+        </ChartCard>
     );
 }
 

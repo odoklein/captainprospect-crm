@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { EYEBROW, FOCUS_RING, SURFACE, TONE_SOFT, TONE_TEXT, type Tone } from "./recipes";
+import { FOCUS_RING, type Tone } from "./recipes";
+import { BOARD_CARD, BOARD_CARD_HOVER, BOARD_LABEL, BOARD_VALUE, DeltaChip, IconTile } from "./board";
 
 interface KpiCardProps {
     label: string;
@@ -27,33 +28,35 @@ interface KpiCardProps {
 }
 
 export function Delta({ value, unit = "%", label, invert, onInverse }: { value: number | null; unit?: "%" | "pt"; label?: string; invert?: boolean; onInverse?: boolean }) {
-    if (value === null || Number.isNaN(value)) {
+    // On the brand surface the chip would clash: keep the plain inline reading there.
+    if (onInverse) {
+        if (value === null || Number.isNaN(value)) {
+            return (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-inverse-ink-3">
+                    <Minus className="size-3" aria-hidden />—
+                </span>
+            );
+        }
+        const flat = value === 0;
+        const good = invert ? value < 0 : value > 0;
+        const Icon = flat ? Minus : value > 0 ? ArrowUpRight : ArrowDownRight;
+        const n = Math.abs(value).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
         return (
-            <span className={cn("inline-flex items-center gap-1 text-xs font-medium", onInverse ? "text-inverse-ink-3" : "text-ink-4")}>
-                <Minus className="size-3" aria-hidden />—
+            <span className={cn("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", flat ? "text-inverse-ink-2" : good ? "text-success-line" : "text-danger-line")}>
+                <Icon className="size-3.5" aria-hidden />
+                {flat ? "0" : `${value > 0 ? "+" : "−"}${n}`}
+                {unit === "pt" ? " pt" : " %"}
+                {label && <span className="ml-1 font-medium text-inverse-ink-3">{label}</span>}
             </span>
         );
     }
-    const flat = value === 0;
-    const good = invert ? value < 0 : value > 0;
-    const Icon = flat ? Minus : value > 0 ? ArrowUpRight : ArrowDownRight;
-    const n = Math.abs(value).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-    const color = flat
-        ? onInverse ? "text-inverse-ink-2" : "text-ink-3"
-        : good
-            ? onInverse ? "text-success-line" : "text-success"
-            : onInverse ? "text-danger-line" : "text-danger";
-    return (
-        <span className={cn("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", color)}>
-            <Icon className="size-3.5" aria-hidden />
-            {flat ? "0" : `${value > 0 ? "+" : "−"}${n}`}
-            {unit === "pt" ? " pt" : " %"}
-            {label && <span className={cn("ml-1 font-medium", onInverse ? "text-inverse-ink-3" : "text-ink-4")}>{label}</span>}
-        </span>
-    );
+    return <DeltaChip value={value} unit={unit} invert={invert} label={label} />;
 }
 
-/** Headline figure of a dashboard row. */
+/**
+ * Headline figure of a dashboard row, as a BoardUI stat card: icon tile, label
+ * over the figure, the delta as a lime / rose chip beside it, one line of context.
+ */
 export function KpiCard({
     label,
     value,
@@ -64,7 +67,6 @@ export function KpiCard({
     invertDelta,
     hint,
     icon: Icon,
-    tone = "primary",
     visual,
     href,
     loading,
@@ -72,37 +74,35 @@ export function KpiCard({
 }: KpiCardProps) {
     const body = (
         <>
-            <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                    {Icon && (
-                        <span className={cn("inline-flex size-6 items-center justify-center rounded-lg border", TONE_SOFT[tone])}>
-                            <Icon className={cn("size-3.5", TONE_TEXT[tone])} aria-hidden />
-                        </span>
+            <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
+                {Icon && <IconTile icon={Icon} />}
+                <div className="min-w-0">
+                    <span className={cn(BOARD_LABEL, "block truncate")}>{label}</span>
+                    {loading ? (
+                        <div className="mt-1.5 h-8 w-24 rounded-lg bg-[#f2f2f2] motion-safe:animate-pulse" />
+                    ) : (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className={BOARD_VALUE}>{value}</span>
+                            {target !== undefined && <span className="text-[14px] font-medium text-[#a3a3a3]">/ {target}</span>}
+                            {delta !== undefined && <DeltaChip value={delta} unit={deltaUnit} invert={invertDelta} />}
+                        </div>
                     )}
-                    <span className={cn(EYEBROW, "truncate")}>{label}</span>
+                    {(deltaLabel || hint) && (
+                        <p className="mt-1 truncate text-[12px] font-medium leading-4 text-[#a3a3a3]">
+                            {[deltaLabel, hint].filter(Boolean).map((part, i) => (
+                                <span key={i}>{i > 0 && " · "}{part}</span>
+                            ))}
+                        </p>
+                    )}
                 </div>
-                {loading ? (
-                    <div className="mt-3 h-8 w-24 rounded-lg bg-surface-3 motion-safe:animate-pulse" />
-                ) : (
-                    <div className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5">
-                        <span className="font-display text-[32px] font-bold leading-none tracking-tight text-ink tabular-nums">{value}</span>
-                        {target !== undefined && <span className="text-sm font-medium text-ink-4">/ {target}</span>}
-                    </div>
-                )}
-                {(delta !== undefined || hint) && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
-                        {delta !== undefined && <Delta value={delta} unit={deltaUnit} label={deltaLabel} invert={invertDelta} />}
-                        {hint && <span className="truncate">{hint}</span>}
-                    </div>
-                )}
             </div>
-            {visual && <div className="shrink-0">{visual}</div>}
+            {visual && <div className="shrink-0 self-center">{visual}</div>}
         </>
     );
 
-    const cls = cn(SURFACE.card, "flex min-w-0 items-center gap-4 p-5", className);
+    const cls = cn(BOARD_CARD, "flex min-w-0 gap-4 p-4", className);
     return href ? (
-        <Link href={href} className={cn(cls, SURFACE.cardInteractive, FOCUS_RING)}>
+        <Link href={href} className={cn(cls, BOARD_CARD_HOVER, FOCUS_RING)}>
             {body}
         </Link>
     ) : (

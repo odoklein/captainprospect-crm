@@ -23,6 +23,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronDown, Minus, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { BOARD_CARD, BOARD_CARD_HOVER, BOARD_LABEL, BOARD_TILE, BOARD_VALUE, Chip, DeltaChip } from "@/components/ui/board";
 import { FOCUS_RING, FOCUS_RING_INVERSE } from "@/components/ui/recipes";
 
 export type AccueilTone = "emerald" | "amber" | "rose" | "indigo" | "teal" | "violet" | "slate";
@@ -454,6 +455,13 @@ export function CircularProgress({ percent, tone = "emerald", size = 52, strokeW
  * figure on these pages). null → an explicit "—" instead of a fake 0 %.
  */
 export function Delta({ value, unit = "%", suffix, onDark }: { value: number | null; unit?: "%" | "pt"; suffix?: string; onDark?: boolean }) {
+    // BoardUI: on light cards the change is a lime / rose chip.
+    if (!onDark) {
+        if (value === null && suffix) {
+            return <span className="inline-flex items-center gap-1.5"><Chip tone="neutral">—</Chip><span className="text-[12px] font-medium text-[#a3a3a3]">Pas de base {suffix}</span></span>;
+        }
+        return <DeltaChip value={value} unit={unit} label={suffix} />;
+    }
     if (value === null) {
         return (
             <span className={cn("inline-flex items-center gap-1 text-[11px] font-bold", onDark ? "text-inverse-ink-3" : "text-ink-4")}>
@@ -505,36 +513,36 @@ export function KpiCard({
 }) {
     const body = (
         <>
-            <div className="space-y-1 min-w-0">
-                <span className="text-xs font-bold text-ink-4 uppercase tracking-wider block truncate">{label}</span>
-                <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-3xl font-black text-ink tracking-tight leading-none">{value}</span>
-                    {target !== undefined && <span className="text-xs font-bold text-ink-4">/ {target}</span>}
+            <div className="min-w-0 space-y-0.5">
+                <span className={cn(BOARD_LABEL, "block truncate")}>{label}</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={BOARD_VALUE}>{value}</span>
+                    {target !== undefined && <span className="text-[14px] font-medium text-[#a3a3a3]">/ {target}</span>}
                     {badge && (
-                        <span className={cn("text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap self-center", BADGE[badge.tone])}>
+                        <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-semibold leading-4", BADGE[badge.tone])}>
                             {badge.text}
                         </span>
                     )}
                 </div>
-                {sub && <div className="text-[11px] font-semibold text-ink-3 truncate pt-0.5">{sub}</div>}
+                {sub && <div className="truncate pt-0.5 text-[12px] font-medium text-[#a3a3a3]">{sub}</div>}
             </div>
             {visual}
         </>
     );
-    const cls = cn(CARD, "p-5 flex items-center justify-between gap-4 min-w-0", className);
+    const cls = cn(BOARD_CARD, "p-4 flex items-center justify-between gap-4 min-w-0", className);
     return href ? (
-        <Link href={href} className={cn(cls, CARD_HOVER, FOCUS)}>{body}</Link>
+        <Link href={href} className={cn(cls, BOARD_CARD_HOVER, FOCUS)}>{body}</Link>
     ) : (
-        <div className={cn(cls, "transition-[border-color] duration-200 hover:border-line-strong")}>{body}</div>
+        <div className={cls}>{body}</div>
     );
 }
 
 /** Inner stat tile (slate-50, 16px radius inside a 24px card). */
 export function StatTile({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <div className={cn("p-3 rounded-2xl bg-surface-2 border border-line min-w-0", className)}>
-            <span className="text-[10px] text-ink-4 font-bold flex items-center gap-1 uppercase tracking-wider truncate">{label}</span>
-            <div className="text-lg font-black text-ink mt-0.5 leading-tight">{children}</div>
+        <div className={cn(BOARD_TILE, "p-3 min-w-0", className)}>
+            <span className="flex items-center gap-1 truncate text-[12px] font-medium leading-4 text-[#737373]">{label}</span>
+            <div className="mt-1 text-[18px] font-semibold leading-6 tracking-[-0.01em] text-[#0a0a0a] tabular-nums">{children}</div>
         </div>
     );
 }

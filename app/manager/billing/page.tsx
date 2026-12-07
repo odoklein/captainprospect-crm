@@ -35,12 +35,12 @@ import {
     Bar,
     XAxis,
     YAxis,
-    CartesianGrid,
     Tooltip as ChartTooltip,
     ResponsiveContainer,
     Area,
     AreaChart,
 } from "recharts";
+import { ChartCard, CHART_AXIS, CHART_COLORS, CHART_CURSOR } from "@/components/ui/ChartCard";
 
 interface BillingStats {
     totalInvoices: number;
@@ -99,6 +99,7 @@ export default function BillingDashboardPage() {
     const [recentInvoices, setRecentInvoices] = useState<RecentInvoice[]>([]);
     const [aging, setAging] = useState<AgingBucket[]>([]);
     const [monthlyRevenue, setMonthlyRevenue] = useState<MonthlyRevenue[]>([]);
+    const [revenueHover, setRevenueHover] = useState<number | null>(null);
     const [dso, setDso] = useState<number>(0);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -310,69 +311,55 @@ export default function BillingDashboardPage() {
 
             {/* Charts Row */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Revenue Chart */}
-                <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6">
-                    <div className="flex items-center justify-between mb-6">
-                        <div>
-                            <h3 className="text-base font-semibold text-slate-900">Chiffre d&apos;affaires mensuel</h3>
-                            <p className="text-xs text-slate-500 mt-0.5">12 derniers mois</p>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
-                            <div className="w-3 h-3 rounded bg-primary-500" />
-                            Revenus
-                        </div>
-                    </div>
-                    {monthlyRevenue.length > 0 ? (
-                        <ResponsiveContainer width="100%" height={260}>
-                            <AreaChart data={monthlyRevenue}>
+                {/* Revenue Chart: BoardUI revenue card (count-up total, hover swaps it for the month) */}
+                {monthlyRevenue.length > 0 ? (
+                    <ChartCard
+                        className="lg:col-span-2"
+                        title="Chiffre d'affaires · 12 derniers mois"
+                        total={monthlyRevenue.reduce((sum, m) => sum + m.revenue, 0)}
+                        format={(n) => formatCurrency(Math.round(n))}
+                        focus={revenueHover !== null && monthlyRevenue[revenueHover] ? { label: monthlyRevenue[revenueHover].month, value: monthlyRevenue[revenueHover].revenue } : null}
+                        legend={[{ label: "Revenus", color: CHART_COLORS.currentActive }]}
+                        height={260}
+                    >
+                        <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart
+                                data={monthlyRevenue}
+                                margin={{ top: 4, right: 6, left: 0, bottom: 0 }}
+                                onMouseMove={(state) => {
+                                    const i = Number(state?.activeTooltipIndex);
+                                    setRevenueHover(state?.isTooltipActive && Number.isFinite(i) ? i : null);
+                                }}
+                                onMouseLeave={() => setRevenueHover(null)}
+                            >
                                 <defs>
                                     <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stopColor="#6366f1" stopOpacity={0.2} />
-                                        <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
+                                        <stop offset="0%" stopColor={CHART_COLORS.current} stopOpacity={0.35} />
+                                        <stop offset="100%" stopColor={CHART_COLORS.current} stopOpacity={0} />
                                     </linearGradient>
                                 </defs>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                                <XAxis
-                                    dataKey="month"
-                                    tick={{ fontSize: 11, fill: "#94a3b8" }}
-                                    axisLine={false}
-                                    tickLine={false}
-                                />
-                                <YAxis
-                                    tick={{ fontSize: 11, fill: "#94a3b8" }}
-                                    tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-                                    axisLine={false}
-                                    tickLine={false}
-                                    width={50}
-                                />
-                                <ChartTooltip
-                                    contentStyle={{
-                                        background: "white",
-                                        border: "1px solid #e2e8f0",
-                                        borderRadius: "12px",
-                                        boxShadow: "0 10px 40px rgba(0,0,0,0.08)",
-                                        padding: "12px 16px",
-                                    }}
-                                    formatter={(value: number) => [formatCurrency(value), "CA"]}
-                                />
+                                <XAxis dataKey="month" {...CHART_AXIS} tickMargin={10} interval="preserveStartEnd" />
+                                <YAxis {...CHART_AXIS} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} width={44} tickCount={4} />
+                                <ChartTooltip content={() => null} cursor={CHART_CURSOR} />
                                 <Area
                                     type="monotone"
                                     dataKey="revenue"
-                                    stroke="#6366f1"
+                                    stroke={CHART_COLORS.currentActive}
                                     strokeWidth={2.5}
                                     fill="url(#revenueGrad)"
-                                    dot={{ r: 4, fill: "white", stroke: "#6366f1", strokeWidth: 2 }}
-                                    activeDot={{ r: 6, fill: "#6366f1", stroke: "white", strokeWidth: 3 }}
+                                    dot={false}
+                                    activeDot={{ r: 4, fill: CHART_COLORS.currentActive, stroke: "white", strokeWidth: 2 }}
+                                    animationDuration={450}
                                 />
                             </AreaChart>
                         </ResponsiveContainer>
-                    ) : (
-                        <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                            <BarChart3 className="w-10 h-10 mb-3 text-slate-300" />
-                            <p className="text-sm">Aucune donnée disponible</p>
-                        </div>
-                    )}
-                </div>
+                    </ChartCard>
+                ) : (
+                    <div className="lg:col-span-2 flex flex-col items-center justify-center rounded-2xl border border-black/[0.06] bg-white py-16 text-slate-400">
+                        <BarChart3 className="w-10 h-10 mb-3 text-slate-300" />
+                        <p className="text-sm">Aucune donnée disponible</p>
+                    </div>
+                )}
 
                 {/* Status Pipeline */}
                 <div className="rounded-2xl border border-slate-200 bg-white p-6">

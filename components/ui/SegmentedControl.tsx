@@ -101,8 +101,9 @@ export function SegmentedControl<T extends string>({
             data-selection-alert={sliding && !inverse && options[selectedIndex]?.alert ? "true" : undefined}
             data-selection-inverse={sliding && inverse ? "true" : undefined}
             className={cn(
-                "inline-flex items-center gap-0.5 rounded-control p-1",
-                inverse ? "bg-inverse-raised border border-inverse-line" : "bg-surface-3 border border-line",
+                // BoardUI period switch: a 10 px track, 6 px segments, a white thumb.
+                "inline-flex items-center gap-0.5 rounded-[10px] p-1",
+                inverse ? "bg-inverse-raised border border-inverse-line" : "bg-[#ebebeb]",
                 fullWidth && "flex w-full",
                 sliding && "workspace-segmented",
                 className,
@@ -126,17 +127,18 @@ export function SegmentedControl<T extends string>({
                         disabled={o.disabled}
                         onClick={() => onChange(o.value)}
                         className={cn(
-                            "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-[background-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-40",
-                            size === "sm" ? "h-6 px-2.5 text-xs" : "h-7 px-3 text-xs",
+                            "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md transition-[background-color,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-40",
+                            size === "sm" ? "h-6 px-2.5 text-[12px]" : "h-7 px-2.5 text-[13px]",
+                            active ? "font-medium" : "font-normal",
                             fullWidth && "flex-1",
-                            inverse ? FOCUS_RING_INVERSE : cn(FOCUS_RING, "focus-visible:ring-offset-surface-3"),
+                            inverse ? FOCUS_RING_INVERSE : cn(FOCUS_RING, "focus-visible:ring-offset-[#ebebeb]"),
                             inverse
                                 ? active ? "bg-white text-primary shadow-sm" : "text-inverse-ink-2 hover:text-inverse-ink hover:bg-white/8"
                                 : o.alert
                                     ? active ? "bg-danger text-white shadow-sm" : "text-danger hover:text-danger-ink"
                                     : active
-                                        ? "bg-surface text-ink shadow-sm ring-1 ring-line/70"
-                                        : "text-ink-3 hover:text-ink",
+                                        ? "bg-white text-[#0a0a0a] shadow-[0_1px_2px_0_rgb(0_0_0/0.08)]"
+                                        : "text-[#737373] hover:text-[#0a0a0a]",
                         )}
                     >
                         {Icon && <Icon className="size-3.5" aria-hidden />}

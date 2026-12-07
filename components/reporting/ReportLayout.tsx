@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import {
     XAxis,
     YAxis,
-    CartesianGrid,
     Tooltip,
     ResponsiveContainer,
     Area,
@@ -12,6 +11,8 @@ import {
 } from "recharts";
 import type { ReportData } from "@/lib/reporting/types";
 import { cn } from "@/lib/utils";
+import { BOARD_CARD, BOARD_LABEL, BOARD_VALUE, DeltaChip } from "@/components/ui/board";
+import { ChartCard, ChartTooltip, CHART_AXIS, CHART_COLORS, CHART_CURSOR } from "@/components/ui/ChartCard";
 import { useBrand } from "@/lib/brand/client";
 
 function formatDelta(d: number): string {
@@ -89,24 +90,12 @@ export function ReportLayout({ data: d, printMode, className }: ReportLayoutProp
                                 delta: cardDeltas[3],
                             },
                         ].map(({ label, value, delta }) => (
-                            <div
-                                key={label}
-                                className="rounded-xl border border-line bg-white p-5 shadow-sm"
-                            >
-                                <p className="text-2xl font-bold text-ink tabular-nums">
-                                    {value}
-                                </p>
-                                <p className="text-xs text-ink-3 mt-1">{label}</p>
-                                {delta != null && (
-                                    <p
-                                        className={cn(
-                                            "text-xs mt-2 font-medium",
-                                            delta >= 0 ? "text-success" : "text-ink-3"
-                                        )}
-                                    >
-                                        {formatDelta(delta)}
-                                    </p>
-                                )}
+                            <div key={label} className={cn(BOARD_CARD, "p-4")}>
+                                <p className={BOARD_LABEL}>{label}</p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <p className={BOARD_VALUE}>{value}</p>
+                                    {delta != null && <DeltaChip value={delta} />}
+                                </div>
                             </div>
                         ))}
                     </div>
@@ -153,55 +142,48 @@ export function ReportLayout({ data: d, printMode, className }: ReportLayoutProp
                     <h2 className="text-xs font-semibold tracking-widest text-ink-3 uppercase mb-6">
                         Tendance des RDV
                     </h2>
-                    <div className="rounded-xl border border-line bg-white p-6 shadow-sm">
-                        {chartData.length === 0 ? (
+                    {chartData.length === 0 ? (
+                        <div className={cn(BOARD_CARD, "p-6")}>
                             <p className="text-sm text-ink-3">Aucun RDV sur la période.</p>
-                        ) : (
-                            <>
-                                <div className="h-[200px] w-full">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                                            <defs>
-                                                <linearGradient id="reportLineGrad" x1="0" y1="0" x2="0" y2="1">
-                                                    <stop offset="0%" stopColor="#7C5CFC" stopOpacity={0.2} />
-                                                    <stop offset="100%" stopColor="#7C5CFC" stopOpacity={0} />
-                                                </linearGradient>
-                                            </defs>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#E8EBF0" vertical={false} />
-                                            <XAxis
-                                                dataKey="name"
-                                                tick={{ fontSize: 11, fill: "#8B8BA7" }}
-                                                axisLine={{ stroke: "#E8EBF0" }}
-                                                tickLine={false}
-                                            />
-                                            <YAxis
-                                                tick={{ fontSize: 11, fill: "#8B8BA7" }}
-                                                axisLine={false}
-                                                tickLine={false}
-                                                allowDecimals={false}
-                                            />
-                                            <Tooltip
-                                                contentStyle={{
-                                                    borderRadius: "8px",
-                                                    border: "1px solid #E8EBF0",
-                                                    fontSize: "12px",
-                                                }}
-                                                formatter={(value: number) => [value, "RDV"]}
-                                                labelFormatter={(label) => `Période ${label}`}
-                                            />
-                                            <Area
-                                                type="monotone"
-                                                dataKey="count"
-                                                stroke="#7C5CFC"
-                                                strokeWidth={1.5}
-                                                fill="url(#reportLineGrad)"
-                                            />
-                                        </AreaChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            </>
-                        )}
-                    </div>
+                        </div>
+                    ) : (
+                        <ChartCard
+                            title="RDV planifiés"
+                            total={chartData.reduce((sum, p) => sum + p.count, 0)}
+                            legend={[{ label: "RDV par période", color: CHART_COLORS.currentActive }]}
+                            height={200}
+                        >
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={chartData} margin={{ top: 4, right: 6, left: -10, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="reportLineGrad" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stopColor={CHART_COLORS.current} stopOpacity={0.35} />
+                                            <stop offset="100%" stopColor={CHART_COLORS.current} stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <XAxis dataKey="name" {...CHART_AXIS} tickMargin={10} interval="preserveStartEnd" />
+                                    <YAxis {...CHART_AXIS} width={40} allowDecimals={false} />
+                                    <Tooltip
+                                        cursor={CHART_CURSOR}
+                                        content={({ active, payload, label }) =>
+                                            active && payload?.length ? (
+                                                <ChartTooltip title={`Période ${label}`} rows={[{ label: "RDV", value: String(payload[0].value), color: CHART_COLORS.currentActive }]} />
+                                            ) : null
+                                        }
+                                    />
+                                    <Area
+                                        type="monotone"
+                                        dataKey="count"
+                                        stroke={CHART_COLORS.currentActive}
+                                        strokeWidth={2.5}
+                                        fill="url(#reportLineGrad)"
+                                        isAnimationActive={!printMode}
+                                        activeDot={{ r: 4, fill: CHART_COLORS.currentActive, stroke: "#fff", strokeWidth: 2 }}
+                                    />
+                                </AreaChart>
+                            </ResponsiveContainer>
+                        </ChartCard>
+                    )}
                 </section>
 
                 {/* Missions */}
