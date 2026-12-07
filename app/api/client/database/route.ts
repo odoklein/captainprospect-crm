@@ -17,6 +17,7 @@ import { clientMayExport } from "@/lib/client-portal-export";
 // manager's prospection export, computed by the same rows.ts logic — plus a
 // weekly activity series. Loads only what the page shows; per-company history
 // is fetched lazily by /api/client/database/[companyId].
+// ?view=names: only the companies' names and contact counts (« Ne plus contacter » picker), same missions and order.
 // ============================================
 
 function toChannel(value: string): ExportAction["channel"] {
@@ -224,6 +225,27 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     };
 
     if (!clientId) return successResponse(empty);
+
+    if (request.nextUrl.searchParams.get("view") === "names") {
+        const missions = await prisma.mission.findMany({
+            where: { clientId, AND: [portalVisibleMissionWhere()] },
+            select: {
+                lists: {
+                    select: {
+                        companies: { select: { id: true, name: true, excludedAt: true, createdAt: true, _count: { select: { contacts: true } } } },
+                    },
+                },
+            },
+            orderBy: { name: "asc" },
+        });
+        const companies = missions.flatMap((m) =>
+            m.lists
+                .flatMap((l) => l.companies)
+                .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+                .map(({ id, name, excludedAt, _count }) => ({ id, name, excludedAt, contactCount: _count.contacts })),
+        );
+        return successResponse({ companies });
+    }
 
     const [missions, interlocuteurs, canExport] = await Promise.all([
         prisma.mission.findMany({

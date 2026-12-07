@@ -4,9 +4,9 @@
  * `sdr_under_pace` watch rule reads for every SDR.
  *
  * Allo (the telephony metrics) is the better call count when the line is
- * known; the CRM's own actions are the floor. The route waits for Allo as it
- * always has; the agent passes `alloTimeoutMs` and falls back to CRM calls
- * when Allo is slow or down, flagging it in `alloDegraded`.
+ * known; the CRM's own actions are the floor. Both callers pass
+ * `alloTimeoutMs` and fall back to CRM calls when Allo is slow or down,
+ * flagged in `alloDegraded`.
  */
 
 import { DateTime } from "luxon";
@@ -101,7 +101,7 @@ export const prismaSdrPaceDeps: SdrPaceDeps = {
         }),
     alloPhoneNumber: async (sdrId) =>
         (await prisma.user.findUnique({ where: { id: sdrId }, select: { alloPhoneNumber: true } }))?.alloPhoneNumber ?? null,
-    alloCalls: async (line, from, to) => (await fetchAlloMetricsForLine(line, from, to)).calls,
+    alloCalls: async (line, from, to) => (await fetchAlloMetricsForLine(line, from, to, undefined, { staleOk: true })).calls,
 };
 
 export async function computeSdrPaceFor(

@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { useBrand } from "@/lib/brand/client";
+import { useMounted } from "@/lib/use-mounted";
 
 const NAV_ITEMS = [
     { href: "/developer/dashboard", icon: LayoutDashboard, label: "Dashboard" },
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
 export default function DeveloperLayout({ children }: { children: React.ReactNode }) {
     const brand = useBrand();
     const { data: session, status } = useSession();
+    const mounted = useMounted();
     const router = useRouter();
     const pathname = usePathname();
 
@@ -53,7 +55,7 @@ export default function DeveloperLayout({ children }: { children: React.ReactNod
         }
     }, [session, status, router]);
 
-    if (status === "loading" || !session) {
+    if (!mounted || status === "loading" || !session) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-slate-50">
                 <div className="flex flex-col items-center gap-3">

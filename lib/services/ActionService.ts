@@ -89,6 +89,23 @@ function listScopeWhere(listId: string): Prisma.ActionWhereInput {
     };
 }
 
+export interface ActionFilters {
+    sdrId?: string;
+    missionId?: string;
+    result?: string;
+    from?: Date;
+    to?: Date;
+    contactId?: string;
+    companyId?: string;
+    /** With companyId: also take the company's twins (see getTwinCompanyIds), so
+     * an SDR working one copy of a company sees the calls made on the others. */
+    includeTwins?: boolean;
+    /** Only actions on this list's companies or on their contacts. */
+    listId?: string;
+    page?: number;
+    limit?: number;
+}
+
 export class ActionService {
  // ============================================
  // CREATE ACTION WITH TRANSACTION
@@ -500,25 +517,76 @@ export class ActionService {
  // ============================================
  // GET ACTIONS WITH FILTERS
  // ============================================
- async getActions(filters: {
- sdrId?: string;
- missionId?: string;
- result?: string;
- from?: Date;
- to?: Date;
- contactId?: string;
- companyId?: string;
- /** With companyId: also take the company's twins (see getTwinCompanyIds), so
- * an SDR working one copy of a company sees the calls made on the others. */
- includeTwins?: boolean;
- /** Only actions on this list's companies or on their contacts. */
- listId?: string;
- page?: number;
- limit?: number;
- }) {
- const { page = 1, limit = 20, includeTwins = false, ...where } = filters;
+ async getActions(filters: ActionFilters) {
+ const { page = 1, limit = 20, includeTwins = false } = filters;
  const skip = (page - 1) * limit;
+ const whereClause = await this.actionsWhere(filters);
 
+ const [actions, total] = await Promise.all([
+ prisma.action.findMany({
+ where: whereClause,
+ include: {
+ // Twin entries come from other lists: name the list so the SDR can tell.
+ company: includeTwins ? { include: { list: { select: { id: true, name: true } } } } : true,
+ contact: {
+ include: { company: includeTwins ? { include: { list: { select: { id: true, name: true } } } } : true },
+ },
+ sdr: {
+ select: { id: true, name: true },
+ },
+ campaign: {
+ select: { id: true, name: true, missionId: true },
+ },
+ },
+ orderBy: { createdAt: 'desc' },
+ skip,
+ take: limit,
+ }),
+ prisma.action.count({ where: whereClause }),
+ ]);
+
+ return { actions, total, page, limit };
+ }
+
+ /**
+ * Same filters as getActions, but only the columns the Prospection table reads:
+ * the company is sent once, without its import data (see lib/actions/live-table).
+ */
+ async getActionsTable(filters: ActionFilters) {
+ const rows = await prisma.action.findMany({
+ where: await this.actionsWhere(filters),
+ select: {
+ id: true,
+ contactId: true,
+ companyId: true,
+ channel: true,
+ result: true,
+ note: true,
+ callSummary: true,
+ callTranscription: true,
+ duration: true,
+ createdAt: true,
+ callbackDate: true,
+ sdr: { select: { id: true, name: true } },
+ company: { select: { id: true, name: true, listId: true } },
+ contact: {
+ select: {
+ id: true,
+ firstName: true,
+ lastName: true,
+ company: { select: { id: true, name: true, listId: true } },
+ },
+ },
+ },
+ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+ take: filters.limit ?? 20,
+ });
+ // The table reads the contact's company first: the action's own copy of it is dead weight.
+ return rows.map((r) => (r.contact && r.company?.id === r.contact.company.id ? { ...r, company: null } : r));
+ }
+
+ private async actionsWhere(filters: ActionFilters) {
+ const { includeTwins = false, ...where } = filters;
  const whereClause: any = {};
 
  if (where.sdrId) whereClause.sdrId = where.sdrId;
@@ -547,31 +615,7 @@ export class ActionService {
  if (where.from) whereClause.createdAt.gte = where.from;
  if (where.to) whereClause.createdAt.lte = where.to;
  }
-
- const [actions, total] = await Promise.all([
- prisma.action.findMany({
- where: whereClause,
- include: {
- // Twin entries come from other lists: name the list so the SDR can tell.
- company: includeTwins ? { include: { list: { select: { id: true, name: true } } } } : true,
- contact: {
- include: { company: includeTwins ? { include: { list: { select: { id: true, name: true } } } } : true },
- },
- sdr: {
- select: { id: true, name: true },
- },
- campaign: {
- select: { id: true, name: true, missionId: true },
- },
- },
- orderBy: { createdAt: 'desc' },
- skip,
- take: limit,
- }),
- prisma.action.count({ where: whereClause }),
- ]);
-
- return { actions, total, page, limit };
+ return whereClause;
  }
 
  /**

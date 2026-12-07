@@ -10,6 +10,7 @@ import { callbackGate } from "@/lib/sdr-queue/callback-gate";
 import { getSdrMissionScope } from "@/lib/sdr-today-missions";
 import { COMPANY_PHONE_SQL, COMPANY_REVENUE_SQL, COMPANY_SIZE_SQL } from "@/lib/sdr-queue/company-sql";
 import { applySmartOrder, qualifyQueueRows, smartQueueMode } from "@/lib/qualification/queue";
+import type { QualificationView } from "@/lib/qualification/types";
 import { otherPhones } from "@/lib/sdr-queue/phones";
 
 // ============================================
@@ -48,6 +49,8 @@ export interface ActionQueueParams {
     search?: string | null;
     /** Organisation cap on attempts, passed to the qualification (dialer policy). */
     maxAttempts?: number | null;
+    /** false: rows come without their explained qualification (the cockpit does not show it). The order is the same. */
+    withQualification?: boolean;
 }
 
 /**
@@ -394,15 +397,19 @@ export async function loadActionQueue(params: ActionQueueParams) {
     );
     // Explained qualification (lib/qualification). In "shadow" (default) it is only attached to each
     // row; SMART_QUEUE=on also orders by it. A failure here falls back to the legacy order above.
+    const withQualification = params.withQualification !== false;
+    const smartOrder = smartQueueMode() === "on";
     const [qualifications, sharedPhoneCalls] = await Promise.all([
-        qualifyQueueRows(sorted, { config, maxAttempts: params.maxAttempts ?? null }),
+        withQualification || smartOrder
+            ? qualifyQueueRows(sorted, { config, maxAttempts: params.maxAttempts ?? null })
+            : new Map<(typeof sorted)[number], QualificationView>(),
         findSharedPhoneCalls(sorted.map((row) => ({
             contactId: row.contact_id,
             companyId: row.company_id,
             phone: row.contact_phone || row.company_phone,
         }))),
     ]);
-    const result = smartQueueMode() === "on" ? applySmartOrder(sorted, qualifications) : sorted;
+    const result = smartOrder ? applySmartOrder(sorted, qualifications) : sorted;
 
     const items = result.map((row) => ({
         contactId: row.contact_id,
@@ -463,7 +470,7 @@ export async function loadActionQueue(params: ActionQueueParams) {
         sharedPhoneCall: sharedPhoneCalls.get(sharedPhoneRowKey(row.contact_id, row.company_id)) ?? null,
         priority: row._priorityLabel,
         hasContactInfo: row.has_contact_info,
-        qualification: qualifications.get(row) ?? null,
+        qualification: withQualification ? qualifications.get(row) ?? null : null,
     }));
 
     return { items, paused: summarizePaused(pausedRows) };

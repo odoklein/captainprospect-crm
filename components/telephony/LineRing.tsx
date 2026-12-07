@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
-import { useCallLevels, useSoftphone, isCallActive } from "./SoftphoneProvider";
+import { useCallLevels, useSoftphone, isCallActive } from "./softphone-context";
 import {
     HOLD_THRESHOLD_MS, MAX_QUARTERS, QUARTER_MS, holdProgress, pauseLabel, pauseMinutesForHold, type LineStatus,
 } from "@/lib/telephony/line-state";

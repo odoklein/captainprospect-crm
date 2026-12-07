@@ -20,7 +20,7 @@ import {
     XCircle,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { ProspectSourceType } from "@prisma/client";
+import type { ProspectSourceType } from "@prisma/client";
 import { useBrand } from "@/lib/brand/client";
 
 // ============================================

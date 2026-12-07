@@ -19,7 +19,7 @@ import { SidebarUserMenu } from "./SidebarUserMenu";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import { NavSection, NavItem } from "@/lib/navigation/config";
 import { findActiveNav, readLastTab, type ActiveNav } from "@/lib/navigation/active";
-import { UserRole } from "@prisma/client";
+import type { UserRole } from "@prisma/client";
 import { formatCallbackDate } from "@/lib/utils/parseDateFromNote";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { ManagerSupportSidebarEntry } from "@/components/support/ManagerSupportSidebarEntry";

@@ -8,8 +8,8 @@ import { scrubApiKeys } from "./lib/api-v1/redact";
 Sentry.init({
   dsn: "https://e9e7ab45ba6bbfc9c14ca4097f11ceab@o4510960325885952.ingest.de.sentry.io/4510960330342480",
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  // One request in ten is traced: every request traced costs CPU on the busiest routes.
+  tracesSampleRate: 0.1,
 
   // Enable logs to be sent to Sentry
   enableLogs: true,

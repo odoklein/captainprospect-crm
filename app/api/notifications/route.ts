@@ -11,15 +11,16 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ success: false, error: "Non autorisé" }, { status: 401 });
         }
 
-        const notifications = await prisma.notification.findMany({
-            where: { userId: session.user.id },
-            orderBy: { createdAt: "desc" },
-            take: 50, // Limit to last 50
-        });
-
-        const unreadCount = await prisma.notification.count({
-            where: { userId: session.user.id, isRead: false },
-        });
+        const [notifications, unreadCount] = await Promise.all([
+            prisma.notification.findMany({
+                where: { userId: session.user.id },
+                orderBy: { createdAt: "desc" },
+                take: 50, // Limit to last 50
+            }),
+            prisma.notification.count({
+                where: { userId: session.user.id, isRead: false },
+            }),
+        ]);
 
         return NextResponse.json({ success: true, data: { notifications, unreadCount } });
     } catch (error: unknown) {

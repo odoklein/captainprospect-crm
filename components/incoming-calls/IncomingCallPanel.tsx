@@ -19,7 +19,7 @@ import {
     X,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { useTelLinkHandler } from "@/components/telephony/SoftphoneProvider";
+import { useTelLinkHandler } from "@/components/telephony/softphone-context";
 import { DOCK_POPOVER_POSITION, useDockItem } from "@/components/layout/FloatingDock";
 import type { CallerCandidate, CallerDossier } from "@/lib/incoming-calls/caller-lookup";
 import { CallerDossierView, type PhoneHistoryState } from "./CallerDossierView";

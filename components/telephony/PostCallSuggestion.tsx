@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Pencil, Sparkles, PhoneMissed } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { CallSuggestion } from "@/lib/telephony/suggestion";
-import type { SoftphoneCall } from "./SoftphoneProvider";
+import type { SoftphoneCall } from "./softphone-context";
 import { CallFollowUps, type CallInsight, type FollowUpProposal } from "./CallFollowUps";
 
 export const CALL_QUALIFIED_EVENT = "cp:call-qualified";

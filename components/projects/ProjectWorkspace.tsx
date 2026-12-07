@@ -16,11 +16,14 @@ import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";
 import { TaskFilters, TaskFilterState } from "@/components/tasks/TaskFilters";
 import { NewTaskModal } from "@/components/tasks/NewTaskModal";
 import { TaskCard } from "@/components/tasks/TaskCard";
-import { ProjectAnalytics } from "@/components/projects/ProjectAnalytics";
+import dynamic from "next/dynamic";
 
 // ============================================
 // TYPES
 // ============================================
+
+// Charts of the « Analytics » tab: downloaded when it is opened.
+const ProjectAnalytics = dynamic(() => import("@/components/projects/ProjectAnalytics").then((m) => ({ default: m.ProjectAnalytics })), { ssr: false });
 
 interface ProjectData {
     id: string;

@@ -48,7 +48,7 @@ interface PickerCompany {
     id: string;
     name: string;
     excludedAt: string | null;
-    contacts: Array<{ id: string; firstName: string | null; lastName: string | null; excludedAt: string | null }>;
+    contactCount: number;
 }
 
 /**
@@ -271,7 +271,7 @@ function CompanyPicker({
         setSelected(null);
         setLoading(true);
 
-        fetch("/api/client/database")
+        fetch("/api/client/database?view=names")
             .then((r) => r.json())
             .then((json) => setCompanies(json.success ? json.data.companies ?? [] : []))
             .catch(() => setCompanies([]))
@@ -357,7 +357,7 @@ function CompanyPicker({
                                             {company.name}
                                         </span>
                                         <span className="block text-xs text-slate-500">
-                                            {company.contacts.length} contact(s)
+                                            {company.contactCount} contact(s)
                                         </span>
                                     </span>
                                     <Ban className="w-4 h-4 text-slate-300 shrink-0" />

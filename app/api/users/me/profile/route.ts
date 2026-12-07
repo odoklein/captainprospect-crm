@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { invalidateUserSessionCache } from "@/lib/user-session";
 import { z } from "zod";
 
 // ============================================
@@ -214,6 +215,7 @@ export async function PUT(request: NextRequest) {
             where: { id: session.user.id },
             data: updateData,
         });
+        invalidateUserSessionCache(session.user.id);
 
         return NextResponse.json({
             success: true,

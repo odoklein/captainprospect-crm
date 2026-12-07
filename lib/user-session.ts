@@ -21,8 +21,18 @@ const MAX_UA_LENGTH = 512;
 const SESSION_CACHE_TTL_MS = 20_000;
 interface CacheEntry {
     valid: boolean;
+    /** Profile fields every API session carries; null when the lookup failed (the caller reads them itself). */
+    profile: SessionProfile | null;
     expiresAt: number;
 }
+export interface SessionProfile {
+    email: string;
+    name: string | null;
+    clientOnboardingDismissedPermanently: boolean | null;
+}
+/** Above this size the per-user maps below drop their expired entries. */
+const MAX_ENTRIES = 500;
+
 const validityCache = new Map<string, CacheEntry>();
 
 function cacheKey(userId: string, sessionId: string | null | undefined): string {
@@ -88,32 +98,48 @@ export async function isSessionValid(
     userId: string,
     sessionId: string | null | undefined
 ): Promise<boolean> {
+    return (await checkSession(userId, sessionId)).valid;
+}
+
+/** isSessionValid, plus the profile read by the same query (cached for the same 20 s). */
+export async function checkSession(
+    userId: string,
+    sessionId: string | null | undefined
+): Promise<{ valid: boolean; profile: SessionProfile | null }> {
     const key = cacheKey(userId, sessionId);
     const cached = validityCache.get(key);
     const now = Date.now();
-    if (cached && cached.expiresAt > now) return cached.valid;
+    if (cached && cached.expiresAt > now) return cached;
 
     let valid = true;
+    let profile: SessionProfile | null = null;
     try {
-        const user = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { isActive: true },
-        });
-        if (!user || user.isActive === false) {
-            valid = false;
-        } else if (sessionId) {
-            const session = await prisma.userSession.findUnique({
-                where: { id: sessionId },
-                select: { revokedAt: true },
-            });
-            if (!session || session.revokedAt) valid = false;
+        const [user, session] = await Promise.all([
+            prisma.user.findUnique({
+                where: { id: userId },
+                select: { isActive: true, email: true, name: true, clientOnboardingDismissedPermanently: true },
+            }),
+            sessionId
+                ? prisma.userSession.findUnique({ where: { id: sessionId }, select: { revokedAt: true } })
+                : null,
+        ]);
+        if (!user || user.isActive === false) valid = false;
+        else if (sessionId && (!session || session.revokedAt)) valid = false;
+        if (user) {
+            const { email, name, clientOnboardingDismissedPermanently } = user;
+            profile = { email, name, clientOnboardingDismissedPermanently };
         }
     } catch {
         valid = true;
+        profile = null;
     }
 
-    validityCache.set(key, { valid, expiresAt: now + SESSION_CACHE_TTL_MS });
-    return valid;
+    if (validityCache.size >= MAX_ENTRIES) {
+        for (const [k, entry] of validityCache) if (entry.expiresAt <= now) validityCache.delete(k);
+    }
+    const entry = { valid, profile, expiresAt: now + SESSION_CACHE_TTL_MS };
+    validityCache.set(key, entry);
+    return entry;
 }
 
 // ------------------------------------------------------------------
@@ -126,6 +152,9 @@ export function touchUserSession(sessionId: string): void {
     const now = Date.now();
     const last = lastTouchAt.get(sessionId) ?? 0;
     if (now - last < TOUCH_THROTTLE_MS) return;
+    if (lastTouchAt.size >= MAX_ENTRIES) {
+        for (const [k, at] of lastTouchAt) if (now - at >= TOUCH_THROTTLE_MS) lastTouchAt.delete(k);
+    }
     lastTouchAt.set(sessionId, now);
     prisma.userSession
         .update({ where: { id: sessionId }, data: { lastSeenAt: new Date() } })

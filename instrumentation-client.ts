@@ -3,15 +3,14 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
+import { getRuntimeConfig } from "@/lib/runtime-config/client";
+import { whenIdle } from "@/lib/when-idle";
 
 Sentry.init({
   dsn: "https://e9e7ab45ba6bbfc9c14ca4097f11ceab@o4510960325885952.ingest.de.sentry.io/4510960330342480",
 
-  // Add optional integrations for additional features
-  integrations: [Sentry.replayIntegration()],
-
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  // One page view in ten is traced: enough for the trends, without a trace for every request.
+  tracesSampleRate: 0.1,
   // Enable logs to be sent to Sentry
   enableLogs: true,
 
@@ -27,5 +26,16 @@ Sentry.init({
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii
   sendDefaultPii: true,
 });
+
+// One session recorder at a time: OpenReplay when the instance has it, else Sentry Replay
+// (separate download, after the first screen).
+const { enabled, projectKey } = getRuntimeConfig().openreplay;
+if (!enabled || !projectKey) {
+  whenIdle(() => {
+    import("@/lib/sentry-replay")
+      .then(({ replayIntegration }) => Sentry.addIntegration(replayIntegration()))
+      .catch(() => undefined);
+  });
+}
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

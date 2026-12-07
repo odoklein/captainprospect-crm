@@ -43,7 +43,7 @@ import { formatCallbackDateTime } from "@/lib/utils/parseDateFromNote";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CallbacksBoard, type BoardCallback } from "@/components/sdr/agenda/CallbacksBoard";
-import { useTelLinkHandler, type DialTarget } from "@/components/telephony/SoftphoneProvider";
+import { useTelLinkHandler, type DialTarget } from "@/components/telephony/softphone-context";
 
 function callbackDialTarget(cb: Callback): DialTarget {
     const name = [cb.contact?.firstName, cb.contact?.lastName].filter(Boolean).join(" ").trim();

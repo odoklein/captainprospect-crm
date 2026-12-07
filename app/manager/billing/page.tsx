@@ -25,21 +25,14 @@ import {
     CalendarDays,
 } from "@/components/icons";
 import { Button, Card } from "@/components/ui";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { fr } from "date-fns/locale";
-import {
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    Tooltip as ChartTooltip,
-    ResponsiveContainer,
-    Area,
-    AreaChart,
-} from "recharts";
 import { StatCard } from "@/components/ui/StatCard";
-import { ChartCard, CHART_AXIS, CHART_COLORS, CHART_CURSOR } from "@/components/ui/ChartCard";
+import { ChartCard, CHART_COLORS } from "@/components/ui/ChartCard";
+
+const RevenuePlot = dynamic(() => import("./_components/RevenuePlot"), { ssr: false });
 
 interface BillingStats {
     totalInvoices: number;
@@ -287,37 +280,7 @@ export default function BillingDashboardPage() {
                         legend={[{ label: "Revenus", color: CHART_COLORS.currentActive }]}
                         height={260}
                     >
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart
-                                data={monthlyRevenue}
-                                margin={{ top: 4, right: 6, left: 0, bottom: 0 }}
-                                onMouseMove={(state) => {
-                                    const i = Number(state?.activeTooltipIndex);
-                                    setRevenueHover(state?.isTooltipActive && Number.isFinite(i) ? i : null);
-                                }}
-                                onMouseLeave={() => setRevenueHover(null)}
-                            >
-                                <defs>
-                                    <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stopColor={CHART_COLORS.current} stopOpacity={0.35} />
-                                        <stop offset="100%" stopColor={CHART_COLORS.current} stopOpacity={0} />
-                                    </linearGradient>
-                                </defs>
-                                <XAxis dataKey="month" {...CHART_AXIS} tickMargin={10} interval="preserveStartEnd" />
-                                <YAxis {...CHART_AXIS} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} width={44} tickCount={4} />
-                                <ChartTooltip content={() => null} cursor={CHART_CURSOR} />
-                                <Area
-                                    type="monotone"
-                                    dataKey="revenue"
-                                    stroke={CHART_COLORS.currentActive}
-                                    strokeWidth={2.5}
-                                    fill="url(#revenueGrad)"
-                                    dot={false}
-                                    activeDot={{ r: 4, fill: CHART_COLORS.currentActive, stroke: "white", strokeWidth: 2 }}
-                                    animationDuration={450}
-                                />
-                            </AreaChart>
-                        </ResponsiveContainer>
+                        <RevenuePlot data={monthlyRevenue} onHover={setRevenueHover} />
                     </ChartCard>
                 ) : (
                     <div className="lg:col-span-2 flex flex-col items-center justify-center rounded-2xl border border-black/[0.06] bg-white py-16 text-slate-400">

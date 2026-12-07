@@ -4,7 +4,7 @@ import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Input, Select, useToast } from "@/components/ui";
 import { ArrowLeft, Save, Loader2, Eye } from "@/components/icons";
-import { ProspectPipelineStep } from "@prisma/client";
+import type { ProspectPipelineStep } from "@prisma/client";
 
 interface Rule {
     id: string;

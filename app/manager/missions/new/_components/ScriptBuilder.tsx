@@ -5,7 +5,7 @@ import { Card, Button, Modal, ModalFooter, Select, Tabs, useToast } from "@/comp
 import { MessageSquare, Loader2 } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { CreateMissionInput } from "@/app/actions/mission-wizard";
-import { Channel } from "@prisma/client";
+import type { Channel } from "@prisma/client";
 
 // ============================================
 // TYPES

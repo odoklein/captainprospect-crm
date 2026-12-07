@@ -10,7 +10,7 @@ import { MissionDetails } from "./_components/MissionDetails";
 import { ScriptBuilder } from "./_components/ScriptBuilder";
 import { ReviewLaunch } from "./_components/ReviewLaunch";
 import { CreateMissionInput, createMission } from "@/app/actions/mission-wizard";
-import { Channel } from "@prisma/client";
+import type { Channel } from "@prisma/client";
 
 // ============================================
 // TYPES

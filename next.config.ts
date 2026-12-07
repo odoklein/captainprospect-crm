@@ -38,6 +38,20 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/manager/assistant/**/*": ["./node_modules/unpdf/package.json", "./node_modules/unpdf/dist/**/*.mjs"],
   },
+  // Each icon is its own file: a page downloads the icons it shows, not all of them.
+  modularizeImports: {
+    "@/components/icons": { transform: "@/components/icons/set/{{member}}", skipDefaultConversion: true },
+  },
+  // These folders only define components: importing one through the index file does not
+  // pull in the others (calendar, date pickers, data table…).
+  webpack: (config) => {
+    config.module.rules.push({
+      test: /\.tsx?$/,
+      include: ["ui", "icons", "drawers"].map((dir) => path.join(projectRoot, "components", dir)),
+      sideEffects: false,
+    });
+    return config;
+  },
   // Allow larger request bodies for email send (attachments). Default is 1MB.
   experimental: {
     // middleware.ts runs on /api/*: without this, request bodies are truncated at 10 MB (RDV audio uploads go up to 50 MB).

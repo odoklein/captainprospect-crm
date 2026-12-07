@@ -7,7 +7,7 @@ import type { UserRole } from "@prisma/client";
 import { getClientIp, getCountryFromIp } from "./geo-ip";
 import { checkRateLimit, checkIpRateLimit, resetRateLimit } from "./rate-limit";
 import { recordAuthEvent } from "./auth-event";
-import { createUserSession, isSessionValid, touchUserSession } from "./user-session";
+import { checkSession, createUserSession, isSessionValid, touchUserSession } from "./user-session";
 
 function extractUserAgent(
     headers: Headers | Record<string, string | string[]> | undefined
@@ -307,10 +307,10 @@ export async function sessionFromToken(token: JWT | null): Promise<Session | nul
     // deactivated by a manager, or a device force-logged-out, loses access here
     // immediately instead of waiting for the 8h JWT to expire. token.isActive is
     // only a snapshot from sign-in time and must not be trusted on its own.
-    const valid = await isSessionValid(token.id, token.sessionId);
+    const { valid, profile } = await checkSession(token.id, token.sessionId);
     if (!valid) return null;
 
-    const u = await prisma.user.findUnique({
+    const u = profile ?? await prisma.user.findUnique({
         where: { id: token.id },
         select: { email: true, name: true, clientOnboardingDismissedPermanently: true },
     });

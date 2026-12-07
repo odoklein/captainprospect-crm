@@ -27,11 +27,15 @@ import {
     PlayCircle,
     Ban,
 } from "@/components/icons";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ClientOnboardingModal } from "@/components/manager/ClientOnboardingModal";
 import { AgencyInviteButton } from "@/components/onboarding/AgencyInviteButton";
-import { ClientDrawer } from "@/components/drawers";
+import { useOpenedOnce } from "@/lib/use-opened-once";
 import { CLIENTS_QUERY_KEY, LEEXI_RECAPS_QUERY_KEY } from "@/lib/query-keys";
+
+// Downloaded when first opened: they are larger than the page itself.
+const ClientDrawer = dynamic(() => import("@/components/drawers/ClientDrawer").then((m) => ({ default: m.ClientDrawer })), { ssr: false });
+const ClientOnboardingModal = dynamic(() => import("@/components/manager/ClientOnboardingModal").then((m) => ({ default: m.ClientOnboardingModal })), { ssr: false });
 
 // ============================================
 // TYPES
@@ -192,12 +196,14 @@ function ClientsPageInner() {
 
     // Onboarding modal
     const [showOnboardingModal, setShowOnboardingModal] = useState(false);
+    const onboardingOpened = useOpenedOnce(showOnboardingModal);
     const [initialLeexiCallId, setInitialLeexiCallId] = useState<string | undefined>(undefined);
 
     // Drawer state — mirrored in the URL so a mission is linkable and the
     // back button closes what it opened.
     const [selectedClient, setSelectedClient] = useState<Client | null>(null);
     const [showDrawer, setShowDrawer] = useState(false);
+    const drawerOpened = useOpenedOnce(showDrawer);
 
     const clientParam = searchParams.get("client");
     const missionParam = searchParams.get("mission");
@@ -848,7 +854,7 @@ function ClientsPageInner() {
             )}
 
             {/* Client Drawer */}
-            <ClientDrawer
+            {drawerOpened && <ClientDrawer
                 isOpen={showDrawer}
                 onClose={handleDrawerClose}
                 client={selectedClient}
@@ -875,10 +881,10 @@ function ClientsPageInner() {
                     queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY });
                     queryClient.invalidateQueries({ queryKey: LEEXI_RECAPS_QUERY_KEY });
                 }}
-            />
+            />}
 
             {/* Client Onboarding Modal */}
-            <ClientOnboardingModal
+            {onboardingOpened && <ClientOnboardingModal
                 isOpen={showOnboardingModal}
                 onClose={() => {
                     setShowOnboardingModal(false);
@@ -891,7 +897,7 @@ function ClientsPageInner() {
                     setDrawerUrl({ client: clientId, mission: null, tab: null });
                 }}
                 initialLeexiCallId={initialLeexiCallId}
-            />
+            />}
         </div>
     );
 }

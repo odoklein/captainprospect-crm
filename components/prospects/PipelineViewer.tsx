@@ -3,7 +3,7 @@
 import { Card, Badge } from "@/components/ui";
 import { CheckCircle, Clock, AlertCircle, XCircle, ArrowRight } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { ProspectPipelineStep, ProspectStatus } from "@prisma/client";
+import type { ProspectPipelineStep, ProspectStatus } from "@prisma/client";
 
 // ============================================
 // PIPELINE STAGES

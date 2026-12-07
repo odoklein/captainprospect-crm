@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui";
 import { createMission, CreateMissionInput } from "@/app/actions/mission-wizard";
-import { Channel } from "@prisma/client";
+import type { Channel } from "@prisma/client";
 import type { MissionStatusValue } from "@/lib/constants/missionStatus";
 import {
     X,

@@ -14,13 +14,16 @@ import { KanbanBoard } from "@/components/tasks/KanbanBoard";
 import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";
 import { TaskFilters, TaskFilterState } from "@/components/tasks/TaskFilters";
 import { NewTaskModal } from "@/components/tasks/NewTaskModal";
-import { ProjectAnalytics } from "@/components/projects/ProjectAnalytics";
+import dynamic from "next/dynamic";
 
 const PROJECTS_BASE = "/sdr/projects";
 
 // ============================================
 // TYPES
 // ============================================
+
+// Charts of the « Analytics » tab: downloaded when it is opened.
+const ProjectAnalytics = dynamic(() => import("@/components/projects/ProjectAnalytics").then((m) => ({ default: m.ProjectAnalytics })), { ssr: false });
 
 interface ProjectData {
     id: string;

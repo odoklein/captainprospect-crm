@@ -15,7 +15,7 @@ import {
     Play,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { ProspectPipelineStep } from "@prisma/client";
+import type { ProspectPipelineStep } from "@prisma/client";
 
 // ============================================
 // WIZARD STEPS

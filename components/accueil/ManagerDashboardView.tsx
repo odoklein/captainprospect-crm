@@ -5,18 +5,16 @@
 // owns fetching and filter state, so this renders from props alone.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
     Activity, ArrowUpRight, Bell, Building2, Calendar, CalendarCheck, ChevronDown, Flame, Loader2,
     Plus, RefreshCw, Star, Target, TrendingUp, Trophy, Users,
 } from "@/components/icons";
-import {
-    Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from "recharts";
 import { cn } from "@/lib/utils";
 import { DateRangeFilter, type DateRangeValue } from "@/components/dashboard/DateRangeFilter";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { ChartCard, CHART_AXIS, CHART_COLORS, CHART_CURSOR } from "@/components/ui/ChartCard";
+import { ChartCard, CHART_COLORS } from "@/components/ui/ChartCard";
 import { BOARD_TILE } from "@/components/ui/board";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
@@ -29,6 +27,8 @@ import {
     ProgressBar, ROW, SECONDARY_BUTTON, SectionHeader, SelectField, Shimmer, TextLink,
     formatInt, relativeTime, type AccueilTone,
 } from "./AccueilUI";
+
+const MeetingsPlot = dynamic(() => import("./MeetingsPlot"), { ssr: false });
 
 // ─── Types (shapes of /api/stats and /api/stats/missions-summary) ───────────
 
@@ -386,27 +386,7 @@ function RdvHero({ className, meetings, callsPerRdv, periodLabel, previousMeetin
         >
             {data.length ? (
                 <div className="h-full" role="region" aria-label={cumulative ? "RDV cumulés" : `RDV par ${unit}`}>
-                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                        <ComposedChart
-                            data={data}
-                            margin={{ top: 4, right: 6, left: -10, bottom: 0 }}
-                            onMouseMove={(state) => {
-                                const i = Number(state?.activeTooltipIndex);
-                                setHover(state?.isTooltipActive && Number.isFinite(i) ? i : null);
-                            }}
-                            onMouseLeave={() => setHover(null)}
-                        >
-                            <XAxis dataKey="label" {...CHART_AXIS} minTickGap={18} tickMargin={10} interval="preserveStartEnd" />
-                            <YAxis allowDecimals={false} width={36} tickCount={3} {...CHART_AXIS} />
-                            <Tooltip content={() => null} cursor={cumulative ? CHART_CURSOR : { fill: "rgb(0 0 0 / 0.03)" }} />
-                            {cumulative && previousMeetings !== null && (
-                                <Line dataKey="pace" name="Rythme précédent" stroke={CHART_COLORS.previous} strokeWidth={2} strokeDasharray="5 5" dot={data.length === 1} activeDot={false} isAnimationActive={false} />
-                            )}
-                            {cumulative
-                                ? <Line dataKey="cumul" name="RDV cumulés" stroke={CHART_COLORS.currentActive} strokeWidth={2.5} dot={data.length === 1} activeDot={{ r: 4, fill: CHART_COLORS.currentActive, stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} />
-                                : <Bar dataKey="meetings" name="RDV" fill={CHART_COLORS.current} activeBar={{ fill: CHART_COLORS.currentActive }} radius={[6, 6, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
-                        </ComposedChart>
-                    </ResponsiveContainer>
+                    <MeetingsPlot data={data} cumulative={cumulative} showPace={previousMeetings !== null} onHover={setHover} />
                 </div>
             ) : (
                 <p className="grid h-full place-items-center text-sm text-[#a3a3a3]">Évolution indisponible</p>

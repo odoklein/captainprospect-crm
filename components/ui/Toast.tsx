@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useMemo } from "react";
 import { X, CheckCircle2, AlertCircle, AlertTriangle, Info } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +21,6 @@ interface Toast {
 }
 
 interface ToastContextType {
-    toasts: Toast[];
     addToast: (toast: Omit<Toast, "id">) => void;
     removeToast: (id: string) => void;
     success: (title: string, message?: string) => void;
@@ -34,6 +33,8 @@ interface ToastContextType {
 // TOAST CONTEXT
 // ============================================
 
+// Only the functions: the value never changes, so showing a toast does not re-render
+// the components that use it, and `toast` is safe in a dependency array.
 const ToastContext = createContext<ToastContextType | null>(null);
 
 export function useToast() {
@@ -96,6 +97,11 @@ export function ToastProvider({
         [addToast]
     );
 
+    const actions = useMemo(
+        () => ({ addToast, removeToast, success, error, warning, info }),
+        [addToast, removeToast, success, error, warning, info]
+    );
+
     const positionClasses = {
         "top-right": "top-4 right-[calc(1rem+var(--cp-pane-w,0px))]",
         "top-center": "top-4 left-1/2 -translate-x-1/2",
@@ -104,9 +110,7 @@ export function ToastProvider({
     };
 
     return (
-        <ToastContext.Provider
-            value={{ toasts, addToast, removeToast, success, error, warning, info }}
-        >
+        <ToastContext.Provider value={actions}>
             {children}
 
             {/* Toast Container */}

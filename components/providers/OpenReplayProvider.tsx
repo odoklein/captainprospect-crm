@@ -4,6 +4,7 @@ import { useEffect, useRef, Suspense } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { openReplayTracker } from "@/lib/openreplay/tracker";
+import { whenIdle } from "@/lib/when-idle";
 
 /**
  * Inner component to track Next.js App Router navigations and funnel steps
@@ -41,10 +42,8 @@ export default function OpenReplayProvider() {
   const { data: session, status } = useSession();
   const hasIdentifiedRef = useRef<string | null>(null);
 
-  // 1. Initialize tracker on browser mount
-  useEffect(() => {
-    openReplayTracker.start();
-  }, []);
+  // 1. Start the recorder once the first screen is up: it must not compete with it.
+  useEffect(() => whenIdle(() => openReplayTracker.start()), []);
 
   // 2. Identify user and attach role/organization metadata when authenticated
   useEffect(() => {

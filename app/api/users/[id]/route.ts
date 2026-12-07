@@ -12,7 +12,7 @@ import bcrypt from 'bcryptjs';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 import { checkSeatFor } from '@/lib/license/server';
 import { usesSeat } from '@/lib/license/resolve';
-import { revokeAllUserSessions } from '@/lib/user-session';
+import { invalidateUserSessionCache, revokeAllUserSessions } from "@/lib/user-session";
 
 // ============================================
 // GET /api/users/[id] - Get user details
@@ -236,6 +236,7 @@ export const PUT = withErrorHandler(async (
             updatedAt: true,
         },
     });
+    invalidateUserSessionCache(id);
 
     // Audit: a role change is its own action (it's the privilege-escalation event
     // worth filtering for); everything else collapses into one UPDATE. Passwords

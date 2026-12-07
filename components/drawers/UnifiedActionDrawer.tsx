@@ -57,6 +57,7 @@ import { AlloCallPickerModal } from "@/components/sdr/AlloCallPickerModal";
 import { BookingDrawer } from "@/components/sdr/BookingDrawer";
 import { AbsentRdvAlert, ABSENT_RDV_ALERT_QUERY_KEY } from "@/components/sdr/AbsentRdvAlert";
 import { ContactDrawer } from "./ContactDrawer";
+import { NoteField, useNoteDraft } from "./NoteField";
 import { NewProspectDialog, type ProspectSubmissionContext } from "@/components/prospect-submissions/NewProspectDialog";
 import { PROSPECT_SOURCE_LABELS, type ProspectOrigin } from "@/lib/prospect-submissions/types";
 import { GooglePhoneSuggestion } from "@/components/enrichment/GooglePhoneSuggestion";
@@ -96,7 +97,7 @@ import { AccountMap } from "@/components/sdr/workspace/AccountMap";
 import { callbackCodesForUi, resolveCallbackEnum } from "@/lib/callbacks/codes";
 import { ActivityTimeline, actionsToEvents } from "@/components/sdr/workspace/ActivityTimeline";
 import { companyHeadcountText, companyRevenueText } from "@/lib/sdr-queue/company-facets";
-import { isCallActive, useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { isCallActive, useSoftphone } from "@/components/telephony/softphone-context";
 import { SmsThread } from "@/components/messaging/SmsThread";
 import { ResultPicker } from "./ResultPicker";
 import { ProspectCallStrip } from "./ProspectCallStrip";
@@ -727,7 +728,7 @@ export function UnifiedActionDrawer({
     useEffect(() => {
         if (isOpen && initialResult) setNewActionResult(initialResult);
     }, [isOpen, initialResult, contactId, companyId]);
-    const [newActionNote, setNewActionNote] = useState("");
+    const [newActionNote, setNewActionNote, noteDraft] = useNoteDraft();
     const [newCallbackDateValue, setNewCallbackDateValue] = useState("");
     const noteRef = useRef<HTMLTextAreaElement>(null);
 
@@ -1258,7 +1259,7 @@ export function UnifiedActionDrawer({
     });
 
     const handleSummarizeWithAi = () => {
-        const trimmed = newActionNote.trim();
+        const trimmed = noteDraft.live.current.trim();
         const hasCallData = Boolean(
             linkedAlloCall?.summary?.trim() || linkedAlloCall?.transcript?.length || linkedAlloCall?.transcription?.trim()
         );
@@ -1356,7 +1357,7 @@ export function UnifiedActionDrawer({
             if (requiresSavedInterlocutorBeforeSubmit) {
                 throw new Error("Veuillez d'abord sauvegarder le nouveau contact avant d'enregistrer l'action");
             }
-            if (!resultOverride && textFieldRequiredForResult && !newActionNote.trim()) {
+            if (!resultOverride && textFieldRequiredForResult && !noteDraft.live.current.trim()) {
                 noteRef.current?.focus();
                 throw new Error(
                     isRefusalResult
@@ -1378,7 +1379,7 @@ export function UnifiedActionDrawer({
                     ...(telephonyCallId && result !== "ENVOIE_MAIL" ? { telephonyCallId } : {}),
                     channel: result === "ENVOIE_MAIL" ? "EMAIL" : channel,
                     result: result,
-                    note: newActionNote.trim() || undefined,
+                    note: noteDraft.live.current.trim() || undefined,
                     callbackDate:
                         isCallbackResult(result) && newCallbackDateValue
                             ? new Date(newCallbackDateValue).toISOString()
@@ -3948,11 +3949,10 @@ export function UnifiedActionDrawer({
                                             )}
                                         </label>
                                         <div className="relative">
-                                            <textarea
+                                            <NoteField
                                                 id="action-note"
                                                 ref={noteRef}
-                                                value={newActionNote}
-                                                onChange={(e) => setNewActionNote(e.target.value)}
+                                                draft={noteDraft}
                                                 placeholder={notePlaceholder}
                                                 rows={3}
                                                 maxLength={500}

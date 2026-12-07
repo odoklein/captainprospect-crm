@@ -17,7 +17,7 @@ import { useToast } from "@/components/ui";
 import { UserAvatar, useMyAvatar } from "@/components/settings/Avatar";
 import { ROLE_LABEL } from "@/components/settings/roles";
 import type { UserAiUsageSummary } from "@/lib/ai/usage";
-import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { useSoftphone } from "@/components/telephony/softphone-context";
 import { LineRing, lineCaption, useLineHold } from "@/components/telephony/LineRing";
 import { useNotificationPermission } from "@/components/telephony/useNotificationPermission";
 import { TELEPHONY_ROLES } from "@/lib/telephony/roles";

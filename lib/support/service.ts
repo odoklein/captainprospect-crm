@@ -213,6 +213,20 @@ async function countUnreadForManager(conversationId: string, managerId: string):
     });
 }
 
+/** Unread messages (client and system) of every conversation, for one manager, in a single query. */
+async function unreadByConversationForManager(managerId: string): Promise<Map<string, number>> {
+    const rows = await prisma.$queryRaw<{ conversationId: string; unread: number }[]>`
+        SELECT m."conversationId" AS "conversationId", COUNT(*)::int AS unread
+        FROM "SupportMessage" m
+        JOIN "SupportConversation" c ON c.id = m."conversationId"
+        LEFT JOIN "SupportManagerState" s ON s."conversationId" = m."conversationId" AND s."managerId" = ${managerId}
+        WHERE c."messageCount" > 0
+          AND m.role::text IN ('CLIENT', 'SYSTEM')
+          AND (s."lastReadAt" IS NULL OR m."createdAt" > s."lastReadAt")
+        GROUP BY 1`;
+    return new Map(rows.map((r) => [r.conversationId, r.unread]));
+}
+
 async function countUnreadForClient(conversationId: string, clientUserId: string): Promise<number> {
     // Unread = manager messages newer than the cutoff, where the cutoff is the
     // most recent of: the client's own last message, and the read marker written
@@ -319,9 +333,10 @@ export async function listConversationsForClientUser(
         },
     });
 
+    const unreadCounts = await Promise.all(conversations.map((conv) => countUnreadForClient(conv.id, userId)));
     const results: SupportConversationSummaryDTO[] = [];
-    for (const conv of conversations) {
-        const unreadCount = await countUnreadForClient(conv.id, userId);
+    for (const [i, conv] of conversations.entries()) {
+        const unreadCount = unreadCounts[i];
         const lastMsg = conv.messages[0];
         results.push({
             id: conv.id,
@@ -553,7 +568,7 @@ export async function listManagerInbox(
         where.client = { name: { contains: filters.search, mode: "insensitive" } };
     }
 
-    const conversations = await prisma.supportConversation.findMany({
+    const [unreadByConversation, conversations] = await Promise.all([unreadByConversationForManager(managerId), prisma.supportConversation.findMany({
         where,
         orderBy: [{ status: "asc" }, { lastMessageAt: "desc" }, { updatedAt: "desc" }],
         include: {
@@ -567,23 +582,16 @@ export async function listManagerInbox(
             },
             managerStates: {
                 where: { managerId },
-                select: { lastReadAt: true, isPinned: true },
+                select: { isPinned: true },
             },
         },
         take: 100,
-    });
+    })]);
 
     const summaries: SupportConversationSummaryDTO[] = [];
     for (const conv of conversations) {
         const state = conv.managerStates[0];
-        const lastReadAt = state?.lastReadAt ?? null;
-        const unreadCount = await prisma.supportMessage.count({
-            where: {
-                conversationId: conv.id,
-                role: { in: ["CLIENT", "SYSTEM"] },
-                ...(lastReadAt ? { createdAt: { gt: lastReadAt } } : {}),
-            },
-        });
+        const unreadCount = unreadByConversation.get(conv.id) ?? 0;
         const summary: SupportConversationSummaryDTO = {
             id: conv.id,
             status: conv.status,
@@ -622,40 +630,19 @@ export async function getManagerInboxStats(managerId: string): Promise<{
     activeConversations: number;
     resolvedConversations: number;
 }> {
-    const [active, resolved] = await Promise.all([
+    // Total unread = messages from client/system newer than this manager's
+    // per-conversation lastReadAt. Conversations without a state row count as
+    // fully unread. One query: the sidebar asks for this every 30 s.
+    const [active, resolved, unread] = await Promise.all([
         prisma.supportConversation.count({
             where: { status: "ACTIVE", messageCount: { gt: 0 } },
         }),
         prisma.supportConversation.count({
             where: { status: "RESOLVED", messageCount: { gt: 0 } },
         }),
+        unreadByConversationForManager(managerId),
     ]);
-
-    // Total unread = messages from client/system newer than this manager's
-    // per-conversation lastReadAt. Conversations without a state row count as
-    // fully unread.
-    const states = await prisma.supportManagerState.findMany({
-        where: { managerId },
-        select: { conversationId: true, lastReadAt: true },
-    });
-    const stateMap = new Map(states.map((s) => [s.conversationId, s.lastReadAt]));
-
-    const conversations = await prisma.supportConversation.findMany({
-        where: { messageCount: { gt: 0 } },
-        select: { id: true },
-    });
-    let totalUnread = 0;
-    for (const conv of conversations) {
-        const lastReadAt = stateMap.get(conv.id) ?? null;
-        const unread = await prisma.supportMessage.count({
-            where: {
-                conversationId: conv.id,
-                role: { in: ["CLIENT", "SYSTEM"] },
-                ...(lastReadAt ? { createdAt: { gt: lastReadAt } } : {}),
-            },
-        });
-        totalUnread += unread;
-    }
+    const totalUnread = [...unread.values()].reduce((sum, n) => sum + n, 0);
     return { totalUnread, activeConversations: active, resolvedConversations: resolved };
 }
 

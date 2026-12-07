@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useToast } from "@/components/ui";
 import { Loader2, PhoneCall, Search, X, Building2, Clock, Filter, ChevronDown, RefreshCw, CalendarCheck2, Timer, ListFilter } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { useShowMore } from "@/lib/use-show-more";
 
 interface CallItem {
     id: string;
@@ -14,8 +16,6 @@ interface CallItem {
     duration?: number | null;
     company?: {
         name: string;
-        industry?: string | null;
-        country?: string | null;
     } | null;
     contact?: {
         firstName?: string | null;
@@ -25,8 +25,6 @@ interface CallItem {
         phone?: string | null;
         company?: {
             name: string;
-            industry?: string | null;
-            country?: string | null;
         } | null;
     } | null;
     campaign?: {
@@ -77,42 +75,32 @@ function averageDuration(calls: CallItem[]): string {
 
 export default function ClientPortalCallsPage() {
     const { error: showError } = useToast();
-    const [calls, setCalls] = useState<CallItem[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
     const [search, setSearch] = useState("");
+    const deferredSearch = useDeferredValue(search);
     const [resultFilter, setResultFilter] = useState<string>("all");
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
+    const { data, isPending: isLoading, error } = useQuery({
+        queryKey: ["client", "calls"],
+        queryFn: async ({ signal }): Promise<CallItem[]> => {
+            const res = await fetch("/api/client/calls", { signal });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.error || "Impossible de charger l'historique d'appels");
+            return Array.isArray(json.data?.items) ? json.data.items : [];
+        },
+        // Opened again: the last list shows at once and refreshes behind.
+        refetchOnMount: "always",
+        refetchOnWindowFocus: false,
+        retry: 1,
+    });
     useEffect(() => {
-        (async () => {
-            setIsLoading(true);
-            try {
-                const res = await fetch("/api/client/calls");
-                const json = await res.json();
-                if (json.success) {
-                    const maybeItems = json?.data?.items;
-                    const maybeData = json?.data;
-                    if (Array.isArray(maybeItems)) {
-                        setCalls(maybeItems);
-                    } else if (Array.isArray(maybeData)) {
-                        setCalls(maybeData);
-                    } else {
-                        setCalls([]);
-                    }
-                } else {
-                    showError("Erreur", json.error || "Impossible de charger l'historique d'appels");
-                }
-            } catch {
-                showError("Erreur", "Impossible de charger l'historique d'appels");
-            } finally {
-                setIsLoading(false);
-            }
-        })();
-    }, [showError]);
+        if (error) showError("Erreur", error instanceof TypeError ? "Impossible de charger l'historique d'appels" : error.message);
+    }, [error, showError]);
+    const calls = useMemo(() => data ?? [], [data]);
 
-    const filtered = calls.filter((c) => {
+    const filtered = useMemo(() => calls.filter((c) => {
         if (resultFilter !== "all" && c.result !== resultFilter) return false;
-        if (!search.trim()) return true;
+        if (!deferredSearch.trim()) return true;
         const haystack = [
             c.contact?.firstName,
             c.contact?.lastName,
@@ -124,8 +112,10 @@ export default function ClientPortalCallsPage() {
             c.campaign?.name,
             c.note,
         ].filter(Boolean).join(" ").toLowerCase();
-        return haystack.includes(search.toLowerCase());
-    });
+        return haystack.includes(deferredSearch.toLowerCase());
+    }), [calls, resultFilter, deferredSearch]);
+    // The figures count every call; the rows are drawn as the list is scrolled.
+    const { visible, moreRef } = useShowMore(filtered, 100);
 
     const uniqueResults = useMemo(() => Array.from(new Set(calls.map((c) => c.result))), [calls]);
     const totalCalls = calls.length;
@@ -256,7 +246,7 @@ export default function ClientPortalCallsPage() {
                         <span />
                     </div>
                     <div className="divide-y divide-line-subtle">
-                        {filtered.map((call, idx) => {
+                        {visible.map((call, idx) => {
                             const contactName = [call.contact?.firstName, call.contact?.lastName].filter(Boolean).join(" ") || "Contact inconnu";
                             const companyName = call.contact?.company?.name || call.company?.name || "—";
                             const missionName = call.campaign?.mission?.name || "Mission inconnue";
@@ -267,7 +257,7 @@ export default function ClientPortalCallsPage() {
                                 <div
                                     key={call.id}
                                     className="transition-colors"
-                                    style={{ animation: "callsFadeUp 0.3s ease both", animationDelay: `${80 + idx * 20}ms` }}
+                                    style={{ animation: "callsFadeUp 0.3s ease both", animationDelay: `${80 + Math.min(idx, 15) * 20}ms` }}
                                 >
                                     <div
                                         className={cn(
@@ -340,6 +330,7 @@ export default function ClientPortalCallsPage() {
                                 </div>
                             );
                         })}
+                        {visible.length < filtered.length && <div ref={moreRef} className="h-12" aria-hidden />}
                     </div>
                 </div>
             )}

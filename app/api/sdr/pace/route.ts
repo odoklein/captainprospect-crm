@@ -10,13 +10,16 @@ import { computeSdrPaceFor } from "@/lib/sdr-pace/server";
 // The computation lives in lib/sdr-pace/server.ts (shared with the agent).
 // ============================================
 
+/** Allo slow to answer: show the CRM count; the Allo count is there for the next refresh. */
+const ALLO_TIMEOUT_MS = 4_000;
+
 export async function GET() {
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
             return NextResponse.json({ success: false, error: "Non autorisé" }, { status: 401 });
         }
-        const snapshot = await computeSdrPaceFor(session.user.id, new Date());
+        const snapshot = await computeSdrPaceFor(session.user.id, new Date(), { alloTimeoutMs: ALLO_TIMEOUT_MS });
         const { pace, time, config } = snapshot;
 
         return NextResponse.json({

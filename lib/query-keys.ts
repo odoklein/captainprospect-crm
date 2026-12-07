@@ -28,8 +28,10 @@ export function sdrUnifiedDrawerCampaignsKey(missionId: string | null) {
 export function sdrUnifiedDrawerStatusConfigKey(missionId: string | null) {
     return ["sdr", "unified-drawer", "action-statuses", missionId] as const;
 }
-export function sdrActionQueueKey(missionId: string | null, listId: string | null, search: string) {
-    return ["sdr", "action-queue", missionId, listId ?? "", search] as const;
+/** Every cached SDR queue, whatever the mission or list (to invalidate them together). */
+export const SDR_ACTION_QUEUES_KEY = ["sdr", "action-queue"] as const;
+export function sdrActionQueueKey(missionId: string | null, listId: string | null, search: string, withQualification = true) {
+    return [...SDR_ACTION_QUEUES_KEY, missionId, listId ?? "", search, withQualification] as const;
 }
 export function sdrDrawerContactKey(contactId: string | null) {
     return ["sdr", "drawer", "contact", contactId] as const;

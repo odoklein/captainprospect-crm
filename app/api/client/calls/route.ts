@@ -38,60 +38,53 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         }
     }
 
-    const [calls, total] = await Promise.all([
-        prisma.action.findMany({
-            where,
-            orderBy: { createdAt: "desc" },
-            select: {
-                id: true,
-                createdAt: true,
-                callbackDate: true,
-                result: true,
-                note: true,
-                duration: true,
-                company: {
-                    select: {
-                        id: true,
-                        name: true,
-                        industry: true,
-                        country: true,
-                    },
+    const calls = await prisma.action.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        select: {
+            id: true,
+            createdAt: true,
+            callbackDate: true,
+            result: true,
+            note: true,
+            duration: true,
+            company: {
+                select: {
+                    id: true,
+                    name: true,
                 },
-                contact: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        title: true,
-                        email: true,
-                        phone: true,
-                        company: {
-                            select: {
-                                id: true,
-                                name: true,
-                                industry: true,
-                                country: true,
-                            },
-                        },
-                    },
-                },
-                campaign: {
-                    select: {
-                        id: true,
-                        name: true,
-                        mission: {
-                            select: {
-                                id: true,
-                                name: true,
-                            },
+            },
+            contact: {
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    title: true,
+                    email: true,
+                    phone: true,
+                    company: {
+                        select: {
+                            id: true,
+                            name: true,
                         },
                     },
                 },
             },
-        }),
-        prisma.action.count({ where }),
-    ]);
+            campaign: {
+                select: {
+                    id: true,
+                    name: true,
+                    mission: {
+                        select: {
+                            id: true,
+                            name: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
 
-    return successResponse({ items: calls, total });
+    return successResponse({ items: calls, total: calls.length });
 });
 

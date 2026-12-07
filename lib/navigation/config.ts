@@ -48,7 +48,7 @@ import {
   Headphones,
   MessageSquareText,
 } from "@/components/icons";
-import { UserRole } from "@prisma/client";
+import type { UserRole } from "@prisma/client";
 import { AiMark } from "@/components/ui/AiMark";
 
 // ============================================

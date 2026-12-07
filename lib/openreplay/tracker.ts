@@ -41,6 +41,8 @@ class OpenReplayClient {
   private isStarted = false;
   private pendingUser: OpenReplayUser | null = null;
   private pendingMetadata: Record<string, string> = {};
+  /** Events that happen before the tracker starts (it waits for the page to be idle). */
+  private pendingEvents: [string, Record<string, any>][] = [];
 
   /**
    * Initializes and starts the OpenReplay tracker in the client browser.
@@ -100,6 +102,8 @@ class OpenReplayClient {
       Object.entries(this.pendingMetadata).forEach(([k, v]) => {
         this.setMetadata(k, v);
       });
+
+      this.pendingEvents.splice(0).forEach(([name, payload]) => this.trackEvent(name, payload));
 
       // Poll briefly to retrieve session info once script finishes booting, and link with Sentry
       this.syncWithSentry();
@@ -279,7 +283,11 @@ class OpenReplayClient {
    * Records a custom CRM event (e.g. MEETING_BOOKED, LEAD_QUALIFIED, CALL_COMPLETED).
    */
   public trackEvent(name: string, payload?: Record<string, any>): void {
-    if (typeof window === "undefined" || !window.OpenReplay?.event) return;
+    if (typeof window === "undefined") return;
+    if (!window.OpenReplay?.event) {
+      if (!this.isStarted && this.pendingEvents.length < 50) this.pendingEvents.push([name, payload || {}]);
+      return;
+    }
 
     try {
       window.OpenReplay.event(name, payload || {});

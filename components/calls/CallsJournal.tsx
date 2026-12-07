@@ -29,7 +29,7 @@ import { ProspectIdentity } from "@/components/sdr/workspace/ProspectIdentity";
 import { StatusDistribution } from "@/components/calls/StatusDistribution";
 import { CallDetailDrawer, CallDetailPane } from "@/components/calls/CallDetailDrawer";
 import { useCountUp } from "@/components/calls/useCountUp";
-import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { useSoftphone } from "@/components/telephony/softphone-context";
 import { StatusPill } from "@/components/workspace/StatusPill";
 import { useWorkspaceKeys } from "@/components/workspace/useWorkspaceKeys";
 import {

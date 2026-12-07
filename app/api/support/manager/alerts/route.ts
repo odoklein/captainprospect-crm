@@ -14,7 +14,7 @@ import {
 export const GET = withErrorHandler(async (request: NextRequest) => {
     const session = await requireRole(["MANAGER"], request);
 
-    const notifications = await prisma.notification.findMany({
+    const [notifications, unreadCount] = await Promise.all([prisma.notification.findMany({
         where: {
             userId: session.user.id,
             OR: [
@@ -28,9 +28,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         },
         orderBy: { createdAt: "desc" },
         take: 30,
-    });
-
-    const unreadCount = await prisma.notification.count({
+    }), prisma.notification.count({
         where: {
             userId: session.user.id,
             isRead: false,
@@ -43,7 +41,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                 { title: { startsWith: "Suggestion SDR" } },
             ],
         },
-    });
+    })]);
 
     return successResponse({ alerts: notifications, unreadCount });
 });

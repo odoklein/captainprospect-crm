@@ -32,7 +32,7 @@ import {
     Rows3,
     PanelsLeftRight,
 } from "@/components/icons";
-import { isCallActive, useIslandExtra, useSoftphone, type IslandAction } from "@/components/telephony/SoftphoneProvider";
+import { isCallActive, useIslandExtra, useSoftphone, type IslandAction } from "@/components/telephony/softphone-context";
 import { useCallQualified } from "@/components/telephony/PostCallSuggestion";
 import { Badge, Button, EmptyState, DataTable, useToast, TableSkeleton, Modal } from "@/components/ui";
 import type { Column } from "@/components/ui/DataTable";
@@ -70,7 +70,8 @@ import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { matchesCallTarget } from "@/lib/telephony/client-state";
 import { contactedWarningContext } from "@/lib/sdr-queue/last-action";
-import { sdrActionQueueKey, sdrClientBookingKey } from "@/lib/query-keys";
+import { SDR_ACTION_QUEUES_KEY, sdrActionQueueKey, sdrClientBookingKey } from "@/lib/query-keys";
+import { BULK_ACTIONS_MAX } from "@/lib/actions/bulk-limit";
 
 // ============================================
 // SDR calling page (« Appeler »): one list of the prospects to call, the
@@ -227,8 +228,6 @@ const RESULT_ICON_MAP: Record<string, React.ReactNode> = {
     MESSAGE_SENT: <Send className="w-4 h-4" />,
     REPLIED: <MessageSquare className="w-4 h-4" />,
 };
-
-const TABLE_QUEUE_LIMIT = 120;
 
 /** "à 14:55", or "demain à 09:10" — a paused row comes back at most 24 h later. */
 function formatReturnTime(iso: string): string {
@@ -457,9 +456,19 @@ export default function SDRActionPage() {
     const [unifiedBookingDialogOpen, setUnifiedBookingDialogOpen] = useState(false);
     const [, setUnifiedAlloDialogOpen] = useState(false);
 
+    // Layout: the cockpit (queue + prospect at the centre) or the full table (multi-select).
+    const [layout, setLayoutState] = useState<"cockpit" | "table">(() => {
+        try {
+            return typeof window !== "undefined" && localStorage.getItem("sdr_calling_layout") === "table" ? "table" : "cockpit";
+        } catch {
+            return "cockpit";
+        }
+    });
     const queryClient = useQueryClient();
     // The API returns the full eligible queue; search and filters run client-side (see tableFilters).
-    const queueQueryKey = sdrActionQueueKey(selectedMissionId, selectedListId, "");
+    // Only the table shows the explained priority, about half of each row's weight: the cockpit asks for rows without it.
+    const withQualification = layout === "table";
+    const queueQueryKey = sdrActionQueueKey(selectedMissionId, selectedListId, "", withQualification);
     const mapQueueItems = useCallback((items: QueueItem[]) =>
         items.map((i) => ({
             ...i,
@@ -477,12 +486,12 @@ export default function SDRActionPage() {
         error: queueFetchError,
     } = useQuery({
         queryKey: queueQueryKey,
-        queryFn: async () => {
+        queryFn: async ({ signal }) => {
             const params = new URLSearchParams();
             params.set("missionId", selectedMissionId!);
-            params.set("limit", String(TABLE_QUEUE_LIMIT));
             if (selectedListId) params.set("listId", selectedListId);
-            const res = await fetch(`/api/sdr/action-queue?${params.toString()}`);
+            if (!withQualification) params.set("qualification", "0");
+            const res = await fetch(`/api/sdr/action-queue?${params.toString()}`, { signal });
             const json = await res.json();
             if (!json.success || !json.data?.items) throw new Error(json.error || "Impossible de charger la liste de prospects");
             return {
@@ -492,6 +501,9 @@ export default function SDRActionPage() {
             };
         },
         enabled: selectedMissionId !== null,
+        // Cockpit <-> table on the same list: keep the rows on screen while the other shape loads.
+        placeholderData: (prev, prevQuery) =>
+            prevQuery && prevQuery.queryKey[2] === selectedMissionId && prevQuery.queryKey[3] === (selectedListId ?? "") ? prev : undefined,
     });
     const queueItems = useMemo(() => queueData?.items ?? [], [queueData]);
     const queuePaused = queueData?.paused ?? null;
@@ -509,14 +521,6 @@ export default function SDRActionPage() {
     // Mission brief (read panel) and « Nouveau brief » banner dismissed for this visit
     const [briefOpen, setBriefOpen] = useState(false);
     const [briefBannerHidden, setBriefBannerHidden] = useState(false);
-    // Layout: the cockpit (queue + prospect at the centre) or the full table (multi-select).
-    const [layout, setLayoutState] = useState<"cockpit" | "table">(() => {
-        try {
-            return typeof window !== "undefined" && localStorage.getItem("sdr_calling_layout") === "table" ? "table" : "cockpit";
-        } catch {
-            return "cockpit";
-        }
-    });
     const setLayout = (next: "cockpit" | "table") => {
         setLayoutState(next);
         try {
@@ -996,10 +1000,24 @@ export default function SDRActionPage() {
         if (recentlyUpdatedTimeoutRef.current) clearTimeout(recentlyUpdatedTimeoutRef.current);
     }, []);
 
-    // Refetch queue (table view) — invalidate so React Query refetches
+    // Reload the queue. One save fires several of these (recorded, next, pane closed): they are
+    // grouped into a single request, because each one downloads the whole list. Every cached
+    // queue is marked stale, since a result saved here also changes the mission's other lists.
+    const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const refreshQueue = useCallback(() => {
-        queryClient.invalidateQueries({ queryKey: queueQueryKey });
-    }, [queryClient, queueQueryKey]);
+        if (refreshTimer.current) clearTimeout(refreshTimer.current);
+        refreshTimer.current = setTimeout(() => {
+            refreshTimer.current = null;
+            queryClient.invalidateQueries({ queryKey: SDR_ACTION_QUEUES_KEY });
+        }, 150);
+    }, [queryClient]);
+    useEffect(() => () => {
+        // Leaving within those 150 ms: the next visit must not show the old queue.
+        if (!refreshTimer.current) return;
+        clearTimeout(refreshTimer.current);
+        refreshTimer.current = null;
+        queryClient.invalidateQueries({ queryKey: SDR_ACTION_QUEUES_KEY, refetchType: "none" });
+    }, [queryClient]);
 
     const handleSyncCalls = useCallback(async () => {
         if (isSyncingCalls) return;
@@ -1294,7 +1312,6 @@ export default function SDRActionPage() {
     // A call confirmed from the island's suggestion: the queue moves on like a
     // save from the pane (Mode auto: next row; otherwise the pane closes).
     useCallQualified((q) => {
-        queryClient.invalidateQueries({ queryKey: queueQueryKey });
         setActionsCompleted((c) => c + 1);
         refreshQueue();
         if (!unifiedDrawerOpen || q.companyId !== unifiedDrawerCompanyId) return;
@@ -1337,38 +1354,43 @@ export default function SDRActionPage() {
         const keysToRemove = new Set(tableSelectedIds);
         const rowsToProcess = filteredQueueItems.filter((r) => keysToRemove.has(queueRowKey(r)));
 
-        // Optimistic: remove from UI immediately
-        queryClient.invalidateQueries({ queryKey: queueQueryKey });
+        // Optimistic: remove from UI immediately (the reload below puts back any row the server refused)
+        await queryClient.cancelQueries({ queryKey: queueQueryKey });
+        queryClient.setQueryData<typeof queueData>(queueQueryKey, (prev) =>
+            prev ? { ...prev, items: prev.items.filter((r) => !keysToRemove.has(queueRowKey(r))) } : prev);
         setTableSelectedIds(new Set());
-        setActionsCompleted((c) => c + rowsToProcess.length);
-        setIsBulkDisqualifying(false);
 
-        // Server: disqualify in background
+        // Server: one request per batch, each row recorded with the same rules as a single action
+        setIsBulkDisqualifying(true);
         let failCount = 0;
-        const promises = rowsToProcess.map(async (row) => {
+        for (let i = 0; i < rowsToProcess.length; i += BULK_ACTIONS_MAX) {
+            const batch = rowsToProcess.slice(i, i + BULK_ACTIONS_MAX);
             try {
-                const res = await fetch("/api/actions", {
+                const res = await fetch("/api/actions/bulk", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        contactId: row.contactId ?? undefined,
-                        companyId: row.companyId,
-                        campaignId: row.campaignId,
-                        channel: row.channel,
-                        result: "DISQUALIFIED" as const,
-                        note: "Disqualifié",
+                        actions: batch.map((row) => ({
+                            contactId: row.contactId ?? undefined,
+                            companyId: row.companyId,
+                            campaignId: row.campaignId,
+                            channel: row.channel,
+                            result: "DISQUALIFIED" as const,
+                            note: "Disqualifié",
+                        })),
                     }),
                 });
                 const json = await res.json();
-                if (!json.success) failCount++;
+                failCount += json.success ? json.data.failed : batch.length;
             } catch {
-                failCount++;
+                failCount += batch.length;
             }
-        });
-        await Promise.all(promises);
+        }
+        setIsBulkDisqualifying(false);
+        setActionsCompleted((c) => c + rowsToProcess.length - failCount);
+        refreshQueue();
 
         if (failCount > 0) {
-            await refreshQueue();
             showError("Erreur", `${failCount} élément(s) n'ont pas pu être traités.`);
         } else {
             success(`${rowsToProcess.length} élément(s) disqualifié(s).`);
@@ -1663,18 +1685,12 @@ export default function SDRActionPage() {
                     onActionRecorded={() => {
                         guide.mark("saved");
                         const rowKey = unifiedDrawerContactId ?? unifiedDrawerCompanyId ?? "";
-                        if (rowKey) {
-                            queryClient.invalidateQueries({ queryKey: queueQueryKey });
-                            setActionsCompleted((c) => c + 1);
-                        }
+                        if (rowKey) setActionsCompleted((c) => c + 1);
                         // Mode auto: the result is saved, next row (computed before the queue refreshes).
                         if (autoMode && !autoCallActive) openAutoRow(autoRowKey);
                         refreshQueue();
                     }}
-                    onProspectAdded={() => {
-                        queryClient.invalidateQueries({ queryKey: queueQueryKey });
-                        refreshQueue();
-                    }}
+                    onProspectAdded={refreshQueue}
                     onReopen={(companyId, contactId) => {
                         const row = queueItems.find((r) => r.companyId === companyId && (r.contactId ?? null) === contactId);
                         if (row) openDrawerForRow(row);
@@ -1693,15 +1709,13 @@ export default function SDRActionPage() {
                         if (!drawerRow) return;
                         const key = queueRowKey(drawerRow);
                         const idx = filteredQueueItems.findIndex((row) => queueRowKey(row) === key);
-                        queryClient.invalidateQueries({ queryKey: queueQueryKey });
-                        setActionsCompleted((c) => c + 1);
+                        // The refresh and the counter are done by onActionRecorded, which always runs first.
                         if (idx >= 0 && idx < filteredQueueItems.length - 1) {
                             const nextRow = filteredQueueItems[idx + 1];
                             openDrawerForRow(nextRow);
                         } else {
                             closeUnifiedDrawer();
                         }
-                        refreshQueue();
                     }}
                 />
             )

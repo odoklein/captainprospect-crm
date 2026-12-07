@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { pollWhileVisible } from "@/lib/poll-while-visible";
 import { useSession } from "next-auth/react";
 import { LifeBuoy } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -55,8 +56,7 @@ export function ManagerSupportSidebarEntry({ isExpanded }: ManagerSupportSidebar
     useEffect(() => {
         if (!canRender) return;
         fetchStats();
-        const id = window.setInterval(fetchStats, POLL_INTERVAL_MS);
-        return () => window.clearInterval(id);
+        return pollWhileVisible(() => void fetchStats(), POLL_INTERVAL_MS);
     }, [canRender, fetchStats]);
 
     // Refresh stats when the workspace closes, since the manager may have

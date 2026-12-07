@@ -1,16 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
     AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Info, Lightbulb, TrendingDown, TrendingUp,
 } from "@/components/icons";
-import {
-    Bar, ComposedChart, Line, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis,
-} from "recharts";
 import { cn } from "@/lib/utils";
 import { BOARD_CARD, BOARD_LABEL, BOARD_VALUE } from "@/components/ui/board";
-import { ChartCard, ChartTooltip, CHART_AXIS, CHART_COLORS } from "@/components/ui/ChartCard";
+import { ChartCard, CHART_COLORS } from "@/components/ui/ChartCard";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { CARD, Delta, EmptyBlock, FOCUS, HeroCard } from "@/components/accueil/AccueilUI";
 import { OUTCOME_META, OUTCOME_ORDER, outcomeOf, prettyResult, type OutcomeKey } from "@/lib/manager-home/outcomes";
@@ -21,6 +19,8 @@ import { formatDuration, formatInt, formatRate } from "@/lib/stats/format";
 import type { Insight, SeriesPoint, StatsOverview, TelephonyResponse } from "@/lib/stats/types";
 import type { StatsTab } from "@/lib/stats/period";
 import { Panel } from "./shared";
+
+const ActivityPlot = dynamic(() => import("./ActivityPlot"), { ssr: false });
 
 type ChartMetric = "meetings" | "calls" | "joined";
 
@@ -207,39 +207,7 @@ function ActivityChart({ o }: { o: StatsOverview }) {
             height={280}
         >
             <div className="h-full w-full" role="img" aria-label={`Barres des ${m.unit} par ${weekly ? "semaine" : "jour"} avec la période précédente en pointillés`}>
-                <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart
-                        data={data}
-                        margin={{ top: 4, right: 6, left: -10, bottom: 0 }}
-                        barCategoryGap="22%"
-                        onMouseMove={(state) => {
-                            const i = Number(state?.activeTooltipIndex);
-                            setHover(state?.isTooltipActive && Number.isFinite(i) ? i : null);
-                        }}
-                        onMouseLeave={() => setHover(null)}
-                    >
-                        <XAxis dataKey="label" {...CHART_AXIS} minTickGap={18} tickMargin={10} />
-                        <YAxis allowDecimals={false} {...CHART_AXIS} width={44} />
-                        <RechartsTooltip
-                            cursor={{ fill: "rgb(0 0 0 / 0.03)" }}
-                            content={({ active, payload }) => {
-                                if (!active || !payload?.length) return null;
-                                const row = payload[0].payload as (typeof data)[number];
-                                return (
-                                    <ChartTooltip
-                                        title={row.label}
-                                        rows={[
-                                            { label: "Période", value: formatInt(row.value), color: m.color },
-                                            ...(row.prev !== null ? [{ label: row.prevLabel ?? "Avant", value: formatInt(row.prev), color: CHART_COLORS.previous, dashed: true, muted: true }] : []),
-                                        ]}
-                                    />
-                                );
-                            }}
-                        />
-                        <Bar dataKey="value" name={m.label} fill={m.color} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-                        <Line dataKey="prev" name="Période précédente" stroke={CHART_COLORS.previous} strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={{ r: 3.5, fill: "#a3a3a3", stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} connectNulls />
-                    </ComposedChart>
-                </ResponsiveContainer>
+                <ActivityPlot data={data} metric={m} onHover={setHover} />
             </div>
         </ChartCard>
     );

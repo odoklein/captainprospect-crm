@@ -8,7 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { MessageSquareText } from "@/components/icons";
 import { useDockItem } from "@/components/layout/FloatingDock";
-import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { useSoftphone } from "@/components/telephony/softphone-context";
 
 const POLL_MS = 30_000;
 

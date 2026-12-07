@@ -21,7 +21,7 @@ import {
 } from "@/components/icons";
 import { Kbd, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { isCallActive, useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { isCallActive, useSoftphone } from "@/components/telephony/softphone-context";
 import { matchesCallTarget } from "@/lib/telephony/client-state";
 import { formatPhone } from "@/components/incoming-calls/useIncomingCalls";
 import { AiSummaryView, useCallTranscript } from "@/components/telephony/CallInsights";

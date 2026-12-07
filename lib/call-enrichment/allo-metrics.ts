@@ -28,6 +28,16 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 const dailyCache = new Map<string, { data: Map<string, number>; expiresAt: number }>();
 const CACHE_TTL_MS = 60 * 1000; // 1 minute
+/** How long an old count may still be shown while a new one is read (staleOk). */
+const STALE_MS = 10 * 60 * 1000;
+const PAGE_TIMEOUT_MS = 10_000;
+const refreshing = new Set<string>();
+
+/** Keys hold dates, so yesterday's entries are never read again: drop them as new ones come in. */
+function dropExpired(map: Map<string, { expiresAt: number }>) {
+    const limit = Date.now() - STALE_MS;
+    for (const [key, entry] of map) if (entry.expiresAt < limit) map.delete(key);
+}
 
 function normalizeDay(date: Date): string {
     return date.toISOString().split("T")[0];
@@ -50,7 +60,9 @@ export async function fetchAlloMetricsForLine(
     alloPhoneNumber: string | null | undefined,
     dateFrom: Date,
     dateTo: Date,
-    apiKeyOverride?: string
+    apiKeyOverride?: string,
+    /** staleOk: answer at once with the last count (up to 10 min old) and read the new one in the background. */
+    options: { staleOk?: boolean } = {}
 ): Promise<AlloLineMetrics> {
     const emptyResult: AlloLineMetrics = {
         calls: 0,
@@ -78,6 +90,15 @@ export async function fetchAlloMetricsForLine(
     if (cached && cached.expiresAt > Date.now()) {
         return cached.data;
     }
+    if (options.staleOk && cached && cached.expiresAt > Date.now() - STALE_MS) {
+        if (!refreshing.has(cacheKey)) {
+            refreshing.add(cacheKey);
+            void fetchAlloMetricsForLine(alloPhoneNumber, dateFrom, dateTo, apiKeyOverride)
+                .catch(() => undefined)
+                .finally(() => refreshing.delete(cacheKey));
+        }
+        return cached.data;
+    }
 
     const totals: AlloLineMetrics = {
         calls: 0,
@@ -88,6 +109,7 @@ export async function fetchAlloMetricsForLine(
     };
 
     let page = 0;
+    let failed = false;
     while (page < ALLO_MAX_PAGES) {
         const url = new URL(`${ALLO_BASE_URL}/v1/api/calls`);
         url.searchParams.set("allo_number", cleanNumber);
@@ -98,9 +120,11 @@ export async function fetchAlloMetricsForLine(
             const res = await fetch(url.toString(), {
                 headers: { Authorization: apiKey },
                 cache: "no-store",
+                signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
             });
 
             if (!res.ok) {
+                failed = true;
                 break;
             }
 
@@ -167,6 +191,7 @@ export async function fetchAlloMetricsForLine(
             page += 1;
         } catch (err) {
             console.error("[allo-metrics] Error querying WithAllo API:", err);
+            failed = true;
             break;
         }
     }
@@ -175,6 +200,12 @@ export async function fetchAlloMetricsForLine(
         totals.answerRate = Math.round((totals.connectedCalls / totals.calls) * 100);
     }
 
+    // Allo did not answer: a recent full count beats a partial new one.
+    if (failed && cached && cached.expiresAt > Date.now() - STALE_MS && cached.data.calls > totals.calls) {
+        return cached.data;
+    }
+
+    dropExpired(cache);
     cache.set(cacheKey, {
         data: totals,
         expiresAt: Date.now() + CACHE_TTL_MS,
@@ -275,6 +306,7 @@ export async function fetchAlloDailyCallsForLine(
         }
     }
 
+    dropExpired(dailyCache);
     dailyCache.set(cacheKey, {
         data: dailyMap,
         expiresAt: Date.now() + CACHE_TTL_MS,

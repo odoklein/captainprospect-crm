@@ -27,7 +27,7 @@ import { Skeleton } from "@/components/ui/shadcn/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/shadcn/tooltip";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { useToast } from "@/components/ui/Toast";
-import { VisualView } from "@/components/assistant-ui/visuals/VisualView";
+import { VisualView } from "@/components/assistant-ui/visuals/LazyVisualView";
 import { cn } from "@/lib/utils";
 import { ENTER, EmptyState, ErrorState, InlineTitleInput, stagger } from "./parts";
 

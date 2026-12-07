@@ -4,7 +4,8 @@ import { BoardDatePicker } from "@/components/ui/BoardDatePicker";
 import { DateInput } from "@/components/ui/DateInput";
 import { useEffect, useRef, useState } from "react";
 import { Modal, ModalFooter, ConfirmModal, ContextMenu, useContextMenu, useToast, Tabs } from "@/components/ui";
-import { MissionStatusWorkflowDrawer } from "@/components/drawers";
+import dynamic from "next/dynamic";
+import { useOpenedOnce } from "@/lib/use-opened-once";
 import {
     ArrowLeft,
     Target,
@@ -63,6 +64,11 @@ import { MAIN_BLOCKER_LABELS, labelOf } from "@/lib/sdr-daily-report/options";
 import { topBlocker } from "@/lib/sdr-daily-report/stats";
 import { MISSION_STATUS_CONFIG, MISSION_STATUS_TRANSITIONS } from "@/lib/constants/missionStatus";
 import type { MissionStatusValue } from "@/lib/constants/missionStatus";
+
+const MissionStatusWorkflowDrawer = dynamic(
+    () => import("@/components/drawers/MissionStatusWorkflowDrawer").then((m) => ({ default: m.MissionStatusWorkflowDrawer })),
+    { ssr: false },
+);
 
 // ============================================
 // TYPES
@@ -741,6 +747,7 @@ export function MissionWorkspace({
     });
     const [feedbackTo, setFeedbackTo] = useState(() => new Date().toISOString().slice(0, 10));
     const [showStatusWorkflowDrawer, setShowStatusWorkflowDrawer] = useState(false);
+    const statusDrawerOpened = useOpenedOnce(showStatusWorkflowDrawer);
 
     // Context bar
     const [moreOpen, setMoreOpen] = useState(false);
@@ -852,7 +859,11 @@ export function MissionWorkspace({
     const fetchCampaignStrategy = async () => {
         if (!mission?.id || mission.campaigns.length === 0) return;
         try {
-            const res = await fetch(`/api/campaigns/${mission.campaigns[0].id}`);
+            const campaignId = mission.campaigns[0].id;
+            // Asked together; the companion is read (and its failure handled) below.
+            const companionRequest = fetch(`/api/campaigns/${campaignId}/script-companion`);
+            companionRequest.catch(() => undefined);
+            const res = await fetch(`/api/campaigns/${campaignId}`);
             const json = await res.json();
             if (json.success) {
                 const c: CampaignData = json.data;
@@ -860,7 +871,7 @@ export function MissionWorkspace({
                 setStrategyForm({ icp: c.icp || "", pitch: c.pitch || "" });
                 setBaseScript(c.script || "");
                 try {
-                    const companionRes = await fetch(`/api/campaigns/${c.id}/script-companion`);
+                    const companionRes = await companionRequest;
                     const companionJson = await companionRes.json();
                     if (companionJson.success) {
                         setAdditionalScriptDraft(companionJson.data?.additionalDraft || "");
@@ -4408,12 +4419,12 @@ export function MissionWorkspace({
             />
 
             {/* Statuts et workflow drawer */}
-            <MissionStatusWorkflowDrawer
+            {statusDrawerOpened && <MissionStatusWorkflowDrawer
                 isOpen={showStatusWorkflowDrawer}
                 onClose={() => setShowStatusWorkflowDrawer(false)}
                 missionId={mission.id}
                 missionName={mission.name}
-            />
+            />}
 
             {/* List right-click context menu (delete) */}
             <ContextMenu

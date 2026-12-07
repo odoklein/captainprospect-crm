@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
-import { UserRole } from "@prisma/client";
+import type { UserRole } from "@prisma/client";
 import { SidebarProvider, useSidebar } from "./SidebarProvider";
 import { PermissionProvider } from "@/lib/permissions/PermissionProvider";
 import { GlobalSidebar, MobileMenuButton } from "./GlobalSidebar";
 import { SdrRail, SdrSectionTabs, sdrRailGroupOf, useSdrRailOpen } from "./SdrRail";
 import { SdrShellProvider } from "./SdrShellContext";
-import { GlobalSearchModal } from "./GlobalSearchModal";
 import { CallingWorkspaceNav } from "@/components/sdr/CallingWorkspaceNav";
 import { SectionTabs } from "./SectionTabs";
 import { NavSection, getNavByRole, ROLE_CONFIG } from "@/lib/navigation/config";
@@ -18,21 +18,29 @@ import { TodayTasksMenu } from "@/components/layout/TodayTasksMenu";
 import { TutorialLauncher } from "@/components/tutorials/TutorialLauncher";
 import { ChangelogProvider } from "@/components/changelog/ChangelogProvider";
 import { ChangelogBanner, ChangelogLauncher } from "@/components/changelog/ChangelogLauncher";
-import { IncomingCallPanel } from "@/components/incoming-calls/IncomingCallPanel";
-import { SmsDockItem } from "@/components/messaging/SmsDockItem";
-import { SoftphoneProvider } from "@/components/telephony/SoftphoneProvider";
 import { FloatingDock, FloatingDockProvider } from "@/components/layout/FloatingDock";
-import { Modal } from "@/components/ui";
-import { DailyReportModal } from "@/components/sdr/DailyReportModal";
+import { Modal } from "@/components/ui/Modal";
 import { useSdrDailyReport } from "@/components/sdr/useSdrDailyReport";
 import { cn } from "@/lib/utils";
+import { useMounted } from "@/lib/use-mounted";
+import { useOpenedOnce } from "@/lib/use-opened-once";
 import { RefreshCw, AlertTriangle, BellRing, CheckCircle2, PhoneCall, Search } from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
 
-interface AppLayoutShellProps {
+// Downloaded the first time they open, then kept mounted (closing animation, typed search).
+const GlobalSearchModal = dynamic(() => import("./GlobalSearchModal").then((m) => ({ default: m.GlobalSearchModal })), { ssr: false });
+const DailyReportModal = dynamic(() => import("@/components/sdr/DailyReportModal").then((m) => ({ default: m.DailyReportModal })), { ssr: false });
+
+export interface AppLayoutShellProps {
     children: React.ReactNode;
     allowedRoles: UserRole[];
     customNavigation?: NavSection[];
+    /** The phone (CallingAppShell): the client and commercial portals never download it. */
+    phone?: {
+        Provider: React.ComponentType<{ children: React.ReactNode }>;
+        /** Inbound call panel, unread SMS: mounted inside the page frame. */
+        panels: React.ReactNode;
+    };
 }
 
 type SdrCallbackAlert = {
@@ -55,16 +63,18 @@ function InnerLayout({
     children,
     allowedRoles,
     customNavigation,
+    phone,
 }: AppLayoutShellProps) {
     const brand = useBrand();
     const { data: session, status } = useSession();
+    const mounted = useMounted();
     const router = useRouter();
     const pathname = usePathname();
     const { isCollapsed, searchOpen, openSearch, closeSearch } = useSidebar();
 
     const userRole = session?.user?.role as UserRole | undefined;
     const roleConfig = userRole ? ROLE_CONFIG[userRole] : null;
-    const isSdrArea = userRole === UserRole.SDR && pathname.startsWith("/sdr");
+    const isSdrArea = userRole === "SDR" && pathname.startsWith("/sdr");
     // SDR, booker and BD work in their own shell: a 64 px rail, no shared top bar.
     const sdrShell =
         !!userRole && (["SDR", "BUSINESS_DEVELOPER", "BOOKER"] as string[]).includes(userRole) && pathname.startsWith("/sdr");
@@ -72,6 +82,10 @@ function InnerLayout({
     const [railOpen, setRailOpen] = useSdrRailOpen();
     const dailyReport = useSdrDailyReport(isSdrArea);
     const [callbackAlert, setCallbackAlert] = useState<SdrCallbackAlert | null>(null);
+    // SDR shell: never forced open; the rail and the cockpit's « Votre journée » card insist instead.
+    const reportOpen = (sdrShell ? dailyReport.openedByUser : dailyReport.isOpen) && !callbackAlert;
+    const reportOpened = useOpenedOnce(reportOpen);
+    const searchOpened = useOpenedOnce(searchOpen);
 
     useEffect(() => {
         if (status === "loading") return;
@@ -98,12 +112,17 @@ function InnerLayout({
 
         const checkDueCallbacks = async () => {
             try {
-                const res = await fetch("/api/sdr/callbacks?limit=500", { cache: "no-store" });
+                // Only the callbacks due in the last ten minutes: the rest of the list is not needed here.
+                const now = Date.now();
+                const recentWindowMs = 10 * 60 * 1000;
+                const due = new URLSearchParams({
+                    dateFrom: new Date(now - recentWindowMs).toISOString(),
+                    dateTo: new Date(now).toISOString(),
+                });
+                const res = await fetch(`/api/sdr/callbacks?${due}`, { cache: "no-store" });
                 const json = await res.json();
                 if (!res.ok || !json.success || !Array.isArray(json.data) || cancelled) return;
 
-                const now = Date.now();
-                const recentWindowMs = 10 * 60 * 1000;
                 const dueCallbacks = (json.data as SdrCallbackAlert[])
                     .filter((callback) => {
                         if (!callback.callbackDate) return false;
@@ -148,7 +167,7 @@ function InnerLayout({
         };
     }, [isSdrArea]);
 
-    if (status === "loading" || !session) {
+    if (!mounted || status === "loading" || !session) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-surface-2">
                 <div className="flex flex-col items-center gap-3">
@@ -236,15 +255,11 @@ function InnerLayout({
     const currentPage = pageLabels[rawPage?.toLowerCase()] || rawPage;
 
     // « Nouveautés » are for the agency's team, never for its clients.
-    const seesChangelog = !!userRole && userRole !== UserRole.CLIENT && userRole !== UserRole.COMMERCIAL;
+    const seesChangelog = !!userRole && userRole !== "CLIENT" && userRole !== "COMMERCIAL";
 
     const layout = (
         <div className={cn("cp-layout", pathname.startsWith("/sdr") && "sdr-studio")}>
-            <GlobalSearchModal
-                open={searchOpen}
-                onClose={closeSearch}
-                navigation={navigation}
-            />
+            {searchOpened && <GlobalSearchModal open={searchOpen} onClose={closeSearch} navigation={navigation} />}
             {sdrShell ? (
                 <SdrRail
                     open={railOpen}
@@ -322,8 +337,8 @@ function InnerLayout({
                                 {dailyReport.submitted ? "Retour du jour envoyé" : "Retour journée"}
                             </button>
                         )}
-                        {userRole === UserRole.MANAGER && pathname.startsWith("/manager") && <TutorialLauncher />}
-                        {userRole === UserRole.MANAGER && <TodayTasksMenu />}
+                        {userRole === "MANAGER" && pathname.startsWith("/manager") && <TutorialLauncher />}
+                        {userRole === "MANAGER" && <TodayTasksMenu />}
                         <button
                             type="button"
                             onClick={() => router.refresh()}
@@ -357,14 +372,15 @@ function InnerLayout({
                     </div>
                 )}
 
-                <DailyReportModal
-                    // SDR shell: never forced open; the rail and the cockpit's « Votre journée » card insist instead.
-                    isOpen={(sdrShell ? dailyReport.openedByUser : dailyReport.isOpen) && !callbackAlert}
-                    blocking={sdrShell ? false : dailyReport.mustFill}
-                    onClose={dailyReport.close}
-                    status={dailyReport.status}
-                    onSubmitted={dailyReport.markSubmitted}
-                />
+                {reportOpened && (
+                    <DailyReportModal
+                        isOpen={reportOpen}
+                        blocking={sdrShell ? false : dailyReport.mustFill}
+                        onClose={dailyReport.close}
+                        status={dailyReport.status}
+                        onSubmitted={dailyReport.markSubmitted}
+                    />
+                )}
 
                 <Modal
                     isOpen={!!callbackAlert}
@@ -438,8 +454,7 @@ function InnerLayout({
                     )}
                 </Modal>
 
-                <IncomingCallPanel />
-                <SmsDockItem />
+                {phone?.panels}
             </main>
             {/* Mode Focus lists the shortcuts in its own rail. */}
             {/* In the SDR shell the rail shows the dock's buttons. */}
@@ -450,14 +465,15 @@ function InnerLayout({
 }
 
 export function AppLayoutShell(props: AppLayoutShellProps) {
+    const Phone = props.phone?.Provider ?? React.Fragment;
     return (
         <SidebarProvider>
             <PermissionProvider>
-                <SoftphoneProvider>
+                <Phone>
                     <FloatingDockProvider>
                         <InnerLayout {...props} />
                     </FloatingDockProvider>
-                </SoftphoneProvider>
+                </Phone>
             </PermissionProvider>
         </SidebarProvider>
     );

@@ -32,6 +32,9 @@ import { ProspectionExportModal } from "@/components/prospection/ProspectionExpo
 import type { ExportPreview } from "@/lib/prospection-export/workbook";
 import { boardEntry, sortBoard, type MissionPulseRow } from "@/lib/missions/board";
 import { isReached, statusFamily } from "@/lib/workspace/status-family";
+import type { LiveTableAnswer } from "@/lib/actions/live-table";
+import { mergeLiveRows } from "@/lib/actions/live-table-merge";
+import { pollWhileVisible } from "@/lib/poll-while-visible";
 import { StatusDistribution } from "@/components/calls/StatusDistribution";
 import { StatusPill } from "@/components/workspace/StatusPill";
 import { useWorkspaceKeys } from "@/components/workspace/useWorkspaceKeys";
@@ -70,7 +73,6 @@ interface ActionRecord {
     note?: string;
     callSummary?: string | null;
     callTranscription?: string | null;
-    callRecordingUrl?: string | null;
     duration?: number;
     createdAt: string;
     callbackDate?: string | null;
@@ -324,12 +326,27 @@ function Prospection() {
         if (!dataKey) return;
         const [mid, list] = dataKey.split("|");
         const ctrl = new AbortController();
+        // The first answer holds every row, the next ones only what changed (lib/actions/live-table).
+        let server: { version: string; rows: ActionRecord[] } | null = null;
         const load = (silent: boolean) =>
-            fetch(`/api/actions?missionId=${mid}&limit=2000${list ? `&listId=${encodeURIComponent(list)}` : ""}`, { signal: ctrl.signal })
+            fetch(
+                `/api/actions?view=table&missionId=${mid}&limit=2000${list ? `&listId=${encodeURIComponent(list)}` : ""}${server ? `&known=${server.version}` : ""}`,
+                { signal: ctrl.signal },
+            )
                 .then((r) => r.json())
                 .then((j) => {
                     if (ctrl.signal.aborted || !j?.success) return;
-                    const next: ActionRecord[] = (j.data || []).map(withSearchKey);
+                    const answer = j.data as LiveTableAnswer<ActionRecord>;
+                    const unchanged = !answer.full && answer.changed.length === 0 && answer.removed.length === 0;
+                    const next: ActionRecord[] = answer.full
+                        ? answer.rows.map(withSearchKey)
+                        : mergeLiveRows(server?.rows ?? [], answer.changed.map(withSearchKey), answer.removed);
+                    server = { version: answer.version, rows: next };
+                    if (silent && unchanged) {
+                        setLastRefresh(new Date());
+                        setRefreshing(false);
+                        return;
+                    }
                     setLastRefresh(new Date());
                     setRefreshing(false);
                     const cur = loadedRef.current;
@@ -348,10 +365,10 @@ function Prospection() {
                     if (!ctrl.signal.aborted) setRefreshing(false);
                 });
         void load(false);
-        const t = setInterval(() => void load(true), LIVE_MS);
+        const stop = pollWhileVisible(() => void load(true), LIVE_MS);
         return () => {
             ctrl.abort();
-            clearInterval(t);
+            stop();
         };
     }, [dataKey, reload]);
 
@@ -387,10 +404,10 @@ function Prospection() {
                 })
                 .catch(() => {});
         void load();
-        const t = setInterval(() => void load(), LIVE_MS);
+        const stop = pollWhileVisible(() => void load(), LIVE_MS);
         return () => {
             ctrl.abort();
-            clearInterval(t);
+            stop();
         };
     }, [statsKey]);
 

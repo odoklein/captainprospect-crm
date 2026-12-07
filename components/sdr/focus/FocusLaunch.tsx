@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent 
 import { useQuery } from "@tanstack/react-query";
 import { Check, Crosshair, Mic, MicOff, Phone, Play, Rows3, Zap } from "@/components/icons";
 import { Kbd, SegmentedControl } from "@/components/ui";
-import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { useSoftphone } from "@/components/telephony/softphone-context";
 import { cleanLabel } from "@/lib/telephony/audio-prefs";
 import { cn } from "@/lib/utils";
 import { queueSummary, type QueueRowSummaryLike } from "@/lib/focus/focus";

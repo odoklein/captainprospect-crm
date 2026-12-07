@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Card, Badge, Button, DataTable, ConfirmModal, useToast } from "@/components/ui";
 import type { Column } from "@/components/ui/DataTable";
-import { CompanyDrawer, ContactDrawer } from "@/components/drawers";
 import dynamic from "next/dynamic";
 import {
     ArrowLeft,
@@ -27,6 +26,8 @@ import Link from "next/link";
 import { ProspectionHealthPanel } from "@/components/lists/ProspectionHealthPanel";
 import { ExclusionBadge } from "@/components/exclusions/ExclusionBadge";
 
+const CompanyDrawer = dynamic(() => import("@/components/drawers/CompanyDrawer").then((m) => ({ default: m.CompanyDrawer })), { ssr: false });
+const ContactDrawer = dynamic(() => import("@/components/drawers/ContactDrawer").then((m) => ({ default: m.ContactDrawer })), { ssr: false });
 const UnifiedActionDrawer = dynamic(
     () => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })),
     { ssr: false }

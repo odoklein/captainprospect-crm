@@ -12,7 +12,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, MessageSquarePlus, MessageSquareText, Phone, Search } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/components/incoming-calls/useIncomingCalls";
-import { useSoftphone } from "@/components/telephony/SoftphoneProvider";
+import { useSoftphone } from "@/components/telephony/softphone-context";
 import { SmsThread, type SmsMessageView } from "./SmsThread";
 
 interface ThreadSummary {

@@ -1,6 +1,6 @@
 "use client";
 
-import { AppLayoutShell } from "@/components/layout/AppLayoutShell";
+import { CallingAppShell } from "@/components/layout/CallingAppShell";
 import { SDR_NAV } from "@/lib/navigation/config";
 import { SdrSuggestionLauncher } from "@/components/sdr/SdrSuggestionLauncher";
 import { SdrPaceProvider } from "@/components/sdr/SdrPaceProvider";
@@ -11,14 +11,14 @@ export default function SDRLayout({ children }: { children: React.ReactNode }) {
         // The pace wraps the whole shell: the rail shows today's progress around its logo
         // from the same poller the pages read (one request a minute, not two).
         <SdrPaceProvider>
-            <AppLayoutShell
+            <CallingAppShell
                 allowedRoles={["SDR", "BUSINESS_DEVELOPER", "BOOKER"]}
                 customNavigation={SDR_NAV}
             >
                 {children}
                 <SdrSuggestionLauncher />
                 <SdrAssistantLauncher />
-            </AppLayoutShell>
+            </CallingAppShell>
         </SdrPaceProvider>
     );
 }

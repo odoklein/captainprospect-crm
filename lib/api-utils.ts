@@ -71,27 +71,19 @@ async function hasEffectivePermission(
     userId: string,
     userRole: string,
 ): Promise<boolean> {
-    const permission = await prisma.permission.findUnique({
-        where: { code: permissionCode },
-        select: { id: true },
-    });
-    if (!permission) return false;
-
-    // role default (RolePermission.granted)
-    const roleGranted = await prisma.rolePermission.findFirst({
-        where: {
-            role: userRole as any,
-            permissionId: permission.id,
-            granted: true,
-        },
-        select: { id: true },
-    });
-
-    // user override (UserPermission.granted)
-    const userOverride = await prisma.userPermission.findFirst({
-        where: { userId, permissionId: permission.id },
-        select: { granted: true },
-    });
+    // An unknown code matches neither row, so it is refused.
+    const [roleGranted, userOverride] = await Promise.all([
+        // role default (RolePermission.granted)
+        prisma.rolePermission.findFirst({
+            where: { role: userRole as any, permission: { code: permissionCode }, granted: true },
+            select: { id: true },
+        }),
+        // user override (UserPermission.granted)
+        prisma.userPermission.findFirst({
+            where: { userId, permission: { code: permissionCode } },
+            select: { granted: true },
+        }),
+    ]);
 
     if (userOverride) return userOverride.granted;
     return Boolean(roleGranted);

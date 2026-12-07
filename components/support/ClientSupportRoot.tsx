@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pollWhileVisible } from "@/lib/poll-while-visible";
 import { useSession } from "next-auth/react";
 import { SUP_LIGHT, SupportStyles } from "./supportStyles";
 import { ClientSupportPanel } from "./ClientSupportPanel";
@@ -17,6 +18,7 @@ import { supportApi } from "@/lib/support/api";
 import { OPEN_CLIENT_SUPPORT_EVENT } from "@/lib/support/events";
 
 const POLL_INTERVAL_MS = 15_000;
+const CLOSED_POLL_INTERVAL_MS = 30_000;
 const T = SUP_LIGHT;
 
 interface FabProps {
@@ -211,7 +213,7 @@ export default function ClientSupportRoot() {
     // Periodic polling
     useEffect(() => {
         if (!canRender) return;
-        const intervalId = window.setInterval(async () => {
+        return pollWhileVisible(async () => {
             const list = await fetchConversationsList();
             setConversations(list);
 
@@ -227,10 +229,9 @@ export default function ClientSupportRoot() {
                     setActiveConversation(fresh);
                 }
             }
-        }, POLL_INTERVAL_MS);
-
-        return () => window.clearInterval(intervalId);
-    }, [canRender, fetchConversationsList, fetchConversationDetail, markRead]);
+            // A closed panel only shows a badge: half a minute is enough. Open, it is a live conversation.
+        }, isOpen ? POLL_INTERVAL_MS : CLOSED_POLL_INTERVAL_MS);
+    }, [canRender, isOpen, fetchConversationsList, fetchConversationDetail, markRead]);
 
     // Select a conversation from list
     const handleSelectConversation = useCallback(

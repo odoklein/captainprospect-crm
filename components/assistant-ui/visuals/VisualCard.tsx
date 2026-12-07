@@ -13,7 +13,7 @@ import type { StoredVisual } from "@/lib/assistant/visuals/spec";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/shadcn/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/shadcn/tooltip";
-import { VisualView } from "./VisualView";
+import { VisualView } from "./LazyVisualView";
 
 export function IconButton({ label, onClick, children, active }: { label: string; onClick: () => void; children: ReactNode; active?: boolean }) {
     return (

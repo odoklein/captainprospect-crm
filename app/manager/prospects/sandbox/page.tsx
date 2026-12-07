@@ -10,7 +10,7 @@ import {
     CheckCircle,
     AlertCircle,
 } from "@/components/icons";
-import { ProspectPipelineStep, ProspectStatus } from "@prisma/client";
+import type { ProspectPipelineStep, ProspectStatus } from "@prisma/client";
 
 // ============================================
 // TEST LEAD TEMPLATES
@@ -59,8 +59,8 @@ export default function SandboxPage() {
     const [testLead, setTestLead] = useState<any>(TEST_LEAD_TEMPLATES[0].data);
     const [isProcessing, setIsProcessing] = useState(false);
     const [testResult, setTestResult] = useState<any>(null);
-    const [currentStep, setCurrentStep] = useState<ProspectPipelineStep>(ProspectPipelineStep.INTAKE);
-    const [status, setStatus] = useState<ProspectStatus>(ProspectStatus.PENDING);
+    const [currentStep, setCurrentStep] = useState<ProspectPipelineStep>("INTAKE");
+    const [status, setStatus] = useState<ProspectStatus>("PENDING");
     const [decisionLogs, setDecisionLogs] = useState<any[]>([]);
 
     // ============================================
@@ -78,8 +78,8 @@ export default function SandboxPage() {
     const handleTest = async () => {
         setIsProcessing(true);
         setTestResult(null);
-        setCurrentStep(ProspectPipelineStep.INTAKE);
-        setStatus(ProspectStatus.PENDING);
+        setCurrentStep("INTAKE");
+        setStatus("PENDING");
 
         try {
             // First, get or create a test source
@@ -150,8 +150,8 @@ export default function SandboxPage() {
     const handleReset = () => {
         setTestLead(TEST_LEAD_TEMPLATES[0].data);
         setTestResult(null);
-        setCurrentStep(ProspectPipelineStep.INTAKE);
-        setStatus(ProspectStatus.PENDING);
+        setCurrentStep("INTAKE");
+        setStatus("PENDING");
         setDecisionLogs([]);
     };
 
@@ -175,9 +175,9 @@ export default function SandboxPage() {
 
                     // If status is terminal (ACTIVATED, REJECTED, DUPLICATE), stop polling
                     if (
-                        profile.status === ProspectStatus.ACTIVATED ||
-                        profile.status === ProspectStatus.REJECTED ||
-                        profile.status === ProspectStatus.DUPLICATE
+                        profile.status === "ACTIVATED" ||
+                        profile.status === "REJECTED" ||
+                        profile.status === "DUPLICATE"
                     ) {
                         break;
                     }

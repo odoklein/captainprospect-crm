@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/shadcn/button";
 import { Kbd } from "@/components/ui/shadcn/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/shadcn/tooltip";
-import { VisualView } from "./VisualView";
+import { VisualView } from "./LazyVisualView";
 import { UnverifiedNote } from "./VisualCard";
 import { canExportPng, copyAsTable, downloadCsv, exportPng } from "./export";
 

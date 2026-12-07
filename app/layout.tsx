@@ -10,6 +10,7 @@ import { brandFontVariables } from "@/brand/fonts";
 import { BrandStyle } from "@/components/brand/BrandStyle";
 import { RuntimeConfigScript } from "@/components/runtime/RuntimeConfigScript";
 import { getPublicRuntimeConfig } from "@/lib/runtime-config/server";
+import { getInitialSession } from "@/lib/initial-session";
 import { getLicense } from "@/lib/license/server";
 import { isSuspended } from "@/lib/license/resolve";
 import { SuspendedBanner } from "@/components/license/SuspendedBanner";
@@ -48,9 +49,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   await connection();
-  const brand = await getBrand();
+  const [brand, license, session] = await Promise.all([getBrand(), getLicense(), getInitialSession()]);
   const runtimeConfig = getPublicRuntimeConfig(brand.appUrl);
-  const license = await getLicense();
   return (
     <html lang={brand.locale.lang} className={brandFontVariables} suppressHydrationWarning>
       <head>
@@ -59,7 +59,7 @@ export default async function RootLayout({
       </head>
       <body className="antialiased bg-canvas text-ink" suppressHydrationWarning>
         <BrandProvider brand={brand}>
-          <Providers>{children}</Providers>
+          <Providers session={session}>{children}</Providers>
         </BrandProvider>
         {isSuspended(license) && <SuspendedBanner reason={license.suspendedReason} />}
         {process.env.VERCEL === "1" && <Analytics />}

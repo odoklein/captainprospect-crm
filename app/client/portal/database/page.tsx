@@ -4,6 +4,7 @@ import {
     useCallback, useDeferredValue, useEffect, useMemo, useRef, useState,
     type CSSProperties, type ReactNode, type UIEvent,
 } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useToast } from "@/components/ui";
 import {
     Search, X, Download, ChevronUp, ChevronDown, Phone, Mail, Link2, Copy, Check,
@@ -604,9 +605,19 @@ const EMPTY_COUNTS = (): Record<PortalStage, number> =>
 
 export default function ClientPortalDatabasePage() {
     const { error: showError } = useToast();
-    const [data, setData] = useState<PortalDatabaseResponse | null>(null);
-    const [reloadKey, setReloadKey] = useState(0);
-    const [refreshing, setRefreshing] = useState(false);
+    const { data = null, error, isFetching: refreshing, refetch } = useQuery({
+        queryKey: ["client", "database"],
+        queryFn: async ({ signal }): Promise<PortalDatabaseResponse> => {
+            const res = await fetch("/api/client/database", { cache: "no-store", signal });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.error || "Impossible de charger la base de données");
+            return json.data;
+        },
+        // Opened again: the last state shows at once and refreshes behind.
+        refetchOnMount: "always",
+        refetchOnWindowFocus: false,
+        retry: 1,
+    });
 
     const [search, setSearch] = useState("");
     const deferredSearch = useDeferredValue(search);
@@ -635,22 +646,8 @@ export default function ClientPortalDatabasePage() {
 
     /* ── Data ── */
     useEffect(() => {
-        let cancelled = false;
-        (async () => {
-            try {
-                const res = await fetch("/api/client/database", { cache: "no-store" });
-                const json = await res.json();
-                if (cancelled) return;
-                if (json.success) setData(json.data);
-                else showError("Erreur", json.error || "Impossible de charger la base de données");
-            } catch {
-                if (!cancelled) showError("Erreur", "Impossible de charger la base de données");
-            } finally {
-                if (!cancelled) setRefreshing(false);
-            }
-        })();
-        return () => { cancelled = true; };
-    }, [showError, reloadKey]);
+        if (error) showError("Erreur", error instanceof TypeError ? "Impossible de charger la base de données" : error.message);
+    }, [error, showError]);
 
     useEffect(() => {
         if (!data) return;
@@ -659,10 +656,9 @@ export default function ClientPortalDatabasePage() {
     }, [data]);
 
     const refresh = () => {
-        setRefreshing(true);
         setTimelines({});
         loadedTimelines.current.clear();
-        setReloadKey((k) => k + 1);
+        void refetch();
     };
 
     const ensureTimeline = useCallback((id: string) => {

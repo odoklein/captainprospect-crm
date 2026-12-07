@@ -28,7 +28,7 @@ import {
     type IslandAction,
     type IslandExtra,
     type SoftphoneCall,
-} from "./SoftphoneProvider";
+} from "./softphone-context";
 import { AiSummaryView, useCallTranscript } from "./CallInsights";
 import { PostCallSuggestion } from "./PostCallSuggestion";
 

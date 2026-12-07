@@ -1069,6 +1069,7 @@ model SDRAssignment {
   createdAt DateTime @default(now())
 
   @@unique([missionId, sdrId])
+  @@index([sdrId])
 }
 
 model Campaign {
@@ -1765,6 +1766,9 @@ model Opportunity {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([contactId])
+  @@index([companyId])
 }
 
 // ============================================
@@ -2541,8 +2545,8 @@ model Notification {
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  @@index([userId])
-  @@index([isRead])
+  @@index([userId, createdAt])
+  @@index([userId, isRead])
 }
 
 // ============================================

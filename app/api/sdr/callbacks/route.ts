@@ -47,20 +47,22 @@ export async function GET(request: Request) {
         const isBooker = userRole === "BOOKER";
 
         // Missions assigned to current user (for SDR/BD). Bookers see all missions.
-        const assignedMissionIds = isBooker
-            ? []
-            : (
-                  await prisma.sDRAssignment.findMany({
+        const [assignments, teamLeadMissions] = await Promise.all([
+            isBooker
+                ? []
+                : prisma.sDRAssignment.findMany({
                       where: { sdrId: session.user.id },
                       select: { missionId: true },
+                  }),
+            // Missions where current user is team lead (teammates' callbacks, only with includeOthers)
+            includeOthers
+                ? prisma.mission.findMany({
+                      where: { teamLeadSdrId: session.user.id },
+                      select: { id: true },
                   })
-              ).map((a) => a.missionId);
-
-        // Missions where current user is team lead (can see all teammates' callbacks)
-        const teamLeadMissions = await prisma.mission.findMany({
-            where: { teamLeadSdrId: session.user.id },
-            select: { id: true },
-        });
+                : [],
+        ]);
+        const assignedMissionIds = assignments.map((a) => a.missionId);
         const teamLeadMissionIds = teamLeadMissions.map((m) => m.id);
 
         // Who and which missions — see lib/callbacks/pending.ts for what "pending" means.
