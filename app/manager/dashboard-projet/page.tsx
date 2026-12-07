@@ -489,7 +489,7 @@ export default function DashboardProjetPage() {
                         <LayoutDashboard className="w-6 h-6 text-white" />
                     </div>
                     <div>
-                        <h1 className="text-2xl font-bold text-slate-900">Dashboard Projet</h1>
+                        <h1 className="text-2xl font-bold text-slate-900">Staffing</h1>
                         <p className="text-sm text-slate-500 mt-0.5">Suivi client, jours contractés et affectation des bookers</p>
                     </div>
                 </div>

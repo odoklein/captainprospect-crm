@@ -3,7 +3,7 @@
 import { BoardDatePicker } from "@/components/ui/BoardDatePicker";
 import { DateInput } from "@/components/ui/DateInput";
 import { useEffect, useRef, useState } from "react";
-import { Modal, ModalFooter, ConfirmModal, ContextMenu, useContextMenu, useToast, Tabs } from "@/components/ui";
+import { Modal, ModalFooter, ConfirmModal, ContextMenu, useContextMenu, useToast, Tabs, SegmentedControl } from "@/components/ui";
 import dynamic from "next/dynamic";
 import { useOpenedOnce } from "@/lib/use-opened-once";
 import {
@@ -42,11 +42,13 @@ import {
     Maximize2,
     Minimize2,
     AlertTriangle,
+    UserCog,
 } from "@/components/icons";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ClientMissionBrief } from "@/components/onboarding/ClientMissionBrief";
 import { MissionBriefEditor } from "@/components/missions/brief/MissionBriefEditor";
+import { MissionPaceBanner } from "./MissionPaceBanner";
 import { AiMark } from "@/components/ui/AiMark";
 import { EditMissionDialog } from "./EditMissionDialog";
 import { ReadinessPanel } from "./ReadinessPanel";
@@ -87,6 +89,7 @@ interface Mission {
     portalVisibleAt?: string | null;
     startDate?: string;
     endDate?: string;
+    targetMeetings?: number | null;
     client?: {
         id: string;
         name: string;
@@ -544,7 +547,7 @@ function PropertyField({
     onSave,
 }: {
     label: string;
-    type: "date" | "select";
+    type: "date" | "select" | "number";
     value: string;
     display: string;
     options?: Array<{ value: string; label: string }>;
@@ -576,6 +579,19 @@ function PropertyField({
                             </option>
                         ))}
                     </select>
+                ) : type === "number" ? (
+                    <input
+                        autoFocus
+                        type="number"
+                        min={1}
+                        defaultValue={value}
+                        onBlur={(e) => commit(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
+                            if (e.key === "Escape") setEditing(false);
+                        }}
+                        className="w-20 rounded-md border border-primary-300 bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none ring-2 ring-primary-500/20"
+                    />
                 ) : (
                     <BoardDatePicker
                         mode="date"
@@ -2038,6 +2054,19 @@ export function MissionWorkspace({
                         }}
                     />
                     <PropertyField
+                        label="RDV visés"
+                        type="number"
+                        value={mission.targetMeetings ? String(mission.targetMeetings) : ""}
+                        display={mission.targetMeetings ? String(mission.targetMeetings) : "À définir"}
+                        onSave={async (next) => {
+                            const parsed = Number(next);
+                            await saveMissionField(
+                                { targetMeetings: next && Number.isInteger(parsed) && parsed > 0 ? parsed : null },
+                                "Objectif de RDV",
+                            );
+                        }}
+                    />
+                    <PropertyField
                         label="Commercial"
                         type="select"
                         value={mission.defaultInterlocuteur?.id ?? ""}
@@ -2127,14 +2156,14 @@ export function MissionWorkspace({
             {/* TABS NAVIGATION */}
             <div className="mt-6 border-b border-slate-200">
                 <Tabs
-                    activeTab={activeTab}
+                    // The two strategy editors share one tab; the switch inside it picks the editor.
+                    activeTab={activeTab === "strategy" ? "strategies" : activeTab}
                     onTabChange={onTabChange}
                     tabs={[
-                        { id: "general", label: "Général", icon: <Activity className="w-4 h-4" /> },
-                        { id: "equipe", label: "Équipe & campagnes", icon: <Users className="w-4 h-4" /> },
-                        { id: "strategies", label: "Stratégies par liste", icon: <Target className="w-4 h-4" /> },
-                        { id: "strategy", label: "Stratégie & Scripts (avancé)", icon: <FileText className="w-4 h-4" /> },
-                        { id: "audience", label: "BDD", icon: <Users className="w-4 h-4" /> },
+                        { id: "general", label: "Pilotage", icon: <Activity className="w-4 h-4" /> },
+                        { id: "audience", label: "Bases", icon: <Users className="w-4 h-4" /> },
+                        { id: "strategies", label: "Stratégie & scripts", icon: <Target className="w-4 h-4" /> },
+                        { id: "equipe", label: "Équipe & campagnes", icon: <UserCog className="w-4 h-4" /> },
                         { id: "feedback", label: "Avis SDR", icon: <MessageSquare className="w-4 h-4" /> },
                         { id: "reglages", label: "Réglages", icon: <ShieldCheck className="w-4 h-4" /> },
                     ]}
@@ -2145,8 +2174,27 @@ export function MissionWorkspace({
             <div className="mt-8">
                 {activeTab === "general" && (
                     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
-                        {/* Brief for the SDRs — first thing on the mission, read on their calling page */}
-                        <MissionBriefEditor missionId={mission.id} />
+                        {/* Pace against the RDV target and the one thing to do now */}
+                        {(mission.status === "ACTIVE" || mission.status === "PAUSED" || mission.status === "DRAFT") && (
+                            <MissionPaceBanner
+                                status={mission.status}
+                                startDate={mission.startDate}
+                                endDate={mission.endDate}
+                                targetMeetings={mission.targetMeetings ?? null}
+                                meetings={mission.stats?.meetingsBooked ?? 0}
+                                sdrCount={mission.sdrAssignments.length}
+                                activeLists={mission.missionReadiness?.activeLists ?? 0}
+                                readyLists={mission.missionReadiness?.readyLists ?? 0}
+                                onAction={(kind) => {
+                                    if (kind === "assign") onTabChange("equipe");
+                                    else if (kind === "lists") onTabChange("audience");
+                                    else if (kind === "launch") onTabChange("strategies");
+                                    else if (kind === "resume") void changeStatus("ACTIVE");
+                                    else if (kind === "extend") setShowEditMissionDialog(true);
+                                }}
+                                onSaveTarget={(target) => saveMissionField({ targetMeetings: target }, "Objectif de RDV")}
+                            />
+                        )}
 
                         {/* KPI tiles: lifetime value, 30-day trend, change vs the 30 days before */}
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -2189,92 +2237,11 @@ export function MissionWorkspace({
                             />
                         </div>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        {/* Infos mission */}
-                            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-                                <h2 className="text-lg font-semibold text-slate-900 mb-4">Infos mission</h2>
-                                <dl className="space-y-3 text-sm">
-                                    <div>
-                                        <dt className="text-slate-500 font-medium">Canal</dt>
-                                        <dd className="text-slate-900 flex items-center gap-2 mt-0.5">
-                                            <ChannelIcon className="w-4 h-4 text-slate-500" />
-                                            {channel.label}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-slate-500 font-medium">Client</dt>
-                                        <dd className="text-slate-900 mt-0.5">{mission.client?.name ?? "—"}</dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-slate-500 font-medium">Commercial par défaut</dt>
-                                        <dd className="mt-1">
-                                            <select
-                                                className="w-full max-w-xs rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                                                value={mission.defaultInterlocuteur?.id ?? ""}
-                                                onChange={async (e) => {
-                                                    const value = e.target.value || null;
-                                                    try {
-                                                        const res = await fetch(`/api/missions/${mission.id}`, {
-                                                            method: "PUT",
-                                                            headers: { "Content-Type": "application/json" },
-                                                            body: JSON.stringify({ defaultInterlocuteurId: value }),
-                                                        });
-                                                        const json = await res.json();
-                                                        if (!json.success) {
-                                                            showError("Erreur", json.error || "Impossible de mettre à jour le commercial par défaut");
-                                                            return;
-                                                        }
-                                                        await fetchMission();
-                                                        success("Commercial mis à jour", "Le commercial par défaut de la mission a été mis à jour.");
-                                                    } catch (err) {
-                                                        console.error(err);
-                                                        showError("Erreur", "Impossible de mettre à jour le commercial par défaut");
-                                                    }
-                                                }}
-                                            >
-                                                <option value="">Aucun (par liste uniquement)</option>
-                                                {mission.client?.interlocuteurs?.map((it) => (
-                                                    <option key={it.id} value={it.id}>
-                                                        {it.firstName} {it.lastName}
-                                                        {it.title ? ` — ${it.title}` : ""}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-slate-500 font-medium">Début</dt>
-                                        <dd className="text-slate-900 mt-0.5">
-                                            {mission.startDate ? new Date(mission.startDate).toLocaleDateString("fr-FR") : "—"}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-slate-500 font-medium">Fin</dt>
-                                        <dd className="text-slate-900 mt-0.5">
-                                            {mission.endDate ? new Date(mission.endDate).toLocaleDateString("fr-FR") : "En cours"}
-                                        </dd>
-                                    </div>
-                                </dl>
-                            </div>
+                        {/* The SDR brief (read on their calling page) beside what configures the mission */}
+                        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+                            <MissionBriefEditor missionId={mission.id} />
 
-                            {/* Statuts et workflow */}
-                            <div className="space-y-6">
-                                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <Activity className="w-4 h-4 text-teal-500" />
-                                            <h3 className="text-sm font-semibold text-slate-900">Statuts et workflow</h3>
-                                        </div>
-                                        <button
-                                            onClick={() => setShowStatusWorkflowDrawer(true)}
-                                            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-teal-600 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors"
-                                        >
-                                            Gérer
-                                            <ChevronRight className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
-                                </div>
-
+                            <div className="space-y-4">
                                 {/* The mailbox the mission's SDRs write from — one click saves */}
                                 <MissionMailboxCard
                                     missionId={mission.id}
@@ -2282,8 +2249,35 @@ export function MissionWorkspace({
                                     sdrCount={mission.sdrAssignments.length}
                                     onChange={(id) => setMission((prev) => (prev ? { ...prev, defaultMailboxId: id } : prev))}
                                 />
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowStatusWorkflowDrawer(true)}
+                                    className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition-colors hover:bg-slate-50"
+                                >
+                                    <span className="flex items-center gap-2.5 text-sm font-semibold text-slate-900">
+                                        <Activity className="h-4 w-4 text-teal-500" aria-hidden />
+                                        Statuts et workflow
+                                    </span>
+                                    <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
+                                </button>
                             </div>
                         </div>
+                    </div>
+                )}
+
+                {(activeTab === "strategies" || activeTab === "strategy") && (
+                    <div className="mb-5">
+                        <SegmentedControl
+                            ariaLabel="Mode d’édition de la stratégie"
+                            size="sm"
+                            value={activeTab === "strategy" ? "strategy" : "strategies"}
+                            onChange={onTabChange}
+                            options={[
+                                { value: "strategies", label: "Par liste" },
+                                { value: "strategy", label: "Éditeur avancé" },
+                            ]}
+                        />
                     </div>
                 )}
 

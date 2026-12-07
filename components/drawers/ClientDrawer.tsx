@@ -13,6 +13,7 @@ import {
     Modal,
     DatePicker,
     DrawerHeader,
+    SegmentedControl,
 } from "@/components/ui";
 import { CLIENTS_QUERY_KEY, clientDetailQueryKey } from "@/lib/query-keys";
 import {
@@ -27,11 +28,15 @@ import {
     PopoverPanel,
 } from "./_inline/InlineField";
 import { ClientCalCredentials } from "./_sections/ClientCalCredentials";
+import dynamic from "next/dynamic";
 import { MissionWorkspace } from "@/components/missions/MissionWorkspace";
+import { ClientAnalyticsPanel } from "./_sections/ClientAnalyticsPanel";
+import { ReachInboxWorkspace } from "@/components/emailing/ReachInboxWorkspace";
 import { OnboardingChecklist, onboardingChecklistKey } from "@/components/onboarding/OnboardingChecklist";
 import { AccessLinksCard } from "@/components/onboarding/AccessLinksCard";
 import { ClientOnboardingLinkCard } from "@/components/onboarding/ClientOnboardingLinkCard";
 import { WeeklyBilanModal } from "@/components/reporting/WeeklyBilanModal";
+import { WeeklyBilanFromUrl } from "@/components/reporting/WeeklyBilanFromUrl";
 import type { ChecklistView } from "@/lib/onboarding/checklist-service";
 import { NewMissionDialog } from "@/components/missions/NewMissionDialog";
 import { DailyReportBody, type DailyReportLike } from "@/components/sdr/DailyReportView";
@@ -45,7 +50,6 @@ import {
     Phone,
     Briefcase,
     Copy,
-    X,
     Target,
     Users,
     Link as LinkIcon,
@@ -79,11 +83,29 @@ import {
     Ban,
     RefreshCw,
     Receipt,
-    ChevronUp,
-    Mic,
-    ListChecks,
+    ChevronLeft,
+    Loader2,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+
+// Full session management (create, edit, tasks, e-mail summary, projects).
+// Loaded when the Suivi tab is opened on it: it is large.
+const ClientSessionsPanel = dynamic(
+    () =>
+        import("@/components/manager/ClientSessionsWorkspace").then((m) => ({
+            default: function ClientSessionsPanel({ clientId }: { clientId: string }) {
+                return <m.ClientSessionsWorkspace clientId={clientId} />;
+            },
+        })),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="flex justify-center py-16">
+                <Loader2 className="h-6 w-6 animate-spin text-primary-500" aria-label="Chargement des sessions" />
+            </div>
+        ),
+    },
+);
 
 // ============================================================================
 // TYPES
@@ -115,6 +137,8 @@ interface MissionLite {
     objective?: string | null;
     status: MissionStatusValue;
     createdAt?: string;
+    startDate?: string | null;
+    endDate?: string | null;
     channel?: string | null;
     _count?: { campaigns?: number; lists?: number; sdrAssignments?: number };
     campaigns?: Array<{ id: string; name: string; icp?: string | null }>;
@@ -234,11 +258,33 @@ interface ClientDrawerProps {
     onMissionTabChange?: (tab: string) => void;
     /** Tab to open on, e.g. from `?espace=sessions` links (RDV feedback). */
     initialTab?: string | null;
+    /** Previous / next client of the list the manager is going through. */
+    nav?: { index: number; total: number; onPrev?: () => void; onNext?: () => void };
 }
 
-type TabId = "apercu" | "missions" | "onboarding" | "acces" | "activite" | "avis-sdr" | "sessions";
-const TAB_IDS: readonly TabId[] = ["apercu", "missions", "onboarding", "acces", "activite", "avis-sdr", "sessions"];
-const isTabId = (v: string | null | undefined): v is TabId => !!v && (TAB_IDS as readonly string[]).includes(v);
+// Four tabs. The old names keep working in links (`?espace=sessions` from the RDV
+// feedback, e-mails, bookmarks): they land on the tab and view that replaced them.
+type TabId = "missions" | "suivi" | "acces" | "fiche";
+type SuiviView = "sessions" | "activite" | "avis" | "performance";
+const TAB_IDS: readonly TabId[] = ["missions", "suivi", "acces", "fiche"];
+const SUIVI_VIEWS: readonly SuiviView[] = ["sessions", "activite", "avis", "performance"];
+
+function resolveTab(value: string | null | undefined): { tab: TabId; view: SuiviView } {
+    const legacy: Record<string, { tab: TabId; view: SuiviView }> = {
+        apercu: { tab: "fiche", view: "sessions" },
+        onboarding: { tab: "fiche", view: "sessions" },
+        sessions: { tab: "suivi", view: "sessions" },
+        activite: { tab: "suivi", view: "activite" },
+        "avis-sdr": { tab: "suivi", view: "avis" },
+        analytics: { tab: "suivi", view: "performance" },
+    };
+    if (!value) return { tab: "missions", view: "sessions" };
+    if (legacy[value]) return legacy[value];
+    if ((TAB_IDS as readonly string[]).includes(value)) return { tab: value as TabId, view: "sessions" };
+    const [tab, view] = value.split(".");
+    if (tab === "suivi" && (SUIVI_VIEWS as readonly string[]).includes(view)) return { tab: "suivi", view: view as SuiviView };
+    return { tab: "missions", view: "sessions" };
+}
 
 const DRAWER_EXPANDED_KEY = "cp:clientDrawerExpanded";
 
@@ -260,29 +306,6 @@ interface ClientSessionLite {
     summaryEmail?: string | null;
     tasks?: ClientSessionTask[];
 }
-
-// Same palette as the client portal, so a CR looks the same to the
-// manager and to the client reading it in their portal.
-const SESSION_TYPE_COLORS: Record<string, string> = {
-    "Kick-Off": "bg-primary-100 text-primary-700 border-primary-200",
-    "Onboarding": "bg-emerald-100 text-emerald-700 border-emerald-200",
-    "Validation": "bg-pink-100 text-pink-700 border-pink-200",
-    "Reporting": "bg-amber-100 text-amber-700 border-amber-200",
-    "Suivi": "bg-slate-100 text-slate-600 border-slate-200",
-    "Autre": "bg-accent-100 text-accent-700 border-accent-200",
-};
-const SESSION_ROLE_BADGE: Record<string, { color: string; bg: string; label: string }> = {
-    SDR: { color: "#10B981", bg: "rgba(16,185,129,0.1)", label: "SDR" },
-    MANAGER: { color: "#F59E0B", bg: "rgba(245,158,11,0.1)", label: "Manager" },
-    DEV: { color: "#3B82F6", bg: "rgba(59,130,246,0.1)", label: "Dev" },
-    ALWAYS: { color: "#8B5CF6", bg: "rgba(139,92,246,0.1)", label: "Tous" },
-};
-const SESSION_PRIORITY_INDICATOR: Record<string, { color: string; label: string }> = {
-    URGENT: { color: "#EF4444", label: "↑↑" },
-    HIGH: { color: "#F59E0B", label: "↑" },
-    MEDIUM: { color: "#3B82F6", label: "→" },
-    LOW: { color: "#6B7280", label: "↓" },
-};
 
 // ============================================================================
 // HELPERS
@@ -469,6 +492,44 @@ function StatPill({
 }
 
 // ============================================================================
+// VITAL (client header strip: a figure and its label, no box)
+// ============================================================================
+
+function Vital({
+    label,
+    children,
+    hint,
+    tone,
+}: {
+    label: string;
+    children: ReactNode;
+    hint?: ReactNode;
+    tone?: "warn" | "bad";
+}) {
+    return (
+        <div className="min-w-[104px]">
+            <p className="text-[11px] font-medium text-slate-500">{label}</p>
+            <p
+                className={cn(
+                    "mt-0.5 text-lg font-semibold leading-tight tabular-nums",
+                    tone === "bad" ? "text-red-600" : tone === "warn" ? "text-amber-600" : "text-slate-900",
+                )}
+            >
+                {children}
+            </p>
+            {hint && <div className="mt-1 text-[11px] text-slate-400">{hint}</div>}
+        </div>
+    );
+}
+
+/** Whole days from now to a date; negative once it is past. */
+function daysUntil(date: string): number {
+    return Math.ceil((new Date(date).getTime() - Date.now()) / 86_400_000);
+}
+
+const MISSION_ORDER: Record<MissionStatusValue, number> = { ACTIVE: 0, PAUSED: 1, DRAFT: 2, COMPLETED: 3, ARCHIVED: 4 };
+
+// ============================================================================
 // MAIN
 // ============================================================================
 
@@ -483,12 +544,17 @@ export function ClientDrawer({
     missionTab,
     onMissionTabChange,
     initialTab,
+    nav,
 }: ClientDrawerProps) {
     const queryClient = useQueryClient();
     const { success, error: showError } = useToast();
 
-    const startTab: TabId = isTabId(initialTab) ? initialTab : "apercu";
+    const start = resolveTab(initialTab);
+    const startTab: TabId = start.tab;
     const [activeTab, setActiveTab] = useState<TabId>(startTab);
+    const [suiviView, setSuiviView] = useState<SuiviView>(start.view);
+    const [showClosedMissions, setShowClosedMissions] = useState(false);
+    const [showOnboarding, setShowOnboarding] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [scriptModalMission, setScriptModalMission] = useState<MissionLite | null>(null);
@@ -561,7 +627,7 @@ export function ClientDrawer({
     };
 
     // React Query: full client detail
-    const { data: clientDetail } = useQuery({
+    const { data: clientDetail, isLoading: detailLoading } = useQuery({
         queryKey: clientDetailQueryKey(client?.id ?? null),
         queryFn: () => fetchClientDetail(client!.id),
         enabled: isOpen && !!client?.id,
@@ -589,9 +655,7 @@ export function ClientDrawer({
     });
 
     // Sessions & CRs (compact read-only view)
-    const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
     const [bilanOpen, setBilanOpen] = useState(false);
-    const [sessionCrTab, setSessionCrTab] = useState<"cr" | "email">("cr");
     const { data: sessions = [] } = useQuery<ClientSessionLite[]>({
         queryKey: ["client-sessions", client?.id],
         queryFn: async () => {
@@ -604,8 +668,26 @@ export function ClientDrawer({
 
     // Reset tab when switching clients
     useEffect(() => {
-        if (client) setActiveTab(startTab);
+        if (client) {
+            setActiveTab(startTab);
+            setSuiviView(start.view);
+            setShowClosedMissions(false);
+        }
     }, [client?.id]);
+
+    // `[` and `]` go to the previous / next client while no field has the focus.
+    useEffect(() => {
+        if (!isOpen || !nav) return;
+        const onKey = (event: KeyboardEvent) => {
+            const target = event.target as HTMLElement | null;
+            if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+            if (event.metaKey || event.ctrlKey || event.altKey) return;
+            if (event.key === "[") nav.onPrev?.();
+            if (event.key === "]") nav.onNext?.();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [isOpen, nav]);
 
     // ─── save helper (single-field PATCH) ────────────────────────────────────
     const saveField = async (patch: Record<string, unknown>) => {
@@ -734,6 +816,33 @@ export function ClientDrawer({
         }
     };
 
+    // What the manager reads first: this month's pace and the next deadline.
+    const workedDays = production?.workedCallDays ?? production?.executedDays ?? 0;
+    const plannedDays = production?.plannedMonthDays ?? null;
+    const paceBarPct = plannedDays && plannedDays > 0 ? Math.min(100, Math.round((workedDays / plannedDays) * 100)) : 0;
+    const nextMissionEnd = missions
+        .filter((m) => m.status === "ACTIVE" && m.endDate)
+        .map((m) => ({ mission: m, days: daysUntil(m.endDate as string) }))
+        .sort((a, b) => a.days - b.days)[0] ?? null;
+    const onboardingTotal = onboardingChecklist?.progress.total ?? 0;
+    const onboardingDoneCount = onboardingChecklist?.progress.done ?? 0;
+    const onboardingComplete = onboardingTotal > 0 && onboardingDoneCount >= onboardingTotal;
+
+    const changeMissionStatus = async (mission: MissionLite, next: MissionStatusValue) => {
+        const res = await fetch(`/api/missions/${mission.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: next }),
+        });
+        const json = await res.json();
+        if (!json.success) {
+            showError("Erreur", json.error || "Changement de statut refusé");
+            throw new Error(json.error);
+        }
+        success("Statut mis à jour", MISSION_STATUS_CONFIG[next].label);
+        queryClient.invalidateQueries({ queryKey: clientDetailQueryKey(client.id) });
+    };
+
     // ───────────────────────────────────────────────────────────────────────
     // HEADER (hero)
     // ───────────────────────────────────────────────────────────────────────
@@ -797,6 +906,33 @@ export function ClientDrawer({
             </div>
             </>}
             right={<>
+            {nav && nav.total > 1 && (
+                <div className="mr-1 flex items-center gap-0.5" role="group" aria-label="Parcourir les clients">
+                    <button
+                        type="button"
+                        onClick={nav.onPrev}
+                        disabled={!nav.onPrev}
+                        aria-label="Client précédent"
+                        title="Client précédent ( [ )"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30"
+                    >
+                        <ChevronLeft className="h-4 w-4" aria-hidden />
+                    </button>
+                    <span className="px-1 text-xs tabular-nums text-slate-500" aria-live="polite">
+                        {nav.index + 1} / {nav.total}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={nav.onNext}
+                        disabled={!nav.onNext}
+                        aria-label="Client suivant"
+                        title="Client suivant ( ] )"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30"
+                    >
+                        <ChevronRight className="h-4 w-4" aria-hidden />
+                    </button>
+                </div>
+            )}
             {/* Overflow menu */}
             <button
                 ref={moreBtnRef}
@@ -809,11 +945,11 @@ export function ClientDrawer({
             <PopoverPanel open={moreOpen} onClose={() => setMoreOpen(false)} anchor={moreBtnRef} width={200} align="end">
                 <div className="py-1">
                     <Link
-                        href={`/manager/clients/${client.id}`}
+                        href="/manager/billing/clients"
                         className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
                     >
-                        <ExternalLink className="w-4 h-4 text-slate-400" />
-                        Page détaillée
+                        <Receipt className="w-4 h-4 text-slate-400" />
+                        Coordonnées de facturation
                     </Link>
                     <div className="border-t border-slate-100 my-1" />
                     <button
@@ -836,8 +972,34 @@ export function ClientDrawer({
     // TAB: APERÇU
     // ───────────────────────────────────────────────────────────────────────
 
+    const OnboardingSection =
+        onboardingComplete && !showOnboarding ? (
+            <button
+                type="button"
+                onClick={() => setShowOnboarding(true)}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-left transition-colors hover:bg-slate-50"
+            >
+                <span className="flex items-center gap-2.5 text-sm font-medium text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" aria-hidden />
+                    Onboarding terminé ({onboardingDoneCount}/{onboardingTotal})
+                </span>
+                <span className="flex items-center gap-1 text-xs font-medium text-slate-500">
+                    Afficher <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                </span>
+            </button>
+        ) : (
+            <div className="space-y-4">
+                <ClientOnboardingLinkCard clientId={client.id} />
+                <OnboardingChecklist clientId={client.id} />
+                <AccessLinksCard clientId={client.id} />
+            </div>
+        );
+
     const OverviewTab = (
         <div className="space-y-5">
+            {/* Onboarding stays on top until it is finished, then sinks to the bottom */}
+            {!onboardingComplete && OnboardingSection}
+
             {/* Informations de base */}
             <SectionCard title="Informations de base" icon={<Building2 className="w-3.5 h-3.5" />}>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3">
@@ -1000,6 +1162,8 @@ export function ClientDrawer({
                     valueClassName="!whitespace-pre-wrap !text-slate-700 !font-normal leading-relaxed"
                 />
             </SectionCard>
+
+            {onboardingComplete && OnboardingSection}
         </div>
     );
 
@@ -1007,64 +1171,106 @@ export function ClientDrawer({
     // TAB: MISSIONS
     // ───────────────────────────────────────────────────────────────────────
 
-    const MissionsTab = (
-        <div className="space-y-4">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h3 className="text-base font-bold text-slate-900">Missions</h3>
-                    <p className="text-sm text-slate-500 mt-0.5">
-                        {missions.length} mission{missions.length > 1 ? "s" : ""} · {activeMissionsCount} active
-                        {activeMissionsCount > 1 ? "s" : ""}
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setShowNewMission(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium transition-colors"
-                >
-                    <Plus className="w-4 h-4" /> Nouvelle mission
-                </button>
-            </div>
+    const orderedMissions = [...missions].sort((a, b) => MISSION_ORDER[a.status] - MISSION_ORDER[b.status]);
+    const liveMissions = orderedMissions.filter((m) => m.status !== "COMPLETED" && m.status !== "ARCHIVED");
+    const closedMissions = orderedMissions.filter((m) => m.status === "COMPLETED" || m.status === "ARCHIVED");
 
-            {missions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center">
-                    <div className="w-12 h-12 mx-auto rounded-xl bg-white border border-slate-200 flex items-center justify-center mb-3">
-                        <Target className="w-5 h-5 text-slate-400" />
+    const renderMissionRows = (list: MissionLite[]) => (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            {list.map((m, idx) => (
+                <MissionRow
+                    key={m.id}
+                    mission={m}
+                    isLast={idx === list.length - 1}
+                    onOpen={(tab) => openMission(m.id, tab)}
+                    onScriptClick={() => setScriptModalMission(m)}
+                    onStatusChange={(next) => changeMissionStatus(m, next)}
+                />
+            ))}
+        </div>
+    );
+
+    const MissionsTab = (
+        <div className="space-y-8">
+            <section className="space-y-4" aria-labelledby="client-missions-title">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 id="client-missions-title" className="text-base font-bold text-slate-900">Missions</h3>
+                        <p className="mt-0.5 text-sm text-slate-500">
+                            {detailLoading
+                                ? "Chargement…"
+                                : missions.length === 0
+                                ? "Aucune mission pour l’instant"
+                                : `${activeMissionsCount} active${activeMissionsCount > 1 ? "s" : ""} sur ${missions.length}`}
+                        </p>
                     </div>
-                    <p className="text-sm font-medium text-slate-700">Aucune mission</p>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Créez la première mission pour ce client.
-                    </p>
+                    <button
+                        type="button"
+                        onClick={() => setShowNewMission(true)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary-600 px-3.5 text-sm font-medium text-white transition-colors hover:bg-primary-500"
+                    >
+                        <Plus className="h-4 w-4" aria-hidden /> Nouvelle mission
+                    </button>
                 </div>
-            ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                    {missions.map((m, idx) => (
-                        <MissionRow
-                            key={m.id}
-                            mission={m}
-                            isLast={idx === missions.length - 1}
-                            onOpen={(tab) => openMission(m.id, tab)}
-                            onScriptClick={() => setScriptModalMission(m)}
-                            onStatusChange={async (next) => {
-                                const res = await fetch(`/api/missions/${m.id}`, {
-                                    method: "PATCH",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ status: next }),
-                                });
-                                const json = await res.json();
-                                if (!json.success) {
-                                    showError("Erreur", json.error || "Changement de statut refusé");
-                                    throw new Error(json.error);
-                                }
-                                success("Statut mis à jour", MISSION_STATUS_CONFIG[next].label);
-                                queryClient.invalidateQueries({
-                                    queryKey: clientDetailQueryKey(client.id),
-                                });
-                            }}
-                        />
-                    ))}
-                </div>
-            )}
+
+                {detailLoading ? (
+                    <div className="space-y-px overflow-hidden rounded-xl border border-slate-200 bg-white" aria-busy="true" aria-label="Chargement des missions">
+                        {[0, 1].map((i) => (
+                            <div key={i} className="flex items-center gap-4 px-5 py-4">
+                                <div className="h-10 w-10 animate-pulse rounded-xl bg-slate-100" />
+                                <div className="flex-1 space-y-2">
+                                    <div className="h-3.5 w-48 animate-pulse rounded bg-slate-100" />
+                                    <div className="h-3 w-72 animate-pulse rounded bg-slate-100" />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : missions.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
+                            <Target className="h-5 w-5 text-slate-400" aria-hidden />
+                        </div>
+                        <p className="text-sm font-medium text-slate-700">Ce client n’a pas encore de mission</p>
+                        <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+                            Une mission regroupe les bases à appeler, le script et l’équipe qui travaille pour ce client.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setShowNewMission(true)}
+                            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            <Plus className="h-4 w-4" aria-hidden /> Créer la première mission
+                        </button>
+                    </div>
+                ) : (
+                    <>
+                        {liveMissions.length > 0 ? (
+                            renderMissionRows(liveMissions)
+                        ) : (
+                            <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                                Aucune mission en cours.
+                            </p>
+                        )}
+                        {closedMissions.length > 0 && (
+                            <div className="space-y-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowClosedMissions((v) => !v)}
+                                    aria-expanded={showClosedMissions}
+                                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-800"
+                                >
+                                    <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", showClosedMissions && "rotate-90")} aria-hidden />
+                                    Terminées et archivées ({closedMissions.length})
+                                </button>
+                                {showClosedMissions && renderMissionRows(closedMissions)}
+                            </div>
+                        )}
+                    </>
+                )}
+            </section>
+
+            {/* E-mail campaigns linked to this client (ReachInbox) */}
+            <ReachInboxWorkspace variant="manager" clientId={client.id} />
         </div>
     );
 
@@ -1564,232 +1770,62 @@ export function ClientDrawer({
         </div>
     );
 
+    const SuiviTab = (
+        <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <SegmentedControl<SuiviView>
+                    ariaLabel="Vue du suivi"
+                    size="sm"
+                    value={suiviView}
+                    onChange={setSuiviView}
+                    options={[
+                        { value: "sessions", label: "Sessions & CR", count: sessions.length || undefined },
+                        { value: "activite", label: "Appels" },
+                        { value: "avis", label: "Avis SDR", count: sdrFeedback.length || undefined },
+                        { value: "performance", label: "Performance" },
+                    ]}
+                />
+                <button
+                    type="button"
+                    onClick={() => setBilanOpen(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-surface-2"
+                >
+                    <FileText className="h-3.5 w-3.5" aria-hidden /> Bilan de la semaine
+                </button>
+            </div>
+
+            {suiviView === "sessions" && <ClientSessionsPanel clientId={client.id} />}
+            {suiviView === "activite" && ActivityTab}
+            {suiviView === "avis" && SdrFeedbackTab}
+            {suiviView === "performance" && (
+                <ClientAnalyticsPanel clientId={client.id} missionIds={missions.map((m) => m.id)} />
+            )}
+
+            <WeeklyBilanModal
+                clientId={client.id}
+                clientName={client.name}
+                isOpen={bilanOpen}
+                onClose={() => setBilanOpen(false)}
+            />
+        </div>
+    );
+
     const tabDef = [
-        { id: "apercu", label: "Aperçu", icon: <Building2 className="w-3.5 h-3.5" /> },
         { id: "missions", label: "Missions", icon: <Target className="w-3.5 h-3.5" />, badge: missions.length || undefined },
-        {
-            id: "onboarding",
-            label: "Onboarding",
-            icon: <ListChecks className="w-3.5 h-3.5" />,
-            badge: onboardingChecklist?.progress.total
-                ? `${onboardingChecklist.progress.done}/${onboardingChecklist.progress.total}`
-                : undefined,
-        },
+        { id: "suivi", label: "Suivi", icon: <Activity className="w-3.5 h-3.5" /> },
         {
             id: "acces",
-            label: "Accès et interlocuteurs",
+            label: "Contacts & accès",
             icon: <ShieldCheck className="w-3.5 h-3.5" />,
             badge: (usersList.length + interlocuteurs.length) || undefined,
         },
-        { id: "activite", label: "Activité", icon: <Activity className="w-3.5 h-3.5" /> },
-        { id: "avis-sdr", label: "Avis SDR", icon: <MessageSquare className="w-3.5 h-3.5" />, badge: sdrFeedback.length || undefined },
-        { id: "sessions", label: "CR & Sessions", icon: <FileText className="w-3.5 h-3.5" />, badge: sessions.length || undefined },
+        {
+            id: "fiche",
+            label: "Fiche",
+            icon: <Building2 className="w-3.5 h-3.5" />,
+            badge: onboardingTotal > 0 && !onboardingComplete ? `${onboardingDoneCount}/${onboardingTotal}` : undefined,
+        },
     ];
-
-    const SessionsTab = (
-        <div className="space-y-3">
-            <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-900">CR & Sessions</h3>
-                {client && (
-                    <div className="flex items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={() => setBilanOpen(true)}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-surface-2"
-                    >
-                        <FileText className="w-3.5 h-3.5" aria-hidden /> Bilan de la semaine
-                    </button>
-                    <Link
-                        href={`/manager/clients/${client.id}?tab=sessions`}
-                        className="text-xs font-semibold text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
-                    >
-                        Gérer les sessions <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
-                    </div>
-                )}
-            </div>
-            {client && (
-                <WeeklyBilanModal
-                    clientId={client.id}
-                    clientName={client.name}
-                    isOpen={bilanOpen}
-                    onClose={() => setBilanOpen(false)}
-                />
-            )}
-            {sessions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center">
-                    <Mic className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-slate-700">Aucune session pour ce client</p>
-                </div>
-            ) : (
-                <div className="space-y-3">
-                    {sessions.map((s) => {
-                        const isExpanded = expandedSessionId === s.id;
-                        const tasks = s.tasks ?? [];
-                        const openTasks = tasks.filter((t) => !t.doneAt);
-                        const typeColor = SESSION_TYPE_COLORS[s.type] ?? SESSION_TYPE_COLORS["Autre"];
-                        const crExcerpt = s.crMarkdown
-                            ? s.crMarkdown.split("\n").find((l) => l && !l.startsWith("#"))?.slice(0, 100)
-                            : null;
-                        return (
-                            <div
-                                key={s.id}
-                                className="rounded-xl border border-slate-200 bg-white overflow-hidden hover:border-primary-200 transition-colors"
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        // Reset to the CR tab when opening a different session,
-                                        // otherwise the previous session's tab choice carries over.
-                                        setExpandedSessionId(isExpanded ? null : s.id);
-                                        if (!isExpanded) setSessionCrTab("cr");
-                                    }}
-                                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition-colors"
-                                >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <Badge className={cn("text-xs border shrink-0", typeColor)}>{s.type}</Badge>
-                                        <div className="min-w-0">
-                                            <p className="text-sm font-semibold text-slate-900">
-                                                Session du {new Date(s.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
-                                            </p>
-                                            {crExcerpt && (
-                                                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{crExcerpt}</p>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2.5 shrink-0">
-                                        {s.recordingUrl && (
-                                            <a
-                                                href={s.recordingUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                onClick={(e) => e.stopPropagation()}
-                                                className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
-                                            >
-                                                <Mic className="w-3.5 h-3.5" /> Enregistrement
-                                            </a>
-                                        )}
-                                        {openTasks.length > 0 && (
-                                            <Badge className="text-xs bg-amber-100 text-amber-700 border-amber-200">
-                                                {openTasks.length} tâche{openTasks.length > 1 ? "s" : ""}
-                                            </Badge>
-                                        )}
-                                        {isExpanded
-                                            ? <ChevronUp className="w-4 h-4 text-slate-400" />
-                                            : <ChevronDown className="w-4 h-4 text-slate-400" />}
-                                    </div>
-                                </button>
-
-                                {isExpanded && (
-                                    <div className="border-t border-slate-200">
-                                        <div className="flex border-b border-slate-200">
-                                            <button
-                                                type="button"
-                                                onClick={() => setSessionCrTab("cr")}
-                                                className={cn(
-                                                    "px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors",
-                                                    sessionCrTab === "cr"
-                                                        ? "border-primary-600 text-primary-600"
-                                                        : "border-transparent text-slate-500 hover:text-slate-900"
-                                                )}
-                                            >
-                                                Compte rendu
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setSessionCrTab("email")}
-                                                className={cn(
-                                                    "px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors",
-                                                    sessionCrTab === "email"
-                                                        ? "border-primary-600 text-primary-600"
-                                                        : "border-transparent text-slate-500 hover:text-slate-900"
-                                                )}
-                                            >
-                                                Mail de synthèse
-                                            </button>
-                                        </div>
-                                        <div className="p-4">
-                                            {sessionCrTab === "cr" && (
-                                                s.crMarkdown ? (
-                                                    <pre className="whitespace-pre-wrap text-sm text-slate-900 font-sans leading-relaxed">
-                                                        {s.crMarkdown}
-                                                    </pre>
-                                                ) : (
-                                                    <p className="text-sm text-slate-500 italic">Pas de CR disponible.</p>
-                                                )
-                                            )}
-                                            {sessionCrTab === "email" && (
-                                                s.summaryEmail ? (
-                                                    <div className="space-y-3">
-                                                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                                                            <pre className="whitespace-pre-wrap text-sm text-slate-900 font-sans leading-relaxed">
-                                                                {s.summaryEmail}
-                                                            </pre>
-                                                        </div>
-                                                        <Button
-                                                            variant="outline"
-                                                            size="sm"
-                                                            className="gap-2 rounded-xl"
-                                                            onClick={() => {
-                                                                navigator.clipboard.writeText(s.summaryEmail!);
-                                                                success("Copié", "Mail copié dans le presse-papier");
-                                                            }}
-                                                        >
-                                                            <Copy className="w-3.5 h-3.5" />
-                                                            Copier le mail
-                                                        </Button>
-                                                    </div>
-                                                ) : (
-                                                    <p className="text-sm text-slate-500 italic">Pas de mail de synthèse disponible.</p>
-                                                )
-                                            )}
-
-                                            {tasks.length > 0 && (
-                                                <div className="mt-5 pt-5 border-t border-slate-200">
-                                                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-                                                        Tâches d&apos;équipe
-                                                    </h4>
-                                                    <div className="space-y-2">
-                                                        {tasks.map((task) => {
-                                                            const roleBadge = SESSION_ROLE_BADGE[task.assigneeRole || "ALWAYS"] ?? SESSION_ROLE_BADGE.ALWAYS;
-                                                            const priorityInfo = SESSION_PRIORITY_INDICATOR[task.priority || "MEDIUM"] ?? SESSION_PRIORITY_INDICATOR.MEDIUM;
-                                                            return (
-                                                                <div key={task.id} className="flex items-center gap-3">
-                                                                    <div
-                                                                        className={cn(
-                                                                            "w-4 h-4 rounded-full border-2 shrink-0",
-                                                                            task.doneAt ? "bg-emerald-500 border-emerald-500" : "border-slate-300"
-                                                                        )}
-                                                                    />
-                                                                    <span className={cn("text-sm flex-1", task.doneAt ? "line-through text-slate-400" : "text-slate-900")}>
-                                                                        {task.label}
-                                                                    </span>
-                                                                    <span
-                                                                        className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-                                                                        style={{ color: roleBadge.color, background: roleBadge.bg }}
-                                                                    >
-                                                                        {roleBadge.label}
-                                                                    </span>
-                                                                    <span className="text-[10px] font-medium" style={{ color: priorityInfo.color }}>
-                                                                        {priorityInfo.label}
-                                                                    </span>
-                                                                    {task.assignee && <span className="text-xs text-slate-500">— {task.assignee}</span>}
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
 
     return (
         <>
@@ -1844,6 +1880,44 @@ export function ClientDrawer({
                     <div className="flex h-full flex-col">
                         {Header}
 
+                        {/* Vitals: pace of the month and the next deadline */}
+                        <div className="flex flex-wrap items-start gap-x-10 gap-y-4 border-b border-slate-100 bg-white px-6 py-4">
+                            <Vital
+                                label="Jours travaillés · mois"
+                                hint={
+                                    <div
+                                        className="h-1 w-28 overflow-hidden rounded-full bg-slate-100"
+                                        role="progressbar"
+                                        aria-valuemin={0}
+                                        aria-valuemax={100}
+                                        aria-valuenow={paceBarPct}
+                                        aria-label="Avancement du mois"
+                                    >
+                                        <div className="h-full rounded-full bg-primary-500" style={{ width: `${paceBarPct}%` }} />
+                                    </div>
+                                }
+                            >
+                                {detailLoading ? "—" : workedDays}
+                                <span className="font-normal text-slate-400"> / {detailLoading ? "—" : plannedDays ?? "—"}</span>
+                            </Vital>
+                            <Vital label="RDV · mois">{detailLoading ? "—" : production?.totalMeetings ?? 0}</Vital>
+                            <Vital label="Appels · mois">{detailLoading ? "—" : production?.totalCalls ?? 0}</Vital>
+                            <Vital
+                                label="Prochaine fin de mission"
+                                tone={nextMissionEnd ? (nextMissionEnd.days < 0 ? "bad" : nextMissionEnd.days <= 30 ? "warn" : undefined) : undefined}
+                                hint={nextMissionEnd ? <span className="block max-w-[200px] truncate">{nextMissionEnd.mission.name}</span> : undefined}
+                            >
+                                {nextMissionEnd
+                                    ? nextMissionEnd.days < 0
+                                        ? "Échue"
+                                        : nextMissionEnd.days === 0
+                                        ? "Aujourd’hui"
+                                        : `Dans ${nextMissionEnd.days} j`
+                                    : "—"}
+                            </Vital>
+                            <Vital label="Accès portail">{detailLoading ? "—" : usersList.length}</Vital>
+                        </div>
+
                         <div className="sticky top-0 z-10 px-6 bg-white border-b border-slate-100">
                             <Tabs
                                 tabs={tabDef}
@@ -1853,23 +1927,17 @@ export function ClientDrawer({
                         </div>
 
                         <div className="flex-1 overflow-y-auto p-6 bg-slate-50/30 drawer-scrollbar">
-                            {activeTab === "apercu" && OverviewTab}
                             {activeTab === "missions" && MissionsTab}
+                            {activeTab === "suivi" && SuiviTab}
                             {activeTab === "acces" && AccessAndContactsTab}
-                            {activeTab === "activite" && ActivityTab}
-                            {activeTab === "avis-sdr" && SdrFeedbackTab}
-                            {activeTab === "sessions" && SessionsTab}
-                            {activeTab === "onboarding" && client && (
-                                <div className="space-y-4">
-                                    <ClientOnboardingLinkCard clientId={client.id} />
-                                    <OnboardingChecklist clientId={client.id} />
-                                    <AccessLinksCard clientId={client.id} />
-                                </div>
-                            )}
+                            {activeTab === "fiche" && OverviewTab}
                         </div>
                     </div>
                 )}
             </Drawer>
+
+            {/* ?bilan=<week> (link of the weekly-bilan to-do) opens that week's bilan */}
+            <WeeklyBilanFromUrl clientId={client.id} clientName={client.name} />
 
             <ConfirmModal
                 isOpen={showDeleteConfirm}
@@ -1941,6 +2009,19 @@ function MissionRow({
     const [moreOpen, setMoreOpen] = useState(false);
     const moreRef = useRef<HTMLButtonElement | null>(null);
 
+    const running = mission.status === "ACTIVE" || mission.status === "PAUSED";
+    const daysLeft = mission.endDate ? daysUntil(mission.endDate) : null;
+    const endLabel =
+        mission.endDate === null || mission.endDate === undefined
+            ? null
+            : running && daysLeft !== null && daysLeft < 0
+            ? `Échue le ${new Date(mission.endDate).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}`
+            : running && daysLeft !== null && daysLeft <= 30
+            ? `Fin dans ${daysLeft} j`
+            : `Fin le ${new Date(mission.endDate).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" })}`;
+    const endTone =
+        running && daysLeft !== null && daysLeft < 0 ? "text-red-600" : running && daysLeft !== null && daysLeft <= 30 ? "text-amber-600" : "text-slate-500";
+
     return (
         <div
             role="button"
@@ -1978,7 +2059,13 @@ function MissionRow({
                 {mission.objective && (
                     <p className="text-xs text-slate-500 truncate mt-0.5">{mission.objective}</p>
                 )}
-                <div className="flex items-center gap-2 mt-1.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
+                    {endLabel && (
+                        <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", endTone)}>
+                            <CalendarDays className="w-3 h-3" aria-hidden />
+                            {endLabel}
+                        </span>
+                    )}
                     {mission._count?.campaigns !== undefined && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500">
                             <FileText className="w-2.5 h-2.5" />

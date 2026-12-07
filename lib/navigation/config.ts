@@ -141,8 +141,8 @@ export const MANAGER_NAV: NavSection[] = [
         icon: Building2,
         label: "Clients",
         children: [
-          { href: "/manager/clients", icon: Building2, label: "Clients", permission: "pages.clients", description: "Fiches clients et leurs missions" },
-          { href: "/manager/dashboard-projet", icon: UserCheck, label: "Dashboard projet", permission: "pages.clients", description: "Avancement de chaque projet client" },
+          { href: "/manager/clients", icon: Building2, label: "Portefeuille", permission: "pages.clients", description: "Vos clients, leurs missions et ce qui demande votre attention" },
+          { href: "/manager/dashboard-projet", icon: UserCheck, label: "Staffing", permission: "pages.clients", description: "Qui travaille sur quelle mission, et celles qui n’ont personne" },
         ],
       },
       {
@@ -187,7 +187,7 @@ export const MANAGER_NAV: NavSection[] = [
           { href: "/manager/billing", icon: LayoutDashboard, label: "Vue d'ensemble", permission: "pages.billing", description: "Encours, échéances et alertes" },
           { href: "/manager/billing/echeancier", icon: CalendarClock, label: "Échéancier", permission: "pages.billing", description: "Cycles mensuels depuis le premier appel : à facturer, payés, en retard" },
           { href: "/manager/billing/invoices", icon: FileText, label: "Factures", permission: "pages.billing", description: "Factures émises et brouillons" },
-          { href: "/manager/billing/clients", icon: Building2, label: "Clients", permission: "pages.billing", description: "Coordonnées de facturation" },
+          { href: "/manager/billing/clients", icon: Building2, label: "Coordonnées", permission: "pages.billing", description: "Coordonnées de facturation de chaque client" },
           { href: "/manager/billing/offres", icon: Tag, label: "Offres & tarifs", permission: "pages.billing", description: "Catalogue d'offres et prix" },
           { href: "/manager/billing/engagements", icon: CalendarDays, label: "Engagements", permission: "pages.billing", description: "Contrats et volumes engagés" },
           { href: "/manager/billing/settings", icon: Settings, label: "Paramètres", permission: "pages.billing", description: "Mentions, numérotation et TVA" },

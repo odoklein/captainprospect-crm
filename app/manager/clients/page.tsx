@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useToast, Badge } from "@/components/ui";
+import { useToast, Chip } from "@/components/ui";
 import {
     Search,
     Plus,
@@ -12,17 +12,11 @@ import {
     Users,
     RefreshCw,
     Loader2,
-    Mail,
     Phone,
     ArrowRight,
     X,
     FileText,
-    ShieldCheck,
-    ShieldAlert,
-    Mic,
     ChevronDown,
-    ChevronUp,
-    Clock,
     Pause,
     PlayCircle,
     Ban,
@@ -31,7 +25,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AgencyInviteButton } from "@/components/onboarding/AgencyInviteButton";
 import { useOpenedOnce } from "@/lib/use-opened-once";
-import { CLIENTS_QUERY_KEY, LEEXI_RECAPS_QUERY_KEY } from "@/lib/query-keys";
+import { CLIENTS_QUERY_KEY } from "@/lib/query-keys";
 
 // Downloaded when first opened: they are larger than the page itself.
 const ClientDrawer = dynamic(() => import("@/components/drawers/ClientDrawer").then((m) => ({ default: m.ClientDrawer })), { ssr: false });
@@ -85,30 +79,6 @@ interface Client {
     };
 }
 
-interface LeexiRecapItem {
-    id: string;
-    title: string;
-    date: string;
-    duration: number;
-    recapText: string;
-    companyName: string;
-}
-
-interface LeexiMatchedGroup {
-    clientId: string;
-    clientName: string;
-    recaps: LeexiRecapItem[];
-}
-
-interface LeexiRecapsData {
-    matched: LeexiMatchedGroup[];
-    unmatched: LeexiRecapItem[];
-    totalRecaps: number;
-    totalMatched: number;
-    /** The saved Leexi key was refused and the server key answered. */
-    warning?: string | null;
-}
-
 const STATUS_CONFIG: Record<
     ClientStatus,
     { label: string; badge: string; dot: string; surface: string; rule: string; muted: boolean; icon: typeof PlayCircle }
@@ -142,24 +112,85 @@ const STATUS_CONFIG: Record<
     },
 };
 
+const MISSION_FOCUS_ORDER: Record<string, number> = { ACTIVE: 0, PAUSED: 1, DRAFT: 2 };
+
+/** The mission a card talks about: the live one ending first, else paused, else a draft, else the latest. */
 function getActiveMission(missions: ClientMission[] | undefined): ClientMission | null {
     if (!missions || missions.length === 0) return null;
-    return missions.find((m) => m.isActive && m.status === "ACTIVE") ?? missions[0];
+    return (
+        [...missions].sort(
+            (a, b) =>
+                (MISSION_FOCUS_ORDER[a.status] ?? 3) - (MISSION_FOCUS_ORDER[b.status] ?? 3) ||
+                new Date(a.endDate).getTime() - new Date(b.endDate).getTime(),
+        )[0] ?? null
+    );
+}
+
+type MissionPhase = "draft" | "paused" | "ended" | "live";
+
+/** Where a mission stands. A draft or a paused mission is not « terminée ». */
+function missionPhase(mission: ClientMission): MissionPhase {
+    if (mission.status === "DRAFT") return "draft";
+    if (mission.status === "PAUSED") return "paused";
+    if (mission.status === "ACTIVE") return daysUntil(mission.endDate) < 0 ? "ended" : "live";
+    return "ended";
 }
 
 function daysUntil(dateStr: string): number {
     return Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86_400_000);
 }
 
-function StatTile({ label, value, alert = false }: { label: string; value: number; alert?: boolean }) {
-    return (
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-            <p className={`text-2xl font-semibold tabular-nums ${alert && value > 0 ? "text-amber-600" : "text-slate-900"}`}>
-                {value}
-            </p>
-            <p className="text-xs font-medium text-slate-500 mt-0.5">{label}</p>
-        </div>
-    );
+type AttentionKey = "ended" | "ending" | "idle" | "draft" | "noMission" | "noPortal";
+
+const ATTENTION_LABEL: Record<AttentionKey, string> = {
+    ended: "Mission terminée",
+    ending: "Fin de mission ≤ 30 j",
+    idle: "Aucun jour travaillé ce mois",
+    draft: "Mission à lancer",
+    noMission: "Sans mission",
+    noPortal: "Sans accès portail",
+};
+
+/** What needs the manager on a client; only live (active) clients are flagged. */
+function attentionOf(client: Client): AttentionKey[] {
+    if ((client.status || "ACTIVE") !== "ACTIVE") return [];
+    const keys: AttentionKey[] = [];
+    const mission = getActiveMission(client.missions);
+    if (!mission) {
+        keys.push("noMission");
+    } else {
+        const phase = missionPhase(mission);
+        if (phase === "ended") keys.push("ended");
+        else if (phase === "draft") keys.push("draft");
+        else if (phase === "live") {
+            const days = daysUntil(mission.endDate);
+            if (days <= 30) keys.push("ending");
+            const production = client.insights?.production;
+            // Not before the 5th: a month always starts with no worked day.
+            if (new Date().getDate() >= 5 && (production?.plannedMonthDays ?? 0) > 0 && (production?.workedCallDays ?? 0) === 0) {
+                keys.push("idle");
+            }
+        }
+    }
+    if (client._count.users === 0) keys.push("noPortal");
+    return keys;
+}
+
+/** Lower comes first: ended and soon-ending missions, then the rest, paused and stopped last. */
+function urgencyOf(client: Client): number {
+    const status = client.status || "ACTIVE";
+    if (status === "STOPPED") return 1000;
+    if (status === "PAUSED") return 500;
+    const keys = attentionOf(client);
+    if (keys.includes("ended")) return 0;
+    if (keys.includes("ending")) {
+        const mission = getActiveMission(client.missions);
+        return 10 + (mission ? Math.max(0, daysUntil(mission.endDate)) : 0);
+    }
+    if (keys.includes("idle")) return 50;
+    if (keys.includes("draft") || keys.includes("noMission")) return 60;
+    if (keys.includes("noPortal")) return 80;
+    return 100;
 }
 
 // ============================================
@@ -171,14 +202,6 @@ async function fetchClientsApi(): Promise<Client[]> {
     const json = await res.json();
     if (!json.success) throw new Error(json.error || "Impossible de charger les clients");
     return json.data;
-}
-
-async function fetchLeexiRecapsApi(): Promise<LeexiRecapsData | null> {
-    const res = await fetch("/api/leexi/recaps");
-    const json = await res.json();
-    if (json.success) return json.data;
-    if (res.status !== 503) throw new Error(json.error || "Erreur Leexi");
-    return null;
 }
 
 // ============================================
@@ -193,11 +216,11 @@ function ClientsPageInner() {
     const { error: showError } = useToast();
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState<ClientStatus | "ALL">("ALL");
+    const [attentionFilter, setAttentionFilter] = useState<AttentionKey | null>(null);
 
     // Onboarding modal
     const [showOnboardingModal, setShowOnboardingModal] = useState(false);
     const onboardingOpened = useOpenedOnce(showOnboardingModal);
-    const [initialLeexiCallId, setInitialLeexiCallId] = useState<string | undefined>(undefined);
 
     // Drawer state — mirrored in the URL so a mission is linkable and the
     // back button closes what it opened.
@@ -228,10 +251,6 @@ function ClientsPageInner() {
         [pathname, router, searchParams],
     );
 
-    // Leexi UI state
-    const [showLeexiSection, setShowLeexiSection] = useState(true);
-    const [expandedRecapId, setExpandedRecapId] = useState<string | null>(null);
-
     // Status quick-action menu
     const [statusMenuClientId, setStatusMenuClientId] = useState<string | null>(null);
     const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
@@ -240,7 +259,6 @@ function ClientsPageInner() {
     const {
         data: clients = [],
         isLoading,
-        isFetching,
         refetch: refetchClients,
         error: clientsError,
     } = useQuery({
@@ -259,31 +277,20 @@ function ClientsPageInner() {
         setShowDrawer(true);
     }, [clientParam, clients]);
 
-    // React Query: Leexi recaps (non-blocking, don't throw to UI)
-    const {
-        data: leexiData,
-        isLoading: isLoadingLeexi,
-        refetch: refetchLeexi,
-        error: leexiErrorQuery,
-    } = useQuery({
-        queryKey: LEEXI_RECAPS_QUERY_KEY,
-        queryFn: fetchLeexiRecapsApi,
-        retry: false,
-        staleTime: 2 * 60 * 1000,
-    });
-    const leexiError = leexiErrorQuery ? (leexiErrorQuery as Error).message : null;
-
     // ============================================
     // FILTER CLIENTS
     // ============================================
 
-    const filteredClients = clients.filter(client => {
-        const matchesSearch =
-            client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            client.industry?.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesStatus = statusFilter === "ALL" || (client.status || "ACTIVE") === statusFilter;
-        return matchesSearch && matchesStatus;
-    });
+    const filteredClients = clients
+        .filter((client) => {
+            const matchesSearch =
+                client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                client.industry?.toLowerCase().includes(searchQuery.toLowerCase());
+            const matchesStatus = statusFilter === "ALL" || (client.status || "ACTIVE") === statusFilter;
+            const matchesAttention = !attentionFilter || attentionOf(client).includes(attentionFilter);
+            return matchesSearch && matchesStatus && matchesAttention;
+        })
+        .sort((a, b) => urgencyOf(a) - urgencyOf(b) || a.name.localeCompare(b.name, "fr"));
 
     const statusCounts = clients.reduce(
         (acc, c) => {
@@ -300,19 +307,14 @@ function ClientsPageInner() {
 
     const totalClients = clients.length;
     const totalRdv = clients.reduce((acc, c) => acc + (c.insights?.production?.totalMeetings ?? 0), 0);
-    const endingSoon = clients.filter((c) => {
-        const m = getActiveMission(c.missions);
-        if (!m) return false;
-        const ended = !m.isActive || m.status !== "ACTIVE";
-        const d = daysUntil(m.endDate);
-        return !ended && d >= 0 && d <= 30;
-    }).length;
-
-    const getClientRecapCount = (clientId: string) => {
-        if (!leexiData) return 0;
-        const group = leexiData.matched.find((m) => m.clientId === clientId);
-        return group?.recaps.length || 0;
-    };
+    const attentionCounts = clients.reduce(
+        (acc, c) => {
+            for (const key of attentionOf(c)) acc[key] += 1;
+            return acc;
+        },
+        { ended: 0, ending: 0, idle: 0, draft: 0, noMission: 0, noPortal: 0 } as Record<AttentionKey, number>
+    );
+    const attentionKeys = (Object.keys(ATTENTION_LABEL) as AttentionKey[]).filter((key) => attentionCounts[key] > 0);
 
     // ============================================
     // HANDLE ONBOARDING SUCCESS
@@ -320,12 +322,6 @@ function ClientsPageInner() {
 
     const handleOnboardingSuccess = () => {
         queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY });
-        queryClient.invalidateQueries({ queryKey: LEEXI_RECAPS_QUERY_KEY });
-    };
-
-    const handleCreateFromRecap = (leexiCallId: string) => {
-        setInitialLeexiCallId(leexiCallId);
-        setShowOnboardingModal(true);
     };
 
     const handleClientClick = (client: Client) => {
@@ -368,6 +364,18 @@ function ClientsPageInner() {
         setSelectedClient((prev) => (prev ? { ...prev, ...updatedClient } : null));
     };
 
+    // The list the manager is going through, in the order they see it.
+    const drawerIndex = selectedClient ? filteredClients.findIndex((c) => c.id === selectedClient.id) : -1;
+    const drawerNav =
+        drawerIndex >= 0
+            ? {
+                  index: drawerIndex,
+                  total: filteredClients.length,
+                  onPrev: drawerIndex > 0 ? () => handleClientClick(filteredClients[drawerIndex - 1]) : undefined,
+                  onNext: drawerIndex < filteredClients.length - 1 ? () => handleClientClick(filteredClients[drawerIndex + 1]) : undefined,
+              }
+            : undefined;
+
     if (clientsError) {
         return (
             <div className="flex flex-col items-center justify-center py-20 gap-4">
@@ -396,25 +404,19 @@ function ClientsPageInner() {
 
     return (
         <div className="space-y-6">
-            {/* Premium Header */}
-            <div className="flex items-center justify-between">
+            {/* Header: one primary action, the rest stays quiet */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Clients</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Gérez votre portefeuille de clients et leurs activités
+                        {statusCounts.ACTIVE} actif{statusCounts.ACTIVE > 1 ? "s" : ""} · {totalRdv} RDV générés
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                     <AgencyInviteButton />
-                    <button
-                        onClick={() => refetchClients()}
-                        className="p-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
-                    >
-                        <RefreshCw className={`w-4 h-4 text-slate-500 ${isFetching ? "animate-spin" : ""}`} />
-                    </button>
                     <Link
                         href="/manager/playbook/import"
-                        className="flex items-center gap-2 h-10 px-5 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="flex items-center gap-2 h-10 px-4 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
                     >
                         <FileText className="w-4 h-4" />
                         Importer un playbook
@@ -429,13 +431,22 @@ function ClientsPageInner() {
                 </div>
             </div>
 
-            {/* Stats — calm, mission-aware */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <StatTile label="Clients" value={totalClients} />
-                <StatTile label="Actifs" value={statusCounts.ACTIVE} />
-                <StatTile label="RDV générés" value={totalRdv} />
-                <StatTile label="Mission · fin ≤ 30j" value={endingSoon} alert />
-            </div>
+            {/* À traiter: every chip filters the list */}
+            {attentionKeys.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="À traiter">
+                    <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">À traiter</span>
+                    {attentionKeys.map((key) => (
+                        <Chip
+                            key={key}
+                            selected={attentionFilter === key}
+                            count={attentionCounts[key]}
+                            onClick={() => setAttentionFilter(attentionFilter === key ? null : key)}
+                        >
+                            {ATTENTION_LABEL[key]}
+                        </Chip>
+                    ))}
+                </div>
+            )}
 
             {/* Status filter tabs */}
             <div className="flex items-center gap-1.5 border-b border-slate-200">
@@ -477,7 +488,7 @@ function ClientsPageInner() {
                     placeholder="Rechercher par nom, secteur..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="mgr-search-input w-full h-12 pl-12 pr-4 text-sm text-slate-900"
+                    className="mgr-search-input w-full h-11 pl-12 pr-4 text-sm text-slate-900"
                 />
                 {searchQuery && (
                     <button
@@ -489,172 +500,6 @@ function ClientsPageInner() {
                 )}
             </div>
 
-            {/* Leexi Recaps Section */}
-            {leexiData && leexiData.totalRecaps > 0 && (
-                <div className="bg-white border border-accent-200 rounded-2xl overflow-hidden">
-                    <button
-                        onClick={() => setShowLeexiSection(!showLeexiSection)}
-                        className="w-full flex items-center justify-between px-6 py-4 hover:bg-accent-50/50 transition-colors"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-accent-100 flex items-center justify-center">
-                                <Mic className="w-5 h-5 text-accent-600" />
-                            </div>
-                            <div className="text-left">
-                                <h3 className="text-sm font-semibold text-slate-900">
-                                    Récapitulatifs Leexi
-                                </h3>
-                                <p className="text-xs text-slate-500">
-                                    {leexiData.totalMatched} associé{leexiData.totalMatched > 1 ? "s" : ""} · {leexiData.unmatched.length} non associé{leexiData.unmatched.length > 1 ? "s" : ""}
-                                </p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="bg-accent-50 text-accent-700 border-accent-200 text-xs">
-                                {leexiData.totalRecaps} recap{leexiData.totalRecaps > 1 ? "s" : ""}
-                            </Badge>
-                            {showLeexiSection ? (
-                                <ChevronUp className="w-4 h-4 text-slate-400" />
-                            ) : (
-                                <ChevronDown className="w-4 h-4 text-slate-400" />
-                            )}
-                        </div>
-                    </button>
-
-                    {showLeexiSection && (
-                        <div className="border-t border-accent-100 px-6 py-4 space-y-3 max-h-80 overflow-y-auto">
-                            {leexiData.matched.map((group) => (
-                                <div key={group.clientId} className="space-y-2">
-                                    {group.recaps.map((recap) => (
-                                        <div
-                                            key={recap.id}
-                                            className="p-3 bg-accent-50/50 border border-accent-100 rounded-xl"
-                                        >
-                                            <div
-                                                className="flex items-center justify-between cursor-pointer"
-                                                onClick={() => setExpandedRecapId(expandedRecapId === recap.id ? null : recap.id)}
-                                            >
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <Mic className="w-3.5 h-3.5 text-accent-500 flex-shrink-0" />
-                                                    <span className="text-sm font-medium text-slate-900 truncate">
-                                                        {recap.title}
-                                                    </span>
-                                                    <Badge variant="outline" className="text-[10px] bg-white border-accent-200 text-accent-600 flex-shrink-0">
-                                                        {group.clientName}
-                                                    </Badge>
-                                                </div>
-                                                <div className="flex items-center gap-2 flex-shrink-0 ml-2">
-                                                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                                                        <Clock className="w-3 h-3" />
-                                                        {recap.date ? new Date(recap.date).toLocaleDateString("fr-FR") : ""}
-                                                    </span>
-                                                    {expandedRecapId === recap.id ? (
-                                                        <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-                                                    ) : (
-                                                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                                                    )}
-                                                </div>
-                                            </div>
-                                            {expandedRecapId === recap.id && (
-                                                <p className="mt-2 text-xs text-slate-600 whitespace-pre-line border-t border-accent-100 pt-2">
-                                                    {recap.recapText.slice(0, 800)}
-                                                    {recap.recapText.length > 800 && "..."}
-                                                </p>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            ))}
-
-                            {leexiData.unmatched.length > 0 && (
-                                <div className="pt-2 border-t border-accent-100">
-                                    <p className="text-xs font-medium text-slate-500 mb-2">
-                                        Non associés ({leexiData.unmatched.length})
-                                    </p>
-                                    {leexiData.unmatched.slice(0, 5).map((recap) => (
-                                        <div
-                                            key={recap.id}
-                                            className="p-3 bg-slate-50 border border-slate-100 rounded-xl mb-2"
-                                        >
-                                            <div
-                                                className="flex items-center justify-between cursor-pointer"
-                                                onClick={() => setExpandedRecapId(expandedRecapId === recap.id ? null : recap.id)}
-                                            >
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <Mic className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                                                    <span className="text-sm font-medium text-slate-700 truncate">
-                                                        {recap.title}
-                                                    </span>
-                                                    {recap.companyName && (
-                                                        <span className="text-[10px] text-slate-400">
-                                                            ({recap.companyName})
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-2 flex-shrink-0 ml-2">
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleCreateFromRecap(recap.id);
-                                                        }}
-                                                        className="text-[10px] font-medium px-2 py-0.5 bg-primary-50 text-primary-600 border border-primary-200 rounded-md hover:bg-primary-100 transition-colors"
-                                                    >
-                                                        Créer client
-                                                    </button>
-                                                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                                                        <Clock className="w-3 h-3" />
-                                                        {recap.date ? new Date(recap.date).toLocaleDateString("fr-FR") : ""}
-                                                    </span>
-                                                    {expandedRecapId === recap.id ? (
-                                                        <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-                                                    ) : (
-                                                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                                                    )}
-                                                </div>
-                                            </div>
-                                            {expandedRecapId === recap.id && (
-                                                <div className="mt-2 border-t border-slate-100 pt-2 space-y-2">
-                                                    <p className="text-xs text-slate-600 whitespace-pre-line">
-                                                        {recap.recapText.slice(0, 800)}
-                                                        {recap.recapText.length > 800 && "..."}
-                                                    </p>
-                                                    <button
-                                                        onClick={() => handleCreateFromRecap(recap.id)}
-                                                        className="flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors"
-                                                    >
-                                                        <Plus className="w-3.5 h-3.5" />
-                                                        Créer le client depuis cet appel
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {isLoadingLeexi && !leexiData && (
-                <div className="flex items-center gap-2 text-sm text-slate-400">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Chargement des récapitulatifs Leexi...
-                </div>
-            )}
-
-            {leexiError && (
-                <div className="text-xs text-red-500 flex items-center gap-1">
-                    Leexi: {leexiError}
-                </div>
-            )}
-
-            {leexiData?.warning && (
-                <div className="text-xs text-amber-700 flex items-center gap-1">
-                    Leexi : {leexiData.warning}
-                </div>
-            )}
-
             {/* Clients Grid */}
             {filteredClients.length === 0 ? (
                 <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
@@ -662,16 +507,18 @@ function ClientsPageInner() {
                         <Building2 className="w-8 h-8 text-slate-400" />
                     </div>
                     <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                        {searchQuery || statusFilter !== "ALL" ? "Aucun résultat trouvé" : "Aucun client"}
+                        {searchQuery || statusFilter !== "ALL" || attentionFilter ? "Aucun résultat trouvé" : "Aucun client"}
                     </h3>
                     <p className="text-sm text-slate-500 mb-6 max-w-sm mx-auto">
                         {searchQuery
                             ? "Essayez de modifier vos termes de recherche."
+                            : attentionFilter
+                            ? `Aucun client ne correspond à « ${ATTENTION_LABEL[attentionFilter]} ».`
                             : statusFilter !== "ALL"
                             ? `Aucun client avec le statut "${STATUS_CONFIG[statusFilter].label}".`
                             : "Commencez par ajouter votre premier client."}
                     </p>
-                    {!searchQuery && statusFilter === "ALL" && (
+                    {!searchQuery && statusFilter === "ALL" && !attentionFilter && (
                         <button
                             onClick={() => setShowOnboardingModal(true)}
                             className="mgr-btn-primary inline-flex items-center gap-2"
@@ -684,7 +531,6 @@ function ClientsPageInner() {
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-in fade-in duration-500">
                     {filteredClients.map((client) => {
-                        const recapCount = getClientRecapCount(client.id);
                         const hasPortal = client._count.users > 0;
                         const production = client.insights?.production;
                         const status = client.status || "ACTIVE";
@@ -693,7 +539,8 @@ function ClientsPageInner() {
 
                         // Mission — the heart of the card
                         const mission = getActiveMission(client.missions);
-                        const missionEnded = mission ? !mission.isActive || mission.status !== "ACTIVE" : false;
+                        const phase = mission ? missionPhase(mission) : null;
+                        const missionEnded = phase === "ended";
                         const missionDays = mission ? daysUntil(mission.endDate) : null;
                         const worked = production?.workedCallDays ?? 0;
                         const planned = production?.plannedMonthDays ?? null;
@@ -795,12 +642,16 @@ function ClientsPageInner() {
                                                 className={`text-xs font-medium ${
                                                     missionEnded
                                                         ? "text-red-500"
-                                                        : missionDays !== null && missionDays <= 30
+                                                        : phase === "live" && missionDays !== null && missionDays <= 30
                                                         ? "text-amber-600"
                                                         : "text-slate-500"
                                                 }`}
                                             >
-                                                {missionEnded
+                                                {phase === "draft"
+                                                    ? "Mission en brouillon, pas encore lancée"
+                                                    : phase === "paused"
+                                                    ? "Mission en pause"
+                                                    : missionEnded
                                                     ? `Mission terminée le ${new Date(mission.endDate).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}`
                                                     : missionDays !== null && missionDays <= 30
                                                     ? `Mission · fin dans ${missionDays}j`
@@ -836,12 +687,6 @@ function ClientsPageInner() {
                                         {hasPortal && (
                                             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">Portail</span>
                                         )}
-                                        {recapCount > 0 && (
-                                            <span className="flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                                                <Mic className="w-2.5 h-2.5" />
-                                                {recapCount}
-                                            </span>
-                                        )}
                                     </div>
                                     <span className="flex items-center gap-1 text-xs font-medium text-slate-400 group-hover:text-primary-600 transition-colors">
                                         Gérer <ArrowRight className="w-3.5 h-3.5" />
@@ -869,6 +714,7 @@ function ClientsPageInner() {
                 }
                 missionTab={missionTabParam}
                 initialTab={clientTabParam}
+                nav={drawerNav}
                 onMissionTabChange={(tab) =>
                     setDrawerUrl(
                         { client: selectedClient?.id ?? clientParam, mission: missionParam, tab },
@@ -879,7 +725,6 @@ function ClientsPageInner() {
                     setSelectedClient(null);
                     handleDrawerClose();
                     queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY });
-                    queryClient.invalidateQueries({ queryKey: LEEXI_RECAPS_QUERY_KEY });
                 }}
             />}
 
@@ -888,15 +733,12 @@ function ClientsPageInner() {
                 isOpen={showOnboardingModal}
                 onClose={() => {
                     setShowOnboardingModal(false);
-                    setInitialLeexiCallId(undefined);
                 }}
                 onSuccess={handleOnboardingSuccess}
                 onOpenClient={(clientId) => {
                     setShowOnboardingModal(false);
-                    setInitialLeexiCallId(undefined);
                     setDrawerUrl({ client: clientId, mission: null, tab: null });
                 }}
-                initialLeexiCallId={initialLeexiCallId}
             />}
         </div>
     );

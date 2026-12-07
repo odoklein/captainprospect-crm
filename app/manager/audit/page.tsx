@@ -80,7 +80,7 @@ const ENTITY_LABELS: Record<string, string> = {
     Invoice: "Facture",
     Report: "Rapport",
     Email: "Emails",
-    StaffingOverview: "Dashboard projet",
+    StaffingOverview: "Staffing",
     AuditLog: "Journal d'audit",
 };
 
