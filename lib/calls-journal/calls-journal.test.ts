@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeFilterCount, callSource, journalQuery, parseJournalFilters, recordingPath, resolveSearchTokens, resolveStatus, todayParis, type StatusDef } from "./filters";
+import { activeFilterCount, callSource, journalQuery, parseJournalFilters, recordingPath, resolveSearchTokens, resolveStatus, todayParis } from "./filters";
 
 const NOW = new Date("2026-11-05T22:30:00Z"); // 23:30 in Paris, still the 5th
 
@@ -52,16 +52,12 @@ test("a filter set round-trips through its query string", () => {
     assert.equal(activeFilterCount(parse("")), 0);
 });
 
-test("status label and colour follow the CRM's configuration, with fallbacks", () => {
-    const defs = new Map<string, StatusDef>([
-        ["NO_RESPONSE", { label: "Injoignable", color: "#f59e0b", resultCategoryCode: "NO_ANSWER" }],
-        ["INTERESTED", { label: null, color: "not-a-colour", resultCategoryCode: null }],
-    ]);
-    assert.deepEqual(resolveStatus("NO_RESPONSE", defs), { code: "NO_RESPONSE", label: "Injoignable", color: "#f59e0b", category: "NO_ANSWER" });
-    const interested = resolveStatus("INTERESTED", defs);
-    assert.equal(interested.label, "Intéressé"); // built-in label
-    assert.equal(interested.color, null); // invalid colour rejected
-    assert.equal(resolveStatus("SOME_NEW_STATUS", defs).label, "Some new status");
+test("status label and colour come from the ten statuses, older codes read under them", () => {
+    assert.equal(resolveStatus("NO_RESPONSE").label, "Pas de réponse");
+    assert.equal(resolveStatus("RAPPEL").code, "CALLBACK_REQUESTED");
+    assert.equal(resolveStatus("RELANCE").label, "Rappel");
+    assert.equal(resolveStatus("SOME_NEW_STATUS").label, "Some new status");
+    assert.equal(resolveStatus("SOME_NEW_STATUS").color, null);
 });
 
 test("call source is only claimed when there is evidence", () => {

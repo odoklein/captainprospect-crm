@@ -4,8 +4,6 @@ import { BoardDatePicker } from "@/components/ui/BoardDatePicker";
 import { DateInput } from "@/components/ui/DateInput";
 import { useEffect, useRef, useState } from "react";
 import { Modal, ModalFooter, ConfirmModal, ContextMenu, useContextMenu, useToast, Tabs, SegmentedControl } from "@/components/ui";
-import dynamic from "next/dynamic";
-import { useOpenedOnce } from "@/lib/use-opened-once";
 import {
     ArrowLeft,
     Target,
@@ -66,11 +64,6 @@ import { MAIN_BLOCKER_LABELS, labelOf } from "@/lib/sdr-daily-report/options";
 import { topBlocker } from "@/lib/sdr-daily-report/stats";
 import { MISSION_STATUS_CONFIG, MISSION_STATUS_TRANSITIONS } from "@/lib/constants/missionStatus";
 import type { MissionStatusValue } from "@/lib/constants/missionStatus";
-
-const MissionStatusWorkflowDrawer = dynamic(
-    () => import("@/components/drawers/MissionStatusWorkflowDrawer").then((m) => ({ default: m.MissionStatusWorkflowDrawer })),
-    { ssr: false },
-);
 
 // ============================================
 // TYPES
@@ -762,8 +755,6 @@ export function MissionWorkspace({
         return d.toISOString().slice(0, 10);
     });
     const [feedbackTo, setFeedbackTo] = useState(() => new Date().toISOString().slice(0, 10));
-    const [showStatusWorkflowDrawer, setShowStatusWorkflowDrawer] = useState(false);
-    const statusDrawerOpened = useOpenedOnce(showStatusWorkflowDrawer);
 
     // Context bar
     const [moreOpen, setMoreOpen] = useState(false);
@@ -2000,16 +1991,6 @@ export function MissionWorkspace({
                                             type="button"
                                             onClick={() => {
                                                 setMoreOpen(false);
-                                                setShowStatusWorkflowDrawer(true);
-                                            }}
-                                            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                                        >
-                                            <ShieldCheck className="h-4 w-4 text-slate-400" /> Statuts et workflow
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setMoreOpen(false);
                                                 onTabChange("reglages");
                                             }}
                                             className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
@@ -2253,17 +2234,6 @@ export function MissionWorkspace({
                                     onChange={(id) => setMission((prev) => (prev ? { ...prev, defaultMailboxId: id } : prev))}
                                 />
 
-                                <button
-                                    type="button"
-                                    onClick={() => setShowStatusWorkflowDrawer(true)}
-                                    className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition-colors hover:bg-slate-50"
-                                >
-                                    <span className="flex items-center gap-2.5 text-sm font-semibold text-slate-900">
-                                        <Activity className="h-4 w-4 text-teal-500" aria-hidden />
-                                        Statuts et workflow
-                                    </span>
-                                    <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
-                                </button>
                             </div>
                         </div>
                     </div>
@@ -3457,13 +3427,6 @@ export function MissionWorkspace({
                                 >
                                     <Edit className="h-4 w-4" /> Modifier la mission
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowStatusWorkflowDrawer(true)}
-                                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                                >
-                                    <ShieldCheck className="h-4 w-4" /> Statuts et workflow
-                                </button>
                             </div>
                         </div>
 
@@ -4414,14 +4377,6 @@ export function MissionWorkspace({
                 variant="danger"
                 isLoading={!!unassigningSdrId}
             />
-
-            {/* Statuts et workflow drawer */}
-            {statusDrawerOpened && <MissionStatusWorkflowDrawer
-                isOpen={showStatusWorkflowDrawer}
-                onClose={() => setShowStatusWorkflowDrawer(false)}
-                missionId={mission.id}
-                missionName={mission.name}
-            />}
 
             {/* List right-click context menu (delete) */}
             <ContextMenu

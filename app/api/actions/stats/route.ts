@@ -1,3 +1,4 @@
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -111,7 +112,8 @@ export async function GET(request: NextRequest) {
                     byUser[r.sdrId] = { total: 0, MEETING_BOOKED: 0, byResult: {} };
                 }
                 byUser[r.sdrId].total += r._count;
-                byUser[r.sdrId].byResult[r.result] = r._count;
+                const code = canonicalStatus(r.result);
+                byUser[r.sdrId].byResult[code] = (byUser[r.sdrId].byResult[code] ?? 0) + r._count;
                 if (r.result === "MEETING_BOOKED") byUser[r.sdrId].MEETING_BOOKED += r._count;
             }
             return byUser;

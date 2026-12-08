@@ -61,7 +61,7 @@ test("decision-maker matching the defined targeting → « Prêt à appeler · C
     assert.equal(v.headline, "Prêt à appeler · Correspond au ciblage");
 });
 
-test("category refusal that proposes an exclusion → « À exclure · Refus catégorique », never callable", () => {
+test("category refusal that proposes an exclusion → « À exclure · Ne plus appeler », never callable", () => {
     const v = qualify(
         prospect({
             priority: "SKIP",
@@ -71,7 +71,7 @@ test("category refusal that proposes an exclusion → « À exclure · Refus cat
         ctx(),
     );
     assert.equal(v.state, "NON_PERTINENT");
-    assert.equal(v.headline, "À exclure · Refus catégorique");
+    assert.equal(v.headline, "À exclure · Ne plus appeler");
     assert.equal(v.callable, false);
     assert.equal(v.dialEligible, false);
     assert.equal(v.score, 0);

@@ -1,3 +1,4 @@
+import { canonicalStatus, codesOfStatus } from '@/lib/statuses/catalog';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import {
@@ -153,9 +154,9 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                 u."name" as "sdrName",
                 u."role" as "sdrRole",
                 COUNT(a.id)::int as calls,
-                COUNT(CASE WHEN a."result" = 'CALLBACK_REQUESTED' THEN 1 END)::int as callbacks,
+                COUNT(CASE WHEN a."result"::text IN (${Prisma.join(codesOfStatus('CALLBACK_REQUESTED'))}) THEN 1 END)::int as callbacks,
                 COUNT(CASE WHEN a."result" = 'MEETING_BOOKED' THEN 1 END)::int as meetings,
-                COUNT(CASE WHEN a."result" = 'DISQUALIFIED' THEN 1 END)::int as disqualified,
+                COUNT(CASE WHEN a."result"::text IN (${Prisma.join(codesOfStatus('HORS_CIBLE'))}) THEN 1 END)::int as disqualified,
                 COUNT(CASE WHEN a."result" != 'NO_RESPONSE' THEN 1 END)::int as contacts
             FROM "Action" a
             JOIN "User" u ON a."sdrId" = u.id
@@ -180,7 +181,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                 m."isActive" as "isActive",
                 cl."name" as "clientName",
                 COUNT(a.id)::int as calls,
-                COUNT(CASE WHEN a."result" = 'CALLBACK_REQUESTED' THEN 1 END)::int as callbacks,
+                COUNT(CASE WHEN a."result"::text IN (${Prisma.join(codesOfStatus('CALLBACK_REQUESTED'))}) THEN 1 END)::int as callbacks,
                 COUNT(CASE WHEN a."result" = 'MEETING_BOOKED' THEN 1 END)::int as meetings,
                 string_agg(DISTINCT u."name", ',') as "sdrNames"
             FROM "Action" a
@@ -210,7 +211,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     // Formatting Status Distribution
     const statuses: Record<string, number> = {};
     statusBreakdown.forEach(curr => {
-        statuses[curr.result] = curr._count.id;
+        const code = canonicalStatus(curr.result);
+        statuses[code] = (statuses[code] || 0) + curr._count.id;
     });
 
     const totalCalls = basicStats._count.id;
@@ -223,8 +225,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     // Grouped Status Segments per User Request
     const segments = {
         success: meetings + interested,
-        neutral: callbacks + noResponse + (statuses['ENVOIE_MAIL'] || 0) + (statuses['MAIL_ENVOYE'] || 0),
-        failure: (statuses['BAD_CONTACT'] || 0) + (statuses['DISQUALIFIED'] || 0) + (statuses['MEETING_CANCELLED'] || 0) + (statuses['INVALIDE'] || 0) + (statuses['NOT_INTERESTED'] || 0),
+        neutral: callbacks + noResponse + (statuses['BARRAGE_STANDARD'] || 0) + (statuses['ENVOIE_MAIL'] || 0) + (statuses['MAIL_ENVOYE'] || 0),
+        failure: ['REFUS', 'REFUS_CATEGORIQUE', 'HORS_CIBLE', 'NUMERO_KO', 'MEETING_CANCELLED'].reduce((n, code) => n + (statuses[code] || 0), 0),
     };
 
     // Funnel Steps 

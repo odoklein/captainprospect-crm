@@ -4,6 +4,7 @@
  * flat CSV, plus the counts shown by the export dialog before downloading.
  */
 
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import type { XlsxCell, XlsxCellValue, XlsxRow, XlsxSheet, XlsxStyle } from "@/lib/export/xlsx";
 import { resolveSourceColumns, type ResolvedColumns } from "./columns";
 import type { ProspectionExportData } from "./load";
@@ -369,7 +370,7 @@ function summarySheet(sets: ListRowSet[], data: ProspectionExportData, exportedA
     const UNTREATED = "__untreated__";
     sets.forEach((set, i) => {
         for (const r of set.rows) {
-            const code = r.treatment.lastResult ?? UNTREATED;
+            const code = r.treatment.lastResult ? canonicalStatus(r.treatment.lastResult) : UNTREATED;
             const arr = statusCounts.get(code) ?? sets.map(() => 0);
             arr[i]++;
             statusCounts.set(code, arr);
@@ -598,8 +599,10 @@ export function buildExportPreview(data: ProspectionExportData): ExportPreview {
             // Status chips must reflect the treatment filter, not the status filter.
             if (data.filters.treatment === "treated" && !r.treatment.treated) continue;
             if (data.filters.treatment === "untreated" && r.treatment.treated) continue;
-            if (r.treatment.lastResult) statusCounts.set(r.treatment.lastResult, (statusCounts.get(r.treatment.lastResult) ?? 0) + 1);
-            else untreatedRows++;
+            if (r.treatment.lastResult) {
+                const code = canonicalStatus(r.treatment.lastResult);
+                statusCounts.set(code, (statusCounts.get(code) ?? 0) + 1);
+            } else untreatedRows++;
         }
     }
     const order = data.vocabulary.orderedCodes;

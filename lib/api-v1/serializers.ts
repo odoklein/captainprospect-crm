@@ -12,8 +12,8 @@ export interface Ctx {
 }
 
 /**
- * Results the teams actually use to say "come back to this" (see the result-codes
- * note: RAPPEL / RELANCE / PROJET_A_SUIVRE, with the legacy codes kept for old rows).
+ * Results that say "come back to this": the current Rappel and Intéressé / à suivre,
+ * and the older codes they replaced, still on past rows.
  */
 export const FOLLOW_UP_RESULTS = ["RAPPEL", "RELANCE", "PROJET_A_SUIVRE", "CALLBACK_REQUESTED", "INTERESTED"] as const;
 

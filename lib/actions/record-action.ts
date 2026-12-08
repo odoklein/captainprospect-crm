@@ -1,13 +1,13 @@
 import { after } from 'next/server';
 import { actionService } from '@/lib/services/ActionService';
-import { statusConfigService } from '@/lib/services/StatusConfigService';
+import { resolveLoggableStatus } from '@/lib/services/StatusConfigService';
 import { createExclusionFromRow } from '@/lib/exclusions/service';
 import { prisma } from '@/lib/prisma';
 import { enqueueActionCallEnrichment } from '@/lib/call-enrichment/scheduler';
 import { linkCallToAction } from '@/lib/telephony/service';
 import { fillRdvFicheIfEmpty } from '@/lib/call-enrichment/rdv-fiche';
 import { z } from 'zod';
-import { ActionValidationError, resolveActionResult } from '@/lib/actions/action-result';
+import { ActionValidationError } from '@/lib/actions/action-result';
 
 // ============================================
 // RECORD ACTION — the rules of POST /api/actions, shared with POST /api/actions/bulk
@@ -70,24 +70,14 @@ export async function recordAction(
     actor: { id: string; role: string },
     data: CreateActionPayload,
 ): Promise<RecordActionResult> {
- // Validate result against effective config. A stored enum value (e.g.
- // CALLBACK_REQUESTED sent by the Rappels page) is accepted when the campaign
- // configures a status that resolves to it, and mapped to that status's code.
- const config = await statusConfigService.getEffectiveStatusConfig({ campaignId: data.campaignId });
- const allowedCodes = config.statuses.map((s) => s.code);
- if (!allowedCodes.includes(data.result)) {
- const match = config.statuses.find((s) => {
- try { return resolveActionResult(s.code, s) === data.result; } catch { return false; }
- });
- if (!match) return { ok: false, error: 'Résultat non autorisé pour cette campagne' };
- data.result = match.code;
- }
-
- // Validate required note from config
- const statusDef = config.statuses.find((s) => s.code === data.result);
- if (statusDef?.requiresNote && !data.note?.trim()) {
- return { ok: false, error: 'Une note est requise pour ce type de résultat' };
- }
+    // One of the ten statuses (lib/statuses/catalog.ts). A code they replaced,
+    // sent by a page still open on the previous version, becomes the new one.
+    const statusDef = resolveLoggableStatus(data.result);
+    if (!statusDef) return { ok: false, error: "Ce statut n'existe plus. Rechargez la page et choisissez-en un autre." };
+    data.result = statusDef.code;
+    if (statusDef.requiresNote && !data.note?.trim()) {
+        return { ok: false, error: 'Une note est requise pour ce statut' };
+    }
 
     // Use service layer with transaction. A configured status that cannot be
     // mapped to the ActionResult enum is a client error, not a server crash.

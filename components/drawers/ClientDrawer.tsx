@@ -16,7 +16,7 @@ import {
     SegmentedControl,
 } from "@/components/ui";
 import { CLIENTS_QUERY_KEY, clientDetailQueryKey } from "@/lib/query-keys";
-import { useActionStatusConfig } from "@/components/activity/CallActivity";
+import { RESULT_META, RESULT_ORDER } from "@/components/activity/CallActivity";
 import {
     InlineText,
     InlineSelect,
@@ -355,18 +355,6 @@ const ROLE_TONE: Record<string, { label: string; variant: "primary" | "success" 
     COMMERCIAL: { label: "Commercial", variant: "default" },
     DEVELOPER: { label: "Dev", variant: "default" },
     BUSINESS_DEVELOPER: { label: "BizDev", variant: "default" },
-};
-
-const ACTION_LABELS: Record<string, string> = {
-    MEETING_BOOKED: "RDV pris",
-    CALLBACK_REQUESTED: "Rappel demandé",
-    RAPPEL: "Rappel",
-    RELANCE: "Relance",
-    INTERESTED: "Intéressé",
-    NO_RESPONSE: "Pas de réponse",
-    NOT_INTERESTED: "Pas intéressé",
-    DISQUALIFIED: "Disqualifié",
-    ENVOIE_MAIL: "Email envoyé",
 };
 
 function formatMonth(month?: string) {
@@ -719,7 +707,6 @@ export function ClientDrawer({
     // endpoint — otherwise "the same view" would drift on colour alone.
     // Must stay above the `!client` early return: it is a hook, and running it
     // only when a client is set changes the hook count between renders.
-    const { resultMeta, statusOrder } = useActionStatusConfig();
 
     if (!client) return null;
 
@@ -1574,8 +1561,8 @@ export function ClientDrawer({
     const ActivityTab = (
         <ClientCallsPanel
             actions={recentActions}
-            statusOrder={statusOrder}
-            resultMeta={resultMeta}
+            statusOrder={RESULT_ORDER}
+            resultMeta={RESULT_META}
             footer={AdministrativeActivityTimeline}
         />
     );

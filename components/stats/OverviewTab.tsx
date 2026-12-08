@@ -1,5 +1,6 @@
 "use client";
 
+import { foldStatusCounts } from "@/lib/statuses/catalog";
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -324,7 +325,7 @@ function Outcomes({ o, labels, onOpenFamily }: { o: StatsOverview; labels: Recor
     const total = o.current.calls;
     const prevTotal = o.previous.calls;
     const rows = OUTCOME_ORDER.filter((k) => cur[k] > 0);
-    const codes = Object.entries(o.current.byResult).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const codes = Object.entries(foldStatusCounts(o.current.byResult)).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
 
     return (
         <Panel title="Résultats des appels" subtitle="Répartition par famille de résultat — cliquer pour voir les appels" className="h-full">

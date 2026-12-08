@@ -1,3 +1,4 @@
+import { canonicalStatus } from '@/lib/statuses/catalog';
 import { NextRequest, after } from 'next/server';
 import { z } from 'zod';
 import {
@@ -100,15 +101,16 @@ async function ingestData(
     const totalEmails = actions.filter(a => a.channel === 'EMAIL').length;
     const totalLinkedIn = actions.filter(a => a.channel === 'LINKEDIN').length;
     const meetings = actions.filter(a => a.result === 'MEETING_BOOKED');
-    const disqualified = actions.filter(a => a.result === 'DISQUALIFIED' || a.result === 'HORS_CIBLE');
-    const callbackRequested = actions.filter(a => a.result === 'CALLBACK_REQUESTED');
-    const notInterested = actions.filter(a => a.result === 'NOT_INTERESTED' || a.result === 'REFUS');
+    const disqualified = actions.filter(a => canonicalStatus(a.result) === 'HORS_CIBLE');
+    const callbackRequested = actions.filter(a => canonicalStatus(a.result) === 'CALLBACK_REQUESTED');
+    const notInterested = actions.filter(a => ['REFUS', 'REFUS_CATEGORIQUE'].includes(canonicalStatus(a.result)));
 
     // Result distribution
     const resultDist: Record<string, number> = {};
     for (const a of actions) {
         if (a.result) {
-            resultDist[a.result] = (resultDist[a.result] || 0) + 1;
+            const code = canonicalStatus(a.result);
+            resultDist[code] = (resultDist[code] || 0) + 1;
         }
     }
 

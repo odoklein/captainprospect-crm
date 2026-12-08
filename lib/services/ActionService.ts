@@ -4,6 +4,7 @@ import { resolveActionResult } from '@/lib/actions/action-result';
 import { parseDateFromNote, defaultCallbackDate } from '@/lib/utils/parseDateFromNote';
 import { withScheduledText } from '@/lib/callbacks/note';
 import { DEFAULT_CALLBACK_CODES } from '@/lib/callbacks/codes';
+import { statusLabel } from '@/lib/statuses/catalog';
 import { createClientPortalNotification, sendNewRdvEmailNotification, createNotification } from '@/lib/notifications';
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from '@/lib/meetings/clientEmailGate';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
@@ -183,7 +184,7 @@ export class ActionService {
                 const resultLabels: Record<string, string> = {
                     NO_RESPONSE: 'Pas de réponse',
                     BAD_CONTACT: 'Mauvais contact — pas la bonne personne',
-                    BARRAGE_STANDARD: 'Barrage standard',
+                    BARRAGE_STANDARD: 'Barrage ou mauvais interlocuteur',
                     NUMERO_KO: 'Numéro invalide / hors service',
                     INTERESTED: 'Contact intéressé',
                     CALLBACK_REQUESTED: 'Rappel demandé',
@@ -198,7 +199,7 @@ export class ActionService {
                     REPLIED: 'Réponse reçue',
                     NOT_INTERESTED: 'Pas intéressé',
                 };
-                noteToStore = resultLabels[resolvedResult] ?? input.result;
+                noteToStore = resultLabels[resolvedResult] ?? statusLabel(resolvedResult);
             }
 
             // 1. Create the action — prefer explicit category, fallback to auto-detection from note

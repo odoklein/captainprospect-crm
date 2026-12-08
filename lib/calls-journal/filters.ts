@@ -7,7 +7,7 @@
 
 import { DateTime } from "luxon";
 import { APP_TIMEZONE, parsePeriodRange, type PeriodRange } from "@/lib/manager-home/rules";
-import { ACTION_RESULT_LABELS } from "@/lib/types";
+import { callStatus, statusColor, statusLabel } from "@/lib/statuses/catalog";
 
 export type JournalView = "journal" | "unqualified";
 
@@ -107,25 +107,14 @@ export interface StatusInfo {
     category: string | null;
 }
 
-export interface StatusDef {
-    label: string | null;
-    color: string | null;
-    resultCategoryCode: string | null;
-}
-
-function prettify(code: string): string {
-    const s = code.toLowerCase().replace(/_/g, " ");
-    return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-/** The CRM's configured label/colour for a status code, falling back to the built-in labels. */
-export function resolveStatus(code: string, defs: ReadonlyMap<string, StatusDef>): StatusInfo {
-    const def = defs.get(code);
+/** The CRM's label and colour for a result: one of the ten statuses, or the older code that reads under it. */
+export function resolveStatus(code: string): StatusInfo {
+    const family = callStatus(code);
     return {
-        code,
-        label: def?.label?.trim() || ACTION_RESULT_LABELS[code] || prettify(code),
-        color: def?.color && /^#[0-9a-f]{3,8}$/i.test(def.color) ? def.color : null,
-        category: def?.resultCategoryCode ?? null,
+        code: family ? family.code : code,
+        label: statusLabel(code),
+        color: statusColor(code),
+        category: null,
     };
 }
 

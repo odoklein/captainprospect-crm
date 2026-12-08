@@ -14,10 +14,10 @@ export interface NoteDraft {
 }
 
 /** [the pane's copy, replace the text from outside (reset, AI summary), what NoteField needs]. */
-export function useNoteDraft() {
-    const [text, setText] = useState("");
+export function useNoteDraft(initial = "") {
+    const [text, setText] = useState(initial);
     const [revision, setRevision] = useState(0);
-    const live = useRef("");
+    const live = useRef(initial);
 
     const replace = useCallback((next: string) => {
         live.current = next;

@@ -274,7 +274,7 @@ Developer layout is custom (no `AppLayoutShell`); role check is `DEVELOPER` only
 ### 6.2 Execution flow (SDR)
 
 1. **SDR** picks a **Mission** (and optionally **List**); selection stored on User (`selectedMissionId`, `selectedListId`).
-2. **Next action** comes from **Action** (and config-driven **ActionStatusDefinition** / **ActionNextStep**) for the chosen campaign/list.
+2. **Next action** comes from **Action** (and the ten fixed call statuses of `lib/statuses/catalog.ts`) for the chosen campaign/list.
 3. **SDR** logs **Action** (contact/company, campaign, channel, result, note, callback date, duration).
 4. **Callback** and **meetings** are driven by `result` (e.g. CALLBACK_REQUESTED, MEETING_BOOKED) and `callbackDate`.
 5. **Opportunities** can be created from actions (e.g. when a status has `triggersOpportunity`); they link Contact + Company and can be handed off.

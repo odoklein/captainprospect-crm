@@ -19,9 +19,14 @@ const CONNECT_RESULTS = [
     "INTERESTED",
     "CALLBACK_REQUESTED",
     "MEETING_BOOKED",
+    "REFUS",
+    "REFUS_CATEGORIQUE",
+    // Older codes of the same statuses, still in the history.
     "REFUS_ARGU",
+    "NOT_INTERESTED",
     "PROJET_A_SUIVRE",
     "RELANCE",
+    "RAPPEL",
 ] as const;
 
 /** The campaign filter for the bound project. */

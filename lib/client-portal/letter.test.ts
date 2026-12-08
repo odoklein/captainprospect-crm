@@ -149,14 +149,15 @@ test("disposition: families decide, the category splits refusal from off-target"
     assert.equal(dispositionOf("INTERESTED", null), "interested");
     assert.equal(dispositionOf("CALLBACK_REQUESTED", null), "callback");
     assert.equal(dispositionOf("REFUS_ARGU", null), "refusal");
-    assert.equal(dispositionOf("GERE_PAR_SIEGE", null), "refusal");
-    assert.equal(dispositionOf("BAD_CONTACT", null), "offTarget");
+    // Read as « Barrage / mauvais interlocuteur »: the decision maker was not reached.
+    assert.equal(dispositionOf("GERE_PAR_SIEGE", null), "notReached");
+    assert.equal(dispositionOf("BAD_CONTACT", null), "notReached");
     assert.equal(dispositionOf("HORS_CIBLE", "DISQUALIFIE"), "offTarget");
     // A category status-family knows wins over the built-in code…
     assert.equal(dispositionOf("HORS_CIBLE", "REFUS"), "refusal");
     assert.equal(dispositionOf("RELANCE", "RAPPEL"), "callback");
     // …any other reporting category (ResultCategory codes such as OTHER, DISQUALIFIED) leaves it to the code.
-    assert.equal(dispositionOf("BAD_CONTACT", "OTHER"), "offTarget");
+    assert.equal(dispositionOf("BAD_CONTACT", "OTHER"), "notReached");
     assert.equal(dispositionOf("REFUS_ARGU", "DISQUALIFIED"), "refusal");
     assert.equal(dispositionOf("HORS_CIBLE", "DISQUALIFIED"), "offTarget");
     assert.equal(dispositionOf("NO_RESPONSE", "NO_RESPONSE"), "notReached");
@@ -176,7 +177,7 @@ test("snapshot: every contacted prospect lands in exactly one status, the funnel
         touch("c", "NO_RESPONSE", "2026-11-19T10:00:00Z"),
         touch("d", "INTERESTED", "2026-11-12T10:00:00Z"),
         touch("e", "CALLBACK_REQUESTED", "2026-11-13T10:00:00Z"),
-        touch("f", "BAD_CONTACT", "2026-11-13T10:00:00Z"),
+        touch("f", "HORS_CIBLE", "2026-11-13T10:00:00Z"),
         touch("g", "MEETING_BOOKED", "2026-11-17T10:00:00Z"),
         // After the cutoff: not in this week's snapshot.
         touch("h", "INTERESTED", "2026-11-24T10:00:00Z"),
@@ -202,13 +203,13 @@ test("snapshot: a pending RDV is interest, not a RDV, for the client", () => {
 
 test("snapshot: refusal reasons group by the configured label, most cited first, the tail folded", () => {
     const dictionary: StatusDictionary = (missionId, code) => ({
-        label: { REFUS_ARGU: "Refus argumenté", REFUS_CATEGORIQUE: "Refus catégorique", GERE_PAR_SIEGE: "Géré par le siège", NOT_INTERESTED: "Pas intéressé", REFUS: "Refus", DISQUALIFIED: "Disqualifié" }[code] ?? null,
-        category: missionId === "other" && code === "DISQUALIFIED" ? "REFUS" : null,
+        label: { REFUS_ARGU: "Refus argumenté", REFUS_CATEGORIQUE: "Refus catégorique", HORS_CIBLE: "Hors cible", NOT_INTERESTED: "Pas intéressé", REFUS: "Refus", DISQUALIFIED: "Disqualifié" }[code] ?? null,
+        category: missionId === "other" ? "REFUS" : null,
     });
     const touches = [
         ...["1", "2", "3"].map((p) => touch(p, "REFUS_ARGU", "2026-11-10T10:00:00Z")),
-        ...["4", "5"].map((p) => touch(p, "GERE_PAR_SIEGE", "2026-11-10T10:00:00Z")),
-        touch("6", "REFUS_CATEGORIQUE", "2026-11-10T10:00:00Z"),
+        ...["4", "5"].map((p) => touch(p, "REFUS_CATEGORIQUE", "2026-11-10T10:00:00Z")),
+        touch("6", "HORS_CIBLE", "2026-11-10T10:00:00Z", "other"),
         touch("7", "NOT_INTERESTED", "2026-11-10T10:00:00Z"),
         touch("8", "REFUS", "2026-11-10T10:00:00Z"),
         touch("9", "DISQUALIFIED", "2026-11-10T10:00:00Z", "other"),
@@ -217,9 +218,9 @@ test("snapshot: refusal reasons group by the configured label, most cited first,
     assert.equal(s.refusals.total, 9);
     assert.deepEqual(s.refusals.reasons.map((r) => [r.label, r.count]), [
         ["Refus argumenté", 3],
-        ["Géré par le siège", 2],
+        ["Refus catégorique", 2],
         ["Disqualifié", 1],
-        ["Pas intéressé", 1],
+        ["Hors cible", 1],
         ["Autres motifs", 2],
     ]);
     assert.ok(Math.abs(s.refusals.reasons.reduce((a, r) => a + r.share, 0) - 1) < 1e-9);

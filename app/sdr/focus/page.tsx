@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
-    AlertTriangle, CalendarClock, Crosshair, ExternalLink, FileText, History, Keyboard,
+    AlertTriangle, Crosshair, ExternalLink, FileText, History, Keyboard,
     LogOut, Pause, Phone, PhoneOff, Play, RefreshCw, SkipForward, X,
 } from "@/components/icons";
 import { Kbd, useToast } from "@/components/ui";
@@ -34,14 +34,18 @@ import { ParallelSession } from "@/components/sdr/focus/ParallelSession";
 import { QualificationExplain } from "@/components/sdr/focus/QualificationExplain";
 import type { QualificationView } from "@/lib/qualification/types";
 import {
-    EMPTY_STATS, callbackPresets, connectRate, dispositionKeys, isTypingTarget, parseLocalCallback, type SessionStats,
+    EMPTY_STATS, callbackPresets, connectRate, isTypingTarget, parseLocalCallback, type SessionStats,
 } from "@/lib/focus/focus";
 import { buildDayRail, cycleMission, gateCall, livePace, upNext } from "@/lib/focus/console";
+import { callStatus, statusColor, statusLabel, WRONG_PERSON_CODE } from "@/lib/statuses/catalog";
 import { isReached, statusFamily } from "@/lib/workspace/status-family";
+import { BarragePanel } from "@/components/drawers/BarragePanel";
+import { NoteReasons } from "@/components/drawers/NoteReasons";
+import { ResultPicker } from "@/components/drawers/ResultPicker";
 import type { JournalRow } from "@/lib/calls-journal/types";
 import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
 import { useFocusConsole } from "@/components/sdr/console/useFocusConsole";
-import { DayRail, fallbackMeta, type StatusMeta } from "@/components/sdr/console/DayRail";
+import { DayRail, type StatusMeta } from "@/components/sdr/console/DayRail";
 import { MissionSwitcher, UnqualifiedBanner, UpNextList } from "@/components/sdr/console/ConsoleParts";
 
 const UnifiedActionDrawer = dynamic(
@@ -57,17 +61,6 @@ interface Mission {
     channel?: string;
     channels?: string[];
     client?: { name: string } | null;
-}
-
-interface Status {
-    code: string;
-    label: string;
-    color: string | null;
-    sortOrder: number;
-    requiresNote: boolean;
-    triggersCallback: boolean;
-    /** Reporting category (Paramètres → Téléphonie → Statuts): decides reached / not reached. */
-    resultCategoryCode?: string | null;
 }
 
 interface LastAction {
@@ -116,6 +109,15 @@ const AUTO_DIAL_SECONDS = 3;
 const LS_MISSION = "focus_mission";
 const LS_AUTODIAL = "focus_autodial";
 const LS_PARALLEL = "focus_parallel";
+
+/** Results finished in the fiche, with the save button's words. */
+const IN_FICHE: ReadonlyMap<string, string> = new Map([
+    ["MEETING_BOOKED", "Planifier le RDV"],
+    ["ENVOIE_MAIL", "Écrire l'email"],
+    ["REFUS_CATEGORIQUE", "Continuer vers le blocage"],
+]);
+
+const statusMeta = (code: string): StatusMeta => ({ label: statusLabel(code), color: statusColor(code), family: statusFamily(code) });
 
 function readLS(key: string): string | null {
     try {
@@ -170,7 +172,6 @@ export default function FocusPage() {
 
     const [missions, setMissions] = useState<Mission[] | null>(null);
     const [missionId, setMissionId] = useState<string | null>(null);
-    const [statuses, setStatuses] = useState<Status[]>([]);
     const [autoDial, setAutoDial] = useState(true);
     // Parallèle: a separate, server-driven session (components/sdr/focus/ParallelSession).
     const [parallelMode, setParallelMode] = useState(false);
@@ -193,6 +194,9 @@ export default function FocusPage() {
     const [customCallback, setCustomCallback] = useState("");
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
+    // « Barrage / mauvais interlocuteur »: this person leaves the queue; the right one typed but not added yet.
+    const [wrongPerson, setWrongPerson] = useState(false);
+    const [rightContactPending, setRightContactPending] = useState(false);
 
     const [countdown, setCountdown] = useState<number | null>(null);
     const [phoneChoice, setPhoneChoice] = useState<"contact" | "company">("contact");
@@ -230,16 +234,6 @@ export default function FocusPage() {
             .catch(() => setMissions([]));
     }, []);
 
-    useEffect(() => {
-        if (!missionId) return;
-        const controller = new AbortController();
-        setStatuses([]);
-        getJson<{ statuses: Status[] }>(`/api/config/action-statuses?missionId=${encodeURIComponent(missionId)}`, { signal: controller.signal })
-            .then((c) => { if (!controller.signal.aborted) setStatuses(c.statuses); })
-            .catch(() => { if (!controller.signal.aborted) setStatuses([]); });
-        return () => controller.abort();
-    }, [missionId]);
-
     // Parallel availability, and a session left open (reload, second visit) is resumed.
     useEffect(() => {
         if (!softphoneOn) return;
@@ -268,9 +262,7 @@ export default function FocusPage() {
     }, [sessionStart]);
 
     const mission = missions?.find((m) => m.id === missionId) ?? null;
-    const keyed = useMemo(() => dispositionKeys(statuses), [statuses]);
-    const statusOf = useMemo(() => new Map(statuses.map((s) => [s.code, s])), [statuses]);
-    const selectedStatus = selected ? statusOf.get(selected) ?? null : null;
+    const selectedStatus = callStatus(selected);
     const presets = useMemo(() => (selectedStatus?.triggersCallback ? callbackPresets() : []), [selectedStatus]);
 
     const prospectKey = prospect ? `${prospect.contact?.id ?? ""}|${prospect.company.id}` : null;
@@ -291,26 +283,17 @@ export default function FocusPage() {
     // ── Mission Control band ───────────────────────────────────────────────
     const consoleData = useFocusConsole(missionId, phase !== "setup");
     const { pace } = useSdrPace();
-    const categoryOf = useCallback((code: string) => statusOf.get(code)?.resultCategoryCode ?? null, [statusOf]);
     const rail = useMemo(
         () => buildDayRail(
-            consoleData.calls.map((c) => ({ at: c.createdAt, result: c.result, category: categoryOf(c.result) })),
+            consoleData.calls.map((c) => ({ at: c.createdAt, result: c.result, category: null })),
             consoleData.blocks,
             consoleData.now,
         ),
-        [consoleData.calls, consoleData.blocks, consoleData.now, categoryOf],
+        [consoleData.calls, consoleData.blocks, consoleData.now],
     );
     const live = pace ? livePace(pace.callsDone, pace.expected, consoleData.calls.length) : null;
-    const dayJoints = consoleData.calls.filter((c) => isReached(c.result, categoryOf(c.result))).length;
+    const dayJoints = consoleData.calls.filter((c) => isReached(c.result)).length;
     const dayMeetings = consoleData.calls.filter((c) => c.result === "MEETING_BOOKED").length;
-    const statusMeta = useCallback(
-        (code: string): StatusMeta => {
-            const s = statusOf.get(code);
-            const fromDay = consoleData.calls.find((c) => c.result === code)?.resultLabel;
-            return s ? { label: s.label, color: s.color, family: statusFamily(code, s.resultCategoryCode) } : fallbackMeta(code, fromDay);
-        },
-        [statusOf, consoleData.calls],
-    );
     // The prospect on screen is about to be qualified by the outcome panel: not a gap.
     const gate = gateCall(
         consoleData.unqualified.filter((r) => !prospect || r.company?.id !== prospect.company.id),
@@ -336,6 +319,8 @@ export default function FocusPage() {
             setCallbackChoice(null);
             setCustomCallback("");
             setFormError(null);
+            setWrongPerson(false);
+            setRightContactPending(false);
             setCountdown(null);
             setPhoneChoice("contact");
             setOurCallId(null);
@@ -468,19 +453,27 @@ export default function FocusPage() {
     const choose = (code: string) => {
         cancelAutoDial();
         setFormError(null);
-        setSelected((cur) => (cur === code ? null : code));
-        const s = statusOf.get(code);
+        if (code === selected) return;
+        setSelected(code);
+        setWrongPerson(false);
+        setRightContactPending(false);
+        const s = callStatus(code);
         if (s?.triggersCallback) setCallbackChoice((c) => c ?? callbackPresets()[0]?.id ?? "custom");
         if (s?.requiresNote) setTimeout(() => noteRef.current?.focus(), 0);
     };
 
     const save = useCallback(async () => {
         if (!prospect || !selected || saving || saveLock.current || phase !== "ready") return;
-        if (selected === "MEETING_BOOKED") {
-            setDrawer({ initialResult: "MEETING_BOOKED" });
+        // Planning the RDV, writing the email and blocking the company are done in the fiche.
+        if (IN_FICHE.has(selected)) {
+            setDrawer({ initialResult: selected });
             return;
         }
-        const s = statusOf.get(selected);
+        if (rightContactPending) {
+            setFormError("Ajoutez d'abord le bon contact, ou videz ses champs.");
+            return;
+        }
+        const s = callStatus(selected);
         if (s?.requiresNote && !note.trim()) {
             setFormError("Une note est requise pour ce résultat.");
             noteRef.current?.focus();
@@ -508,7 +501,7 @@ export default function FocusPage() {
                     companyId: prospect.company.id,
                     campaignId: prospect.campaignId,
                     channel: "CALL",
-                    result: selected,
+                    result: selected === "BARRAGE_STANDARD" && wrongPerson && prospect.contact ? WRONG_PERSON_CODE : selected,
                     note: note.trim() || undefined,
                     callbackDate,
                 }),
@@ -526,7 +519,7 @@ export default function FocusPage() {
         }
         // consoleData.refresh is stable (useCallback); the object itself changes each render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [prospect, selected, saving, statusOf, note, presets, callbackChoice, customCallback, inCall, callIsOurs, hangup, success, loadNext, phase, markHandled, prospectKey, consoleData.refresh]);
+    }, [prospect, selected, saving, wrongPerson, rightContactPending, note, presets, callbackChoice, customCallback, inCall, callIsOurs, hangup, success, loadNext, phase, markHandled, prospectKey, consoleData.refresh]);
 
     // ── keyboard ───────────────────────────────────────────────────────────
     useEffect(() => {
@@ -538,7 +531,14 @@ export default function FocusPage() {
                 return;
             }
             if (document.querySelector('[aria-modal="true"], [data-call-keypad="true"]')) return;
-            if ((e.target as HTMLElement | null)?.closest("button, a, [role=button]")) return;
+            const el = e.target as HTMLElement | null;
+            // Enter on the result just picked saves it, like everywhere else on the page.
+            if (e.key === "Enter" && selected && el?.closest('[role="radio"][aria-checked="true"]')) {
+                e.preventDefault();
+                void save();
+                return;
+            }
+            if (el?.closest("button, a, [role=button]")) return;
             const typing = isTypingTarget(e.target);
             if (typing) {
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -555,14 +555,6 @@ export default function FocusPage() {
             if (k === "?") return void setHelpOpen(true);
             if (phase !== "ready") return;
             if (k === "Escape" && countdown !== null) return void cancelAutoDial();
-            if (/^[1-9]$/.test(k)) {
-                const entry = keyed.find((x) => x.key === k);
-                if (entry) {
-                    e.preventDefault();
-                    choose(entry.status.code);
-                }
-                return;
-            }
             switch (k.toLowerCase()) {
                 case " ":
                     e.preventDefault();
@@ -613,7 +605,7 @@ export default function FocusPage() {
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [phase, drawer, helpOpen, countdown, keyed, inCall, call?.phase, selected, save, skip, placeCall, hangup, toggleMute, cancelAutoDial, gate, switchMission, qualifying]);
+    }, [phase, drawer, helpOpen, countdown, inCall, call?.phase, selected, save, skip, placeCall, hangup, toggleMute, cancelAutoDial, gate, switchMission, qualifying]);
 
     // ════════════════════════════════════════════════════════════════════════
     // RENDER
@@ -858,7 +850,7 @@ export default function FocusPage() {
                                         />
                                     </div>
                                 )}
-                                <ContextSection prospect={prospect} statusLabel={(code) => statusOf.get(code)?.label ?? code} />
+                                <ContextSection prospect={prospect} />
                                 {(prospect.script || prospect.scriptAdditional || prospect.scriptAiEnhanced) && <ScriptSection prospect={prospect} />}
                                 <div className="h-6" aria-hidden />
                             </div>
@@ -875,7 +867,7 @@ export default function FocusPage() {
                     >
                         <div className="flex h-12 shrink-0 items-center justify-between border-b border-line-subtle px-5">
                             <h2 className="text-[13px] font-semibold text-ink">Résultat de l&apos;appel</h2>
-                            <span className="text-[11px] text-ink-3">touches 1–9</span>
+                            <span className="text-[12px] text-ink-3">Touches 1 à 9, puis 0</span>
                         </div>
 
                         {!ready ? (
@@ -892,12 +884,10 @@ export default function FocusPage() {
                                             <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Résumé de l&apos;appel</p>
                                             <AiSummaryView
                                                 state={insights.summary}
-                                                resolveStatus={(code) => {
-                                                    const st = statusOf.get(code);
-                                                    return st ? { label: st.label, color: st.color } : null;
-                                                }}
+                                                resolveStatus={(code) => ({ label: statusLabel(code), color: statusColor(code) })}
                                                 onApplyStatus={(code) => {
-                                                    if (statusOf.has(code) && selected !== code) choose(code);
+                                                    const status = callStatus(code);
+                                                    if (status) choose(status.code);
                                                     // No retyping: the call's summary becomes the note (still editable).
                                                     if (!note.trim() && insights.summary.status === "done") setNote(insights.summary.data.summary.slice(0, 500));
                                                 }}
@@ -905,36 +895,26 @@ export default function FocusPage() {
                                         </div>
                                     )}
 
-                                    <div className="flex flex-col gap-0.5" role="radiogroup" aria-label="Résultat">
-                                        {keyed.map(({ status, key }) => {
-                                            const active = selected === status.code;
-                                            return (
-                                                <button
-                                                    key={status.code}
-                                                    type="button"
-                                                    role="radio"
-                                                    aria-checked={active}
-                                                    onClick={() => choose(status.code)}
-                                                    className={cn(
-                                                        "cp-press flex h-9 items-center gap-2.5 rounded-control px-2.5 text-left text-[13px] transition-colors duration-150",
-                                                        active
-                                                            ? "cp-flash bg-primary-soft font-medium text-primary-soft-ink ring-1 ring-inset ring-primary/40"
-                                                            : "text-ink-2 hover:bg-surface-2 hover:text-ink",
-                                                    )}
-                                                >
-                                                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: status.color ?? "var(--ds-line-strong)" }} aria-hidden />
-                                                    <span className="min-w-0 flex-1 truncate">{status.label}</span>
-                                                    {suggestedStatus === status.code && (
-                                                        <span className="rounded-sm bg-accent-50 px-1 text-[10px] font-semibold uppercase tracking-wide text-accent-700" title="Suggéré par l'IA d'après la conversation">
-                                                            IA
-                                                        </span>
-                                                    )}
-                                                    {status.triggersCallback && <CalendarClock className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="planifie un rappel" />}
-                                                    {key && <Kbd>{key}</Kbd>}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                    <ResultPicker
+                                        value={selected ?? ""}
+                                        onChange={choose}
+                                        onConfirm={() => void save()}
+                                        keys={!drawer && !qualifying && !helpOpen}
+                                        suggested={suggestedStatus}
+                                    />
+
+                                    {selected === "BARRAGE_STANDARD" && (
+                                        <BarragePanel
+                                            key={prospectKey ?? ""}
+                                            companyId={prospect.company.id}
+                                            personName={prospect.contact ? personName(prospect) : null}
+                                            wrongPerson={wrongPerson}
+                                            onWrongPerson={setWrongPerson}
+                                            onDraft={setRightContactPending}
+                                            onAdded={() => setFormError(null)}
+                                            onOpenContact={(id) => setDrawer({ contactId: id })}
+                                        />
+                                    )}
 
                                     {selectedStatus?.triggersCallback && (
                                         <fieldset className="cp-pop px-1">
@@ -979,6 +959,7 @@ export default function FocusPage() {
                                     )}
 
                                     <div className="px-1">
+                                        <NoteReasons reasons={selectedStatus?.reasons ?? []} note={note} onChange={setNote} />
                                         <label htmlFor="focus-note" className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-3">
                                             <span>
                                                 Note {selectedStatus?.requiresNote && <span className="text-danger">*</span>}
@@ -1013,8 +994,8 @@ export default function FocusPage() {
                                     >
                                         {saving
                                             ? "Enregistrement…"
-                                            : selected === "MEETING_BOOKED"
-                                              ? "Planifier le RDV"
+                                            : selected && IN_FICHE.has(selected)
+                                              ? IN_FICHE.get(selected)
                                               : inCall && callIsOurs
                                                 ? "Raccrocher, enregistrer et suivant"
                                                 : "Enregistrer et suivant"}
@@ -1072,6 +1053,7 @@ export default function FocusPage() {
                     preferredInterlocuteurId={prospect.preferredInterlocuteurId ?? null}
                     preferredInterlocuteurIds={prospect.preferredInterlocuteurIds ?? null}
                     initialResult={drawer.initialResult}
+                    initialNote={note}
                     enableGooglePhoneLookup
                     onActionRecorded={() => {
                         setDrawer(null);
@@ -1219,7 +1201,7 @@ function SectionTitle({ icon: Icon, children }: { icon: typeof History; children
     );
 }
 
-function ContextSection({ prospect, statusLabel }: { prospect: NextProspect; statusLabel: (code: string) => string }) {
+function ContextSection({ prospect }: { prospect: NextProspect }) {
     const items: { title: string; body: React.ReactNode; tone?: "warn" }[] = [];
     if (prospect.sharedPhoneCall) {
         items.push({
@@ -1347,7 +1329,7 @@ const SHORTCUTS: [string, string][] = [
     ["Espace", "Appeler"],
     ["H", "Raccrocher"],
     ["M", "Couper / réactiver le micro"],
-    ["1 – 9", "Choisir le résultat"],
+    ["1 à 9, puis 0", "Choisir le résultat, deux fois pour enregistrer"],
     ["N", "Écrire une note"],
     ["Entrée", "Enregistrer et passer au suivant"],
     ["Ctrl + Entrée", "Enregistrer depuis la note"],

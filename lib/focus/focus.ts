@@ -61,18 +61,6 @@ export function parseLocalCallback(value: string, now: Date = new Date()): strin
     return d.toISO();
 }
 
-export interface DispositionLike {
-    code: string;
-    sortOrder: number;
-}
-
-/** Statuses in the order shown, the first nine bound to keys 1–9. */
-export function dispositionKeys<T extends DispositionLike>(statuses: T[]): { status: T; key: string | null }[] {
-    return [...statuses]
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((status, i) => ({ status, key: i < 9 ? String(i + 1) : null }));
-}
-
 export interface SessionStats {
     dials: number;
     connected: number;

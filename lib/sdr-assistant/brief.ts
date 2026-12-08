@@ -14,7 +14,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { AiCallError, callJsonModel } from "@/lib/ai/json-call";
 import { callModelOptions } from "@/lib/ai/call-model";
-import { ACTION_RESULT_LABELS } from "@/lib/types";
+import { statusLabel } from "@/lib/statuses/catalog";
 
 export interface PrecallBrief {
     /** Who they are and where things stand, 1–2 sentences. */
@@ -139,9 +139,6 @@ export async function collectBriefInput(args: { contactId: string | null; compan
         take: 6,
         select: { createdAt: true, result: true, note: true, callSummary: true },
     });
-    const statusLabels = new Map(
-        (await prisma.actionStatusDefinition.findMany({ where: { scopeType: "GLOBAL" }, select: { code: true, label: true } })).map((s) => [s.code, s.label]),
-    );
 
     const camp = mission.campaigns[0];
     return {
@@ -156,7 +153,7 @@ export async function collectBriefInput(args: { contactId: string | null; compan
         },
         history: actions.map((a) => ({
             date: a.createdAt.toISOString().slice(0, 10),
-            status: statusLabels.get(a.result) || ACTION_RESULT_LABELS[a.result] || a.result,
+            status: statusLabel(a.result),
             note: a.note?.trim().slice(0, 400) || null,
             summary: a.callSummary?.trim().slice(0, 600) || null,
         })),

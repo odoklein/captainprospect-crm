@@ -51,9 +51,6 @@ editor. None is needed for a new instance.
 | `alter-enum.sql` | historical | `prisma/migrations` |
 | `performance-indexes.sql` | historical, not part of the migration history | — (check a database before relying on these indexes) |
 | `add-reachinbox-campaign-links.sql` | historical | `prisma/migrations` |
-| `add-statuses.sql` | superseded | `seedActionStatusDefinitions` in `reference-data.ts` |
-| `migrate-missions-to-global.sql` | one-off data migration, done | — |
-| `check-statuses.sql` | read-only diagnostic | — |
 | `seed-data.sql`, `seed-data-extended.sql` | demo data | `prisma/seed.ts` |
 | `fix-passwords.sql` | demo-only (sets test users to `test123`) | `prisma/seed.ts`; never run on production |
 | `seed-admin.sql` | superseded, emptied | `POST /api/instance/bootstrap` |
@@ -65,10 +62,9 @@ and the clear-text password in a comment. Both are still in git history.
 If that account exists on any database, **rotate its password** (or disable
 it). The file now contains no credential.
 
-## Two result-category sets
+## Call statuses
 
-`prisma/seed-result-categories.ts` seeds a different, French-coded set
-(`RDV_PRIS`, `RAPPEL`, …) from `reference-data.ts` (`MEETING_BOOKED`,
-`CALLBACK_REQUESTED`, …). The GLOBAL statuses reference the latter, so the
-instance seed uses it. Which set a given database holds is not decided here;
-check before running `seed-result-categories.ts` anywhere.
+The ten call statuses are fixed in `lib/statuses/catalog.ts`, for every mission
+and every instance. The tables `ActionStatusDefinition`, `ActionNextStep` and
+`ResultCategory` are no longer read, seeded or edited. They stay in the schema
+with their rows, so an earlier version of the app still runs on the same database.

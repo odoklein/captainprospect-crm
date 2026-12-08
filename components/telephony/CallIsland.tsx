@@ -250,11 +250,14 @@ export function CallIsland({ extra }: { extra: IslandExtra | null }) {
                 e.stopPropagation();
                 setExpanded(false);
                 setKeypad(false);
-            } else if (keypad && live && /^[0-9*#]$/.test(e.key)) {
+            } else if (keypad && live && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                // On AZERTY the top row types « & é " » without Shift: the key itself gives the digit.
+                const digit = /^[0-9*#]$/.test(e.key) ? e.key : e.shiftKey ? undefined : /^Digit(\d)$/.exec(e.code)?.[1];
+                if (!digit) return;
                 e.preventDefault();
                 e.stopPropagation();
-                sendDigit(e.key);
-                setTyped((t) => (t + e.key).slice(-16));
+                sendDigit(digit);
+                setTyped((t) => (t + digit).slice(-16));
             }
         };
         window.addEventListener("keydown", onKey, true);

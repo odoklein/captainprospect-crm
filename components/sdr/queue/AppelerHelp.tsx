@@ -139,7 +139,8 @@ const GROUPS: { title: string; rows: [React.ReactNode, string][] }[] = [
         title: "Sur la fiche",
         rows: [
             [<Kbd key="c">C</Kbd>, "Appeler le numéro affiché"],
-            [<><Kbd>1</Kbd> à <Kbd>6</Kbd></>, "Choisir le résultat (NRP et Barrage passent au suivant)"],
+            [<><Kbd>1</Kbd> à <Kbd>9</Kbd>, <Kbd>0</Kbd></>, "Choisir le résultat (1, « Pas de réponse », passe au suivant)"],
+            [<Kbd key="again">Même touche</Kbd>, "Valider le résultat choisi et passer au suivant"],
             [<><Kbd>Ctrl</Kbd> + <Kbd>Entrée</Kbd></>, "Enregistrer et passer au suivant, même depuis la note"],
             [<Kbd key="m">E</Kbd>, "Écrire un email"],
             [<><Kbd>←</Kbd> <Kbd>→</Kbd></>, "Changer d'onglet (Appel, Script, Messages, Fiche)"],

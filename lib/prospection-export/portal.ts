@@ -4,6 +4,7 @@
  * the weekly activity series. No DB access, so it is unit-tested directly.
  */
 
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { DateTime } from "luxon";
 import type { EffectiveStatusDefinition } from "@/lib/services/StatusConfigService";
 import { DEFAULT_CALLBACK_CODES, UNTREATED_LABEL, type RowTreatment } from "./types";
@@ -11,12 +12,14 @@ import { STAGE_RANK, type PortalActivityWeek, type PortalStage, type PortalTreat
 
 const ZONE = "Europe/Paris";
 
-// Used only when a code is missing from the mission's status config.
+/** Read as « Barrage / mauvais interlocuteur », but this person is not called again. */
+const WRONG_PERSON_CODES = ["BAD_CONTACT", "MAUVAIS_INTERLOCUTEUR", "GERE_PAR_SIEGE"];
+
+// Used only when a code is missing from the status config.
 const FALLBACK_OPPORTUNITY = new Set(["INTERESTED", "PROJET_A_SUIVRE"]);
 const FALLBACK_CLOSED = new Set([
-    "DISQUALIFIED", "REFUS", "REFUS_ARGU", "REFUS_CATEGORIQUE", "HORS_CIBLE",
-    "BAD_CONTACT", "FAUX_NUMERO", "NUMERO_KO", "MAUVAIS_INTERLOCUTEUR",
-    "BARRAGE_STANDARD", "BARRAGE_SECRETAIRE",
+    "DISQUALIFIED", "REFUS", "REFUS_ARGU", "NOT_INTERESTED", "REFUS_CATEGORIQUE", "HORS_CIBLE",
+    "FAUX_NUMERO", "NUMERO_KO", ...WRONG_PERSON_CODES,
 ]);
 
 type StageFields = Pick<
@@ -25,7 +28,7 @@ type StageFields = Pick<
 >;
 
 /**
- * Maps a result code to a stage using the mission's own config: callback →
+ * Maps a result code to a stage using the status config: callback →
  * "À rappeler", opportunity / follow-up → "Intérêt", SKIP / exclusion → dead
  * end ("Sans suite"), anything still being retried → "En cours".
  */
@@ -33,7 +36,7 @@ export function buildStageResolver(statuses: StageFields[]): (code: string) => P
     const byCode = new Map(statuses.map((s) => [s.code, s]));
     return (code) => {
         if (code === "MEETING_BOOKED") return "meeting";
-        const s = byCode.get(code);
+        const s = byCode.get(code) ?? (WRONG_PERSON_CODES.includes(code) ? undefined : byCode.get(canonicalStatus(code)));
         if (s) {
             if (s.triggersCallback || s.priorityLabel === "CALLBACK") return "callback";
             if (s.triggersOpportunity || s.priorityLabel === "FOLLOW_UP") return "opportunity";

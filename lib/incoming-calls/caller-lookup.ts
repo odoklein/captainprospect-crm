@@ -327,7 +327,7 @@ export interface CallerDossier {
     previousInbound: { count: number; lastAt: string | null };
 }
 
-const CALLBACK_RESULTS = new Set(["CALLBACK_REQUESTED", "RAPPEL"]);
+const CALLBACK_RESULTS = new Set(["CALLBACK_REQUESTED", "RAPPEL", "RELANCE"]);
 
 export async function buildCallerDossier(params: {
     contactId: string | null;

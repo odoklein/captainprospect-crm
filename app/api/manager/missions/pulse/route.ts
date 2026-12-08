@@ -58,7 +58,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     const campaignIds = [...campaignMission.keys()];
     const dayStart = DateTime.now().setZone(APP_TIMEZONE).startOf("day").toJSDate();
 
-    const [meetings, todayByResult, todayBySdr, defs] = await Promise.all([
+    const [meetings, todayByResult, todayBySdr] = await Promise.all([
         prisma.action.groupBy({ by: ["campaignId"], where: { campaignId: { in: campaignIds }, result: "MEETING_BOOKED" }, _count: { _all: true } }),
         prisma.action.groupBy({
             by: ["campaignId", "result"],
@@ -70,9 +70,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
             where: { campaignId: { in: campaignIds }, channel, createdAt: { gte: dayStart } },
             _max: { createdAt: true },
         }),
-        prisma.actionStatusDefinition.findMany({ where: { scopeType: "GLOBAL", isActive: true }, select: { code: true, resultCategoryCode: true } }),
     ]);
-    const categoryOf = new Map(defs.map((d) => [d.code, d.resultCategoryCode]));
 
     const meetingsOf = new Map<string, number>();
     for (const g of meetings) {
@@ -85,7 +83,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         if (!m) continue;
         const t = today.get(m) ?? { actions: 0, reached: 0, meetings: 0 };
         t.actions += g._count._all;
-        if (isReached(g.result, categoryOf.get(g.result))) t.reached += g._count._all;
+        if (isReached(g.result)) t.reached += g._count._all;
         if (g.result === "MEETING_BOOKED") t.meetings += g._count._all;
         today.set(m, t);
     }

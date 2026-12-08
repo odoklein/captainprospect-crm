@@ -68,6 +68,7 @@ const UnifiedActionDrawer = dynamic(
     { ssr: false }
 );
 import type { Channel } from "@/lib/types";
+import { callStatus, canonicalStatus, STATUS_FILTER_OPTIONS, statusColor } from "@/lib/statuses/catalog";
 import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { matchesCallTarget } from "@/lib/telephony/client-state";
@@ -302,7 +303,7 @@ function ActionStatsModalBody({
     const byStatus = useMemo(() => {
         const map: Record<string, number> = {};
         items.forEach((row) => {
-            const key = row.lastAction?.result ?? "NONE";
+            const key = row.lastAction ? canonicalStatus(row.lastAction.result) : "NONE";
             map[key] = (map[key] ?? 0) + 1;
         });
         return map;
@@ -341,8 +342,8 @@ function ActionStatsModalBody({
                 <h4 className="text-[11px] font-medium uppercase tracking-wide text-slate-400 mb-2">Par statut</h4>
                 <div className="flex flex-wrap gap-1.5">
                     <Badge className="bg-neutral-100 text-slate-600 border-neutral-200 text-xs">Jamais contacté: {byStatus["NONE"] ?? 0}</Badge>
-                    {Object.entries(statusLabels).map(([key, label]) => (
-                        <Badge key={key} className="bg-neutral-100 text-slate-600 border-neutral-200 text-xs">{label}: {byStatus[key] ?? 0}</Badge>
+                    {STATUS_FILTER_OPTIONS.filter((o) => callStatus(o.value) || byStatus[o.value]).map((o) => (
+                        <Badge key={o.value} className="bg-neutral-100 text-slate-600 border-neutral-200 text-xs">{o.label}: {byStatus[o.value] ?? 0}</Badge>
                     ))}
                 </div>
             </div>
@@ -552,16 +553,6 @@ export default function SDRActionPage() {
     const [alreadyContactedDetailsTarget, setAlreadyContactedDetailsTarget] = useState<{ contactId?: string; companyId?: string } | null>(null);
 
 
-    // Config-driven status options (from API)
-    const [statusConfig, setStatusConfig] = useState<{
-        statuses: Array<{
-            code: string;
-            label: string;
-            color: string | null;
-            requiresNote: boolean;
-            triggersCallback?: boolean;
-        }>;
-    } | null>(null);
 
     // Load filters + today-blocks
     useEffect(() => {
@@ -661,52 +652,9 @@ export default function SDRActionPage() {
         setSelectedListId(firstList?.id ?? null);
     }, [todayBlocksLoading, selectedMissionId, missions, todayBlocksData, lists, setSelectedListId]);
 
-    // Fetch status config: global on mount, mission-specific when mission selected
-    useEffect(() => {
-        const controller = new AbortController();
-        const signal = controller.signal;
-        const url = selectedMissionId
-            ? `/api/config/action-statuses?missionId=${selectedMissionId}`
-            : `/api/config/action-statuses`;
-        fetch(url, { signal })
-            .then((res) => res.json())
-            .then((json) => {
-                if (signal.aborted) return;
-                if (json.success && json.data?.statuses?.length) {
-                    setStatusConfig({ statuses: json.data.statuses });
-                }
-            })
-            .catch((err) => {
-                if ((err as Error).name === "AbortError") return;
-                console.error("Failed to load status config:", err);
-            });
-        return () => controller.abort();
-    }, [selectedMissionId]);
+    const statusLabels = ACTION_RESULT_LABELS;
 
-
-    const statusLabels: Record<string, string> = statusConfig?.statuses?.length
-        ? Object.fromEntries(statusConfig.statuses.map((s) => [s.code, s.label]))
-        : ACTION_RESULT_LABELS;
-
-    const callbackResultCodes = useMemo(() => {
-        const defaults = ["CALLBACK_REQUESTED", "RAPPEL", "RELANCE"];
-        if (!statusConfig?.statuses?.length) {
-            return new Set<string>(defaults);
-        }
-        const configured = statusConfig.statuses
-            .filter((s) => {
-                if (s.triggersCallback === true) return true;
-                const haystack = `${s.code} ${s.label}`.toUpperCase();
-                return haystack.includes("RAPPEL") || haystack.includes("RELANCE");
-            })
-            .map((s) => s.code);
-        return new Set<string>([...defaults, ...configured]);
-    }, [statusConfig]);
-
-    const isCallbackResult = useCallback((code: string | null | undefined) => {
-        if (!code) return false;
-        return callbackResultCodes.has(code);
-    }, [callbackResultCodes]);
+    const isCallbackResult = useCallback((code: string | null | undefined) => callStatus(code)?.triggersCallback === true, []);
 
     interface PhoneAttemptContext {
         lastAction?: {
@@ -1351,7 +1299,7 @@ export default function SDRActionPage() {
 
     const handleBulkDisqualify = async () => {
         if (tableSelectedIds.size === 0) return;
-        if (!confirm(`Marquer ${tableSelectedIds.size} élément(s) comme disqualifié(s) ?`)) return;
+        if (!confirm(`Marquer ${tableSelectedIds.size} élément(s) « Hors cible » ?`)) return;
 
         const keysToRemove = new Set(tableSelectedIds);
         const rowsToProcess = filteredQueueItems.filter((r) => keysToRemove.has(queueRowKey(r)));
@@ -1377,8 +1325,8 @@ export default function SDRActionPage() {
                             companyId: row.companyId,
                             campaignId: row.campaignId,
                             channel: row.channel,
-                            result: "DISQUALIFIED" as const,
-                            note: "Disqualifié",
+                            result: "HORS_CIBLE" as const,
+                            note: "Hors cible",
                         })),
                     }),
                 });
@@ -1395,7 +1343,7 @@ export default function SDRActionPage() {
         if (failCount > 0) {
             showError("Erreur", `${failCount} élément(s) n'ont pas pu être traités.`);
         } else {
-            success(`${rowsToProcess.length} élément(s) disqualifié(s).`);
+            success(`${rowsToProcess.length} élément(s) marqué(s) « Hors cible ».`);
         }
     };
 
@@ -1405,7 +1353,6 @@ export default function SDRActionPage() {
     // With the pane open, the number and the call button live in the pane:
     // the list keeps who, what happened last and what is due.
     const paneOpen = unifiedDrawerOpen;
-    const statusColor = new Map((statusConfig?.statuses ?? []).map((st) => [st.code, st.color] as const));
     const queueColumns: Column<QueueItem>[] = [
         {
             key: "name",
@@ -1467,7 +1414,7 @@ export default function SDRActionPage() {
                         <LastExchangeCell
                             result={last.result}
                             label={statusLabels[last.result] ?? last.result}
-                            color={statusColor.get(last.result) ?? null}
+                            color={statusColor(last.result)}
                             at={last.createdAt}
                             note={last.note ?? null}
                             byOther={byOther ?? null}
@@ -2029,7 +1976,7 @@ export default function SDRActionPage() {
                             ) : (
                                 <Trash2 className="w-4 h-4" />
                             )}
-                            Disqualifier la sélection
+                            Marquer « Hors cible »
                         </Button>
                     </div>
                 </div>

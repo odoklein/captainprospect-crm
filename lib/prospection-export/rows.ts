@@ -10,6 +10,7 @@
  * September — and every number on an exported line is consistent with it.
  */
 
+import { codesOfStatus } from "@/lib/statuses/catalog";
 import { DateTime } from "luxon";
 import type {
     ExportAction,
@@ -77,7 +78,7 @@ export function rowIsExported(treatment: RowTreatment, filters: ProspectionExpor
     if (filters.treatment === "treated" && !treatment.treated) return false;
     if (filters.treatment === "untreated" && treatment.treated) return false;
     if (filters.statuses.length) {
-        if (!treatment.lastResult || !filters.statuses.includes(treatment.lastResult)) return false;
+        if (!treatment.lastResult || !filters.statuses.some((code) => codesOfStatus(code).includes(treatment.lastResult!))) return false;
     }
     return true;
 }

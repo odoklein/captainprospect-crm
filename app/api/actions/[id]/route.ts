@@ -15,7 +15,7 @@ import {
 } from '@/lib/constants/meetingCancellationReasons';
 import { actionService } from '@/lib/services/ActionService';
 import { ActionValidationError, resolveActionResult } from '@/lib/actions/action-result';
-import { statusConfigService } from '@/lib/services/StatusConfigService';
+import { resolveLoggableStatus } from '@/lib/services/StatusConfigService';
 import type { ActionResult, MeetingConfirmationStatus } from '@prisma/client';
 import { z } from 'zod';
 import {
@@ -153,18 +153,16 @@ export const PATCH = withErrorHandler(async (
     // changed in place, instead of forcing a brand-new action record.
     let resolvedGeneralResult: ActionResult | null = null;
     if (!isMeetingAction && data.result !== undefined) {
-        const allowedCodes = await statusConfigService.getAllowedResultCodes({ campaignId: action.campaignId });
-        if (!allowedCodes.includes(data.result)) {
-            return errorResponse('Résultat non autorisé pour cette campagne', 400);
+        const statusDef = resolveLoggableStatus(data.result);
+        if (!statusDef) {
+            return errorResponse("Ce statut n'existe plus. Rechargez la page et choisissez-en un autre.", 400);
         }
-        const config = await statusConfigService.getEffectiveStatusConfig({ campaignId: action.campaignId });
-        const statusDef = config.statuses.find((s) => s.code === data.result);
         const finalNote = data.note !== undefined ? data.note : action.note;
-        if (statusDef?.requiresNote && !finalNote?.trim()) {
-            return errorResponse('Une note est requise pour ce type de résultat', 400);
+        if (statusDef.requiresNote && !finalNote?.trim()) {
+            return errorResponse('Une note est requise pour ce statut', 400);
         }
         try {
-            resolvedGeneralResult = resolveActionResult(data.result, statusDef);
+            resolvedGeneralResult = resolveActionResult(statusDef.code, statusDef);
         } catch (error) {
             if (error instanceof ActionValidationError) {
                 return errorResponse(error.message, 400);

@@ -226,7 +226,7 @@ export function buildInsights(o: StatsOverview): Insight[] {
             id: "data-quality",
             tone: dataShare >= 20 ? "danger" : "warning",
             title: `${fmtPct(dataShare)} des appels tombent sur un mauvais numéro`,
-            detail: `${plural(dataIssue, "appel")} perdus (faux numéro, doublon, mauvais interlocuteur) : vérifier la qualité des listes.`,
+            detail: `${plural(dataIssue, "appel")} perdus (numéro invalide ou doublon) : vérifier la qualité des listes.`,
             tab: "journal",
         });
     }

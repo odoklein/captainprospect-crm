@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { callbackPresets, connectRate, dispositionKeys, parseLocalCallback, queueSummary } from "./focus";
+import { callbackPresets, connectRate, parseLocalCallback, queueSummary } from "./focus";
 
 const paris = (iso: string) => new Date(iso); // instants given with explicit offsets below
 
@@ -40,15 +40,6 @@ test("a custom callback must be a valid future Paris time", () => {
     assert.equal(new Date(parseLocalCallback("2026-11-05T15:30", now)!).toISOString(), "2026-11-05T14:30:00.000Z");
     assert.equal(parseLocalCallback("2026-11-05T09:00", now), null);
     assert.equal(parseLocalCallback("nope", now), null);
-});
-
-test("dispositions are ordered and the first nine get keys 1–9", () => {
-    const statuses = Array.from({ length: 11 }, (_, i) => ({ code: `S${i}`, sortOrder: 10 - i }));
-    const keyed = dispositionKeys(statuses);
-    assert.equal(keyed[0].status.code, "S10");
-    assert.equal(keyed[0].key, "1");
-    assert.equal(keyed[8].key, "9");
-    assert.equal(keyed[9].key, null);
 });
 
 test("connect rate is null before the first dial", () => {

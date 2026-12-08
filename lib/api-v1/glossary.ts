@@ -3,9 +3,9 @@ import type { ActionResult } from "@prisma/client";
 /**
  * What each result code MEANS for a salesperson. Without this an agent reads
  * "DOUBLON" or "BARRAGE_SECRETAIRE" and has to guess; with it, it can answer in
- * plain French and group results the way the teams do (see result-codes note:
- * teams use RAPPEL / RELANCE / PROJET_A_SUIVRE, the legacy CALLBACK_REQUESTED /
- * INTERESTED are kept for old rows).
+ * plain French and group results the way the teams do. The ten current statuses
+ * are in lib/statuses/catalog.ts; the other codes (RAPPEL, RELANCE,
+ * PROJET_A_SUIVRE…) are older ones, kept on the rows logged before.
  */
 export type ResultCategory = "rdv" | "follow_up" | "refusal" | "no_answer" | "gatekeeper" | "bad_data" | "other";
 
@@ -22,23 +22,23 @@ export const CATEGORY_LABELS: Record<ResultCategory, string> = {
 export const RESULT_META: Record<ActionResult, { label: string; category: ResultCategory }> = {
   MEETING_BOOKED: { label: "RDV pris", category: "rdv" },
   MEETING_CANCELLED: { label: "RDV annulé", category: "other" },
-  RAPPEL: { label: "Rappel", category: "follow_up" },
-  RELANCE: { label: "Relance", category: "follow_up" },
-  PROJET_A_SUIVRE: { label: "Projet à suivre", category: "follow_up" },
-  CALLBACK_REQUESTED: { label: "Rappel demandé (ancien code)", category: "follow_up" },
-  INTERESTED: { label: "Intéressé (ancien code)", category: "follow_up" },
-  ENVOIE_MAIL: { label: "Mail à envoyer", category: "follow_up" },
+  RAPPEL: { label: "Rappel (ancien code)", category: "follow_up" },
+  RELANCE: { label: "Relance (ancien code de Rappel)", category: "follow_up" },
+  PROJET_A_SUIVRE: { label: "Projet à suivre (ancien code de Intéressé / à suivre)", category: "follow_up" },
+  CALLBACK_REQUESTED: { label: "Rappel", category: "follow_up" },
+  INTERESTED: { label: "Intéressé / à suivre", category: "follow_up" },
+  ENVOIE_MAIL: { label: "Envoi mail", category: "follow_up" },
   MAIL_ENVOYE: { label: "Mail envoyé", category: "follow_up" },
   MAIL_DOC: { label: "Mail avec documentation", category: "follow_up" },
   MAIL_UNIQUEMENT: { label: "Ne veut être contacté que par mail", category: "follow_up" },
   REPLIED: { label: "A répondu", category: "follow_up" },
-  REFUS: { label: "Refus", category: "refusal" },
+  REFUS: { label: "Pas intéressé", category: "refusal" },
   REFUS_ARGU: { label: "Refus argumenté", category: "refusal" },
-  REFUS_CATEGORIQUE: { label: "Refus catégorique", category: "refusal" },
-  NOT_INTERESTED: { label: "Pas intéressé", category: "refusal" },
+  REFUS_CATEGORIQUE: { label: "Ne plus appeler", category: "refusal" },
+  NOT_INTERESTED: { label: "Pas intéressé (ancien code)", category: "refusal" },
   DISQUALIFIED: { label: "Disqualifié", category: "refusal" },
   NO_RESPONSE: { label: "Pas de réponse", category: "no_answer" },
-  BARRAGE_STANDARD: { label: "Barrage standard", category: "gatekeeper" },
+  BARRAGE_STANDARD: { label: "Barrage / mauvais interlocuteur", category: "gatekeeper" },
   BARRAGE_SECRETAIRE: { label: "Barrage secrétaire", category: "gatekeeper" },
   GERE_PAR_SIEGE: { label: "Géré par le siège", category: "gatekeeper" },
   FAUX_NUMERO: { label: "Faux numéro", category: "bad_data" },

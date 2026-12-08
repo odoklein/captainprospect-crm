@@ -1,8 +1,9 @@
 "use client";
 
+import { STATUS_FILTER_OPTIONS } from "@/lib/statuses/catalog";
 import { Plus, Trash2 } from "@/components/icons";
 import { Button, Drawer, IconButton, SegmentedControl } from "@/components/ui";
-import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";
+import { CHANNEL_LABELS } from "@/lib/types";
 import type { ActionColumns } from "@/lib/import/rows";
 import { cn } from "@/lib/utils";
 import { NOT_IMPORTED, setChannel, setResult, type HistorySettings, type HistorySummary } from "./history";
@@ -16,8 +17,6 @@ const COLUMNS: { key: keyof ActionColumns; label: string; none: string }[] = [
     { key: "noteColumn", label: "Commentaire", none: "Aucune" },
     { key: "channelColumn", label: "Canal", none: "Aucune : ce sont des appels" },
 ];
-
-const RESULTS = Object.entries(ACTION_RESULT_LABELS).sort((a, b) => a[1].localeCompare(b[1], "fr"));
 
 /** Where the past calls are in the file, and what each word of the client means in the CRM. */
 export function HistoryDrawer({
@@ -137,8 +136,8 @@ export function HistoryDrawer({
                                     >
                                         <option value="" disabled>À préciser</option>
                                         <option value={NOT_IMPORTED}>Ne pas reprendre</option>
-                                        {RESULTS.map(([id, label]) => (
-                                            <option key={id} value={id}>{label}</option>
+                                        {STATUS_FILTER_OPTIONS.map((o) => (
+                                            <option key={o.value} value={o.value}>{o.label}</option>
                                         ))}
                                     </Choice>
                                 </li>

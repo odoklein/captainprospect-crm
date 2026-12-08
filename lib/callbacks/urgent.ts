@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { addDay, parisDay, parisMidnight } from "@/lib/manager-home/today-rules";
 import type { CallbackCount } from "@/lib/tasks/feed-types";
-import { findLiveCallbacks, getAllCallbackCodes } from "@/lib/callbacks/pending";
+import { DEFAULT_CALLBACK_CODES, findLiveCallbacks } from "@/lib/callbacks/pending";
 
 // ============================================
 // URGENT CALLBACKS — what the unified task list shows instead of listing callbacks.
@@ -15,9 +15,9 @@ import { findLiveCallbacks, getAllCallbackCodes } from "@/lib/callbacks/pending"
 
 export const ORPHAN_CALLBACKS_SDR_ID = "__orphan__";
 
-/** Result codes that mean "call back" in at least one scope. */
+/** Result codes that mean "call back", older ones included. */
 export async function getCallbackStatusCodes(): Promise<string[]> {
-    return getAllCallbackCodes();
+    return [...DEFAULT_CALLBACK_CODES];
 }
 
 /**

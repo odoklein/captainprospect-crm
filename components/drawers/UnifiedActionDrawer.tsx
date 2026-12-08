@@ -37,12 +37,7 @@ import {
     FileText,
     ChevronDown,
     ChevronUp,
-    PhoneMissed,
-    ThumbsUp,
-    PhoneOff,
-    CalendarX,
     Ban,
-    RotateCcw,
     Check,
     Info,
     Video,
@@ -62,7 +57,6 @@ import { NewProspectDialog, type ProspectSubmissionContext } from "@/components/
 import { PROSPECT_SOURCE_LABELS, type ProspectOrigin } from "@/lib/prospect-submissions/types";
 import { GooglePhoneSuggestion } from "@/components/enrichment/GooglePhoneSuggestion";
 import { CompanyAiEnrichment } from "@/components/enrichment/CompanyAiEnrichment";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
 import { getGoogleMapsUrl } from "@/lib/google-maps";
 
@@ -94,12 +88,15 @@ import { trackLeadView, trackActionLogged, trackEmailSent } from "@/lib/openrepl
 import { openReplayTracker } from "@/lib/openreplay/tracker";
 import { ProspectIdentity } from "@/components/sdr/workspace/ProspectIdentity";
 import { AccountMap } from "@/components/sdr/workspace/AccountMap";
-import { callbackCodesForUi, resolveCallbackEnum } from "@/lib/callbacks/codes";
+import { callbackCodesForUi } from "@/lib/callbacks/codes";
+import { CALL_STATUSES, callStatus, canonicalStatus, statusColor, WRONG_PERSON_CODE } from "@/lib/statuses/catalog";
 import { ActivityTimeline, actionsToEvents } from "@/components/sdr/workspace/ActivityTimeline";
 import { companyHeadcountText, companyRevenueText } from "@/lib/sdr-queue/company-facets";
 import { isCallActive, useSoftphone } from "@/components/telephony/softphone-context";
 import { SmsThread } from "@/components/messaging/SmsThread";
-import { ResultPicker } from "./ResultPicker";
+import { NoteReasons } from "./NoteReasons";
+import { BarragePanel } from "./BarragePanel";
+import { ResultPicker, resultIcon } from "./ResultPicker";
 import { ProspectCallStrip } from "./ProspectCallStrip";
 import { ProspectFiche, HistoryFold, phoneFact, type FicheFact } from "./ProspectFiche";
 import { PaneTabs } from "./PaneTabs";
@@ -179,6 +176,8 @@ interface UnifiedActionDrawerProps {
     preferredInterlocuteurIds?: string[] | null;
     /** Result preselected when the drawer opens (e.g. "MEETING_BOOKED" from a callback's "RDV pris"). */
     initialResult?: string;
+    /** Note already typed on the screen that opens the drawer. */
+    initialNote?: string;
     onActionRecorded?: () => void;
     /** A contact/company was added from the drawer: refresh the queue without counting an action. */
     onProspectAdded?: () => void;
@@ -258,145 +257,7 @@ const STATUS_CONFIG = {
     },
 };
 
-const RELANCE_HOVER_HINT = "Rappel demandé.\n\nLe prospect attend ton appel\nIl y a un signal d’intérêt";
-const RAPPEL_HOVER_HINT = "Rappel à faire.\n\nLe prospect n’a pas encore été joint\nC’est un rappel logistique, pas commercial";
-const HORS_CIBLE_HOVER_HINT = "Prospect hors des critères de ciblage.\n\nSecteur non pertinent\nTaille / structure incompatible\nPas dans les critères de qualification";
 const MIN_NOTE_LENGTH_FOR_AI_RESUME = 5;
-
-const getStatusHoverHint = (code: string, label?: string | null): string | undefined => {
-    const haystack = `${code} ${label ?? ""}`.toUpperCase();
-    if (haystack.includes("HORS_CIBLE") || haystack.includes("HORS CIBLE")) return HORS_CIBLE_HOVER_HINT;
-    if (haystack.includes("RELANCE")) return RELANCE_HOVER_HINT;
-    if (haystack.includes("RAPPEL")) return RAPPEL_HOVER_HINT;
-    return undefined;
-};
-
-// Result chip definitions — icon + semantic color grouping
-const RESULT_CHIP_CONFIG: Record<
-    string,
-    {
-        label: string;
-        icon: React.ElementType;
-        bg: string;
-        text: string;
-        border: string;
-        dot: string;
-        selectedBg: string;
-        selectedText: string;
-        selectedBorder: string;
-    }
-> = {
-    NO_RESPONSE: {
-        label: "Pas de réponse",
-        icon: PhoneMissed,
-        bg: "bg-slate-50",
-        text: "text-slate-600",
-        border: "border-slate-200",
-        dot: "bg-slate-400",
-        selectedBg: "bg-slate-100",
-        selectedText: "text-slate-800",
-        selectedBorder: "border-slate-400",
-    },
-    BAD_CONTACT: {
-        label: "Mauvais contact",
-        icon: PhoneOff,
-        bg: "bg-red-50",
-        text: "text-red-600",
-        border: "border-red-200",
-        dot: "bg-red-400",
-        selectedBg: "bg-red-100",
-        selectedText: "text-red-800",
-        selectedBorder: "border-red-400",
-    },
-    NUMERO_KO: {
-        label: "NUMERO KO",
-        icon: PhoneOff,
-        bg: "bg-orange-50",
-        text: "text-orange-600",
-        border: "border-orange-200",
-        dot: "bg-orange-400",
-        selectedBg: "bg-orange-100",
-        selectedText: "text-orange-800",
-        selectedBorder: "border-orange-400",
-    },
-    INTERESTED: {
-        label: "Intéressé",
-        icon: ThumbsUp,
-        bg: "bg-emerald-50",
-        text: "text-emerald-700",
-        border: "border-emerald-200",
-        dot: "bg-emerald-400",
-        selectedBg: "bg-emerald-100",
-        selectedText: "text-emerald-800",
-        selectedBorder: "border-emerald-500",
-    },
-    CALLBACK_REQUESTED: {
-        label: "Rappel demandé",
-        icon: RotateCcw,
-        bg: "bg-amber-50",
-        text: "text-amber-700",
-        border: "border-amber-200",
-        dot: "bg-amber-400",
-        selectedBg: "bg-amber-100",
-        selectedText: "text-amber-800",
-        selectedBorder: "border-amber-500",
-    },
-    MEETING_BOOKED: {
-        label: "RDV planifié",
-        icon: Calendar,
-        bg: "bg-primary-50",
-        text: "text-primary-700",
-        border: "border-primary-200",
-        dot: "bg-primary-400",
-        selectedBg: "bg-primary-100",
-        selectedText: "text-primary-800",
-        selectedBorder: "border-primary-500",
-    },
-    MEETING_CANCELLED: {
-        label: "RDV annulé",
-        icon: CalendarX,
-        bg: "bg-red-50",
-        text: "text-red-600",
-        border: "border-red-200",
-        dot: "bg-red-400",
-        selectedBg: "bg-red-100",
-        selectedText: "text-red-800",
-        selectedBorder: "border-red-400",
-    },
-    INVALIDE: {
-        label: "Invalide",
-        icon: Ban,
-        bg: "bg-gray-100",
-        text: "text-gray-600",
-        border: "border-gray-200",
-        dot: "bg-gray-400",
-        selectedBg: "bg-gray-200",
-        selectedText: "text-gray-800",
-        selectedBorder: "border-gray-400",
-    },
-    DISQUALIFIED: {
-        label: "Disqualifié",
-        icon: Ban,
-        bg: "bg-slate-50",
-        text: "text-slate-500",
-        border: "border-slate-200",
-        dot: "bg-slate-300",
-        selectedBg: "bg-slate-100",
-        selectedText: "text-slate-700",
-        selectedBorder: "border-slate-400",
-    },
-    ENVOIE_MAIL: {
-        label: "Envoi mail",
-        icon: Send,
-        bg: "bg-blue-50",
-        text: "text-blue-700",
-        border: "border-blue-200",
-        dot: "bg-blue-400",
-        selectedBg: "bg-blue-100",
-        selectedText: "text-blue-800",
-        selectedBorder: "border-blue-500",
-    },
-};
 
 function formatCustomLabel(key: string): string {
     return key
@@ -520,6 +381,7 @@ export function UnifiedActionDrawer({
     preferredInterlocuteurId,
     preferredInterlocuteurIds,
     initialResult,
+    initialNote,
     onActionRecorded,
     onProspectAdded,
     onOpenCompany,
@@ -728,7 +590,7 @@ export function UnifiedActionDrawer({
     useEffect(() => {
         if (isOpen && initialResult) setNewActionResult(initialResult);
     }, [isOpen, initialResult, contactId, companyId]);
-    const [newActionNote, setNewActionNote, noteDraft] = useNoteDraft();
+    const [newActionNote, setNewActionNote, noteDraft] = useNoteDraft(initialNote);
     const [newCallbackDateValue, setNewCallbackDateValue] = useState("");
     const noteRef = useRef<HTMLTextAreaElement>(null);
 
@@ -803,13 +665,10 @@ export function UnifiedActionDrawer({
     const notesDefaultInitializedForKeyRef = useRef<string | null>(null);
     const [historyExpanded, setHistoryExpanded] = useState(true);
     const [expandedCompanyContactId, setExpandedCompanyContactId] = useState<string | null>(null);
-    const [newInterlocutorContact, setNewInterlocutorContact] = useState({
-        firstName: "",
-        lastName: "",
-        phone: "",
-        email: "",
-    });
-    const [interlocutorContactSaved, setInterlocutorContactSaved] = useState(false);
+    // « Barrage / mauvais interlocuteur »: this person leaves the queue, the company stays.
+    const [wrongPerson, setWrongPerson] = useState(false);
+    /** The right contact is typed but not added yet: saving now would lose it. */
+    const [rightContactPending, setRightContactPending] = useState(false);
 
     // Inline editing
     const [isEditingContact, setIsEditingContact] = useState(false);
@@ -826,11 +685,9 @@ export function UnifiedActionDrawer({
     }, [newActionResult]);
 
     useEffect(() => {
-        if (newActionResult !== "MAUVAIS_INTERLOCUTEUR") {
-            setNewInterlocutorContact({ firstName: "", lastName: "", phone: "", email: "" });
-            setInterlocutorContactSaved(false);
-        }
-    }, [newActionResult]);
+        setWrongPerson(false);
+        setRightContactPending(false);
+    }, [newActionResult, contactId, companyId]);
 
     const toggleNoteExpand = (actionId: string) => {
         setExpandedNotes((prev) => {
@@ -973,41 +830,21 @@ export function UnifiedActionDrawer({
     // ── Derived state ──────────────────────────────────────────────────────────
 
     const getRequiresNote = useCallback(
-        (code: string) =>
-            statusConfig?.statuses?.find((s) => s.code === code)?.requiresNote ??
-            ["INTERESTED", "CALLBACK_REQUESTED", "ENVOIE_MAIL"].includes(code),
-        [statusConfig]
+        (code: string) => callStatus(code)?.requiresNote ?? false,
+        []
     );
 
     const statusOptions = useMemo(
-        () => {
-            const raw =
-                statusConfig?.statuses?.length
-                    ? statusConfig.statuses.map((s) => ({ value: s.code, label: s.label, title: getStatusHoverHint(s.code, s.label) }))
-                    : Object.entries(ACTION_RESULT_LABELS).map(([value, label]) => ({ value, label, title: getStatusHoverHint(value, label) }));
-            // Exclude MEETING_CANCELLED from call result options — invalid phone / bad number
-            // should use NUMERO_KO, BAD_CONTACT, or INVALIDE, not meeting cancelled
-            return raw.filter((opt) => opt.value !== "MEETING_CANCELLED");
-        },
-        [statusConfig]
-    );
-
-    const statusLabels = useMemo<Record<string, string>>(
         () =>
             statusConfig?.statuses?.length
-                ? {
-                    // History rows carry the stored enum (a custom "A_RAPPELER" is saved as
-                    // CALLBACK_REQUESTED): label them with the mission's wording too.
-                    ...ACTION_RESULT_LABELS,
-                    ...Object.fromEntries(statusConfig.statuses.flatMap((s) => {
-                        const stored = resolveCallbackEnum(s.code, s.label);
-                        return stored && stored !== s.code ? [[stored, s.label]] : [];
-                    })),
-                    ...Object.fromEntries(statusConfig.statuses.map((s) => [s.code, s.label])),
-                }
-                : { ...ACTION_RESULT_LABELS },
+                ? statusConfig.statuses.map((s) => ({ value: s.code, label: s.label }))
+                : CALL_STATUSES.map((s) => ({ value: s.code as string, label: s.label })),
         [statusConfig]
     );
+    /** LinkedIn missions have three more results. */
+    const extraResults = useMemo(() => statusOptions.filter((o) => !callStatus(o.value)), [statusOptions]);
+
+    const statusLabels = ACTION_RESULT_LABELS;
 
     const callbackResultCodes = useMemo(() => {
         // Same rule as the server (lib/callbacks/codes.ts): flagged triggersCallback,
@@ -1019,29 +856,6 @@ export function UnifiedActionDrawer({
         (code: string | null | undefined) => !!code && callbackResultCodes.has(code),
         [callbackResultCodes]
     );
-
-    const renderStatusWithHint = useCallback((resultCode: string) => {
-        const label = statusLabels[resultCode] ?? resultCode;
-        const hint = getStatusHoverHint(resultCode, label);
-        if (!hint) return <span>{label}</span>;
-        return (
-            <Tooltip
-                position="top"
-                maxWidth="max-w-sm"
-                content={
-                    <div className="space-y-1">
-                        {hint.split("\n").map((line, idx) => (
-                            <p key={`${resultCode}-${idx}`} className="text-xs leading-relaxed">
-                                {line}
-                            </p>
-                        ))}
-                    </div>
-                }
-            >
-                <span className="underline decoration-dotted underline-offset-2 cursor-help">{label}</span>
-            </Tooltip>
-        );
-    }, [statusLabels]);
 
     const { dial: softphoneDial, call: softphoneCall, hangup: softphoneHangup, enabled: softphoneEnabled } = useSoftphone();
 
@@ -1217,9 +1031,8 @@ export function UnifiedActionDrawer({
         switch (newActionResult) {
             case "INTERESTED": return "Qu'est-ce qui a suscité l'intérêt ? Prochaine étape ?";
             case "CALLBACK_REQUESTED": return "À quel sujet rappeler ? Date souhaitée ?";
-            case "REFUS": return "Raison du refus (texte libre)...";
-            case "HORS_CIBLE": return "Raison du hors cible (texte libre)...";
-            case "DISQUALIFIED": return "Pourquoi ce contact est-il disqualifié ?";
+            case "REFUS": return "Choisissez une raison ou écrivez-la";
+            case "HORS_CIBLE": return "Choisissez une raison ou écrivez-la";
             case "MEETING_BOOKED": return "Détails du rendez-vous planifié...";
             case "ENVOIE_MAIL": return "Objet et résumé de l'email envoyé...";
             default: return textFieldRequiredForResult ? "Note requise pour ce résultat : ce qu'il faut retenir…" : "Ajouter une note optionnelle...";
@@ -1350,13 +1163,11 @@ export function UnifiedActionDrawer({
 
     const addActionMutation = useMutation({
         mutationFn: async ({ andNext, result: resultOverride }: { andNext?: boolean; result?: string }) => {
-            const result = resultOverride ?? newActionResult;
+            const result = resultOverride ?? (newActionResult === "BARRAGE_STANDARD" && wrongPerson && contactId ? WRONG_PERSON_CODE : newActionResult);
             const campaignId = campaigns[0]?.id;
             if (!campaignId) throw new Error("Aucune campagne disponible pour cette mission");
             if (!result) throw new Error("Sélectionnez un résultat");
-            if (requiresSavedInterlocutorBeforeSubmit) {
-                throw new Error("Veuillez d'abord sauvegarder le nouveau contact avant d'enregistrer l'action");
-            }
+            if (rightContactPending) throw new Error("Ajoutez d'abord le bon contact, ou videz ses champs");
             if (!resultOverride && textFieldRequiredForResult && !noteDraft.live.current.trim()) {
                 noteRef.current?.focus();
                 throw new Error(
@@ -1472,14 +1283,12 @@ export function UnifiedActionDrawer({
     // meeting with no date.
     const canOpenBooking = Boolean((contactId && contact) || (companyId && company));
 
-    // Instant results: « NRP » and « Barrage » need nothing more — picking one saves it
-    // and moves to the next prospect, with « Annuler » for a few seconds.
+    // Instant result: « Pas de réponse » needs nothing more. Picking it saves it and
+    // moves to the next prospect, with « Annuler » for a few seconds.
     const isInstantResult = (code: string) =>
         docked &&
         !!onValidateAndNext &&
-        (code === "NO_RESPONSE" || code.startsWith("BARRAGE")) &&
-        !getRequiresNote(code) &&
-        !statusConfig?.statuses?.find((st) => st.code === code)?.triggersExclusion &&
+        code === "NO_RESPONSE" &&
         !newActionNote.trim() &&
         campaigns.length > 0;
     const [undo, setUndo] = useState<{ actionId: string; label: string; name: string; companyId: string; contactId: string | null } | null>(null);
@@ -1532,7 +1341,7 @@ export function UnifiedActionDrawer({
 
     const startEditAction = useCallback((a: ActionItem) => {
         setEditingActionId(a.id);
-        setEditActionResult(a.result);
+        setEditActionResult(canonicalStatus(a.result));
         setEditActionNote(a.note ?? "");
     }, []);
 
@@ -1543,7 +1352,7 @@ export function UnifiedActionDrawer({
     }, []);
 
     const updateActionMutation = useMutation({
-        mutationFn: async ({ actionId, result, note }: { actionId: string; result: string; note: string }) => {
+        mutationFn: async ({ actionId, result, note }: { actionId: string; result?: string; note: string }) => {
             const res = await fetch(`/api/actions/${actionId}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
@@ -1564,7 +1373,13 @@ export function UnifiedActionDrawer({
 
     const handleSaveEditAction = () => {
         if (!editingActionId || !editActionResult) return;
-        updateActionMutation.mutate({ actionId: editingActionId, result: editActionResult, note: editActionNote });
+        // Only a status the user changed is sent: an older code survives an edit of its note.
+        const before = actions.find((a) => a.id === editingActionId)?.result ?? "";
+        updateActionMutation.mutate({
+            actionId: editingActionId,
+            result: editActionResult === canonicalStatus(before) ? undefined : editActionResult,
+            note: editActionNote,
+        });
     };
 
     const deleteActionMutation = useMutation({
@@ -1583,74 +1398,6 @@ export function UnifiedActionDrawer({
         },
         onError: (err: Error) => showError("Erreur", err.message),
     });
-
-    const createInterlocutorContactMutation = useMutation({
-        mutationFn: async () => {
-            const targetCompanyId = contact?.companyId || company?.id || companyId;
-            if (!targetCompanyId) throw new Error("Aucune société liée au contact courant");
-            const payload = {
-                companyId: targetCompanyId,
-                firstName: newInterlocutorContact.firstName.trim() || undefined,
-                lastName: newInterlocutorContact.lastName.trim() || undefined,
-                phone: newInterlocutorContact.phone.trim() || undefined,
-                email: newInterlocutorContact.email.trim() || undefined,
-            };
-            const isReplacingCurrentContact = !!contactId;
-            const res = await fetch(
-                isReplacingCurrentContact ? `/api/contacts/${contactId}` : "/api/contacts",
-                {
-                    method: isReplacingCurrentContact ? "PUT" : "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(
-                        isReplacingCurrentContact
-                            ? {
-                                firstName: payload.firstName ?? null,
-                                lastName: payload.lastName ?? null,
-                                phone: payload.phone ?? null,
-                                email: payload.email ?? null,
-                            }
-                            : payload
-                    ),
-                }
-            );
-            const json = await res.json();
-            if (!json.success || !json.data?.id) {
-                throw new Error(json.error || "Impossible de sauvegarder le contact");
-            }
-            return json.data as Contact;
-        },
-        onSuccess: (createdContact) => {
-            success("Contact sauvegardé", "Le bon interlocuteur a été enregistré avec succès");
-            setNewInterlocutorContact({ firstName: "", lastName: "", phone: "", email: "" });
-            setInterlocutorContactSaved(true);
-            queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerCompanyKey(createdContact.companyId) });
-            queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerContactKey(createdContact.id) });
-            queryClient.invalidateQueries({ queryKey: actionsQueryKey });
-            onContactSelect?.(createdContact.id);
-        },
-        onError: (err: Error) => showError("Erreur", err.message || "Impossible de créer le contact"),
-    });
-
-    const hasInterlocutorName =
-        newInterlocutorContact.firstName.trim().length > 0 ||
-        newInterlocutorContact.lastName.trim().length > 0;
-    const hasInterlocutorChannel =
-        newInterlocutorContact.phone.trim().length > 0 ||
-        newInterlocutorContact.email.trim().length > 0;
-    const canCreateInterlocutorContact =
-        !!(contact?.companyId || company?.id || companyId) &&
-        hasInterlocutorName &&
-        hasInterlocutorChannel &&
-        !createInterlocutorContactMutation.isPending;
-    const hasStartedInterlocutorInput =
-        newInterlocutorContact.firstName.trim().length > 0 ||
-        newInterlocutorContact.lastName.trim().length > 0 ||
-        newInterlocutorContact.phone.trim().length > 0 ||
-        newInterlocutorContact.email.trim().length > 0;
-    const requiresSavedInterlocutorBeforeSubmit =
-        newActionResult === "MAUVAIS_INTERLOCUTEUR" &&
-        (hasStartedInterlocutorInput || interlocutorContactSaved) &&
-        !interlocutorContactSaved;
 
     const saveContactMutation = useMutation({
         mutationFn: async () => {
@@ -1755,7 +1502,7 @@ export function UnifiedActionDrawer({
 
     const canSubmit =
         !!newActionResult &&
-        !requiresSavedInterlocutorBeforeSubmit &&
+        !rightContactPending &&
         (!textFieldRequiredForResult || newActionNote.trim().length > 0) &&
         // An armed exclusion without a motive would be silently dropped by the
         // API; block here instead, so the SDR sees why the button is disabled.
@@ -1828,11 +1575,11 @@ export function UnifiedActionDrawer({
         let target: HTMLElement | null = null;
         if (!newActionResult) {
             hint = "Choisissez d'abord le résultat de l'appel";
-            target = document.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Résultat de l\'appel"] [role="radio"]');
-        } else if (requiresSavedInterlocutorBeforeSubmit) {
-            hint = "Enregistrez d'abord le bon interlocuteur";
+            target = document.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Résultat de l\'appel"] [role="radio"][tabindex="0"]');
+        } else if (rightContactPending) {
+            hint = "Ajoutez d'abord le bon contact, ou videz ses champs";
         } else if (textFieldRequiredForResult && !newActionNote.trim()) {
-            hint = "Ce résultat demande une note";
+            hint = isRefusalResult || isOutOfTargetResult ? "Indiquez la raison" : "Ce résultat demande une note";
             target = document.getElementById("action-note");
         } else if (exclusionPanel.armed && exclusionPanel.reason.trim().length < 3) {
             hint = "Précisez le motif d'exclusion (3 caractères minimum)";
@@ -1845,7 +1592,8 @@ export function UnifiedActionDrawer({
     };
 
     // Docked: the save lives in the pane footer, outside the scroll, on the « Appel » tab.
-    const selectedColor = newActionResult ? statusConfig?.statuses?.find((st) => st.code === newActionResult)?.color ?? null : null;
+    const selectedColor = newActionResult ? statusColor(newActionResult) : null;
+    const selectedKey = callStatus(newActionResult)?.key;
     const paneFooter =
         docked && paneTab === "appel" && newActionResult !== "ENVOIE_MAIL" && !campaignsLoading && campaigns.length > 0 ? (
             <div className="flex items-center gap-3">
@@ -1859,15 +1607,16 @@ export function UnifiedActionDrawer({
                         </p>
                     ) : (
                         <p className="text-[12.5px] text-ink-3">
-                            Choisissez un résultat, touches <Kbd className="h-4 px-1">1</Kbd> à <Kbd className="h-4 px-1">6</Kbd>
+                            Choisissez un résultat, touches <Kbd className="h-4 px-1">1</Kbd> à <Kbd className="h-4 px-1">9</Kbd> et <Kbd className="h-4 px-1">0</Kbd>
                         </p>
                     )}
                     {newActionResult && !blockedHint && (
                         <p className="mt-0.5 text-[11px] text-ink-4">
                             {!canSubmit && textFieldRequiredForResult && !newActionNote.trim() ? (
-                                <span className="text-warning-ink">Une note est requise</span>
+                                <span className="text-warning-ink">{isRefusalResult || isOutOfTargetResult ? "La raison est requise" : "Une note est requise"}</span>
                             ) : (
                                 <>
+                                    {selectedKey && <><Kbd className="h-4 px-1">{selectedKey}</Kbd> encore ou </>}
                                     <Kbd className="h-4 px-1">Ctrl</Kbd> + <Kbd className="h-4 px-1">Entrée</Kbd> pour {onValidateAndNext ? "valider et passer au suivant" : "enregistrer"}
                                 </>
                             )}
@@ -1901,7 +1650,6 @@ export function UnifiedActionDrawer({
             </div>
         ) : undefined;
 
-    const wrongContact = ["BAD_CONTACT", "MAUVAIS_FAUX", "MAUVAIS_INTERLOCUTEUR"].includes(newActionResult);
     // ── Docked pane: the folded history line and the compact fiche ──
     const startEditContact = () => {
         if (!contact) return;
@@ -3358,7 +3106,7 @@ export function UnifiedActionDrawer({
                                         {priorCallActions.map((a) => (
                                             <li key={a.id} className="flex items-center gap-1.5 flex-wrap">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                                <span className="font-semibold">{renderStatusWithHint(a.result)}</span>
+                                                <span className="font-semibold">{statusLabels[a.result] ?? a.result}</span>
                                                 <span className="text-emerald-800/70">
                                                     ·{" "}
                                                     {new Date(a.createdAt).toLocaleDateString("fr-FR", {
@@ -3411,10 +3159,7 @@ export function UnifiedActionDrawer({
                                         />
 
                                         {visibleActions.map((a, index) => {
-                                            const cfg =
-                                                RESULT_CHIP_CONFIG[a.result] ||
-                                                RESULT_CHIP_CONFIG.NO_RESPONSE;
-                                            const Icon = cfg.icon;
+                                            const Icon = resultIcon(a.result);
                                             const isExpanded = expandedNotes.has(a.id);
                                             const noteText = a.note;
                                             const hasLongNote = noteText && noteText.length > 80;
@@ -3430,9 +3175,9 @@ export function UnifiedActionDrawer({
                                                     {/* Timeline dot */}
                                                     <div
                                                         className={cn(
-                                                            "absolute left-[-20px] top-2.5 w-4 h-4 rounded-full border-2 border-white shadow-md z-10 flex items-center justify-center ring-1 ring-black/5",
-                                                            cfg.dot
+                                                            "absolute left-[-20px] top-2.5 w-4 h-4 rounded-full border-2 border-white shadow-md z-10 flex items-center justify-center ring-1 ring-black/5"
                                                         )}
+                                                        style={{ background: statusColor(a.result) ?? "var(--ds-ink-3)" }}
                                                         aria-hidden="true"
                                                     >
                                                         <Icon className="w-2.5 h-2.5 text-white" />
@@ -3442,7 +3187,7 @@ export function UnifiedActionDrawer({
                                                     <div
                                                         className={cn(
                                                             "rounded-2xl border transition-all duration-200",
-                                                            cfg.border,
+                                                            "border-line",
                                                             "bg-white/95 hover:shadow-sm"
                                                         )}
                                                     >
@@ -3469,12 +3214,9 @@ export function UnifiedActionDrawer({
                                                             <div className="flex-1 min-w-0 space-y-1">
                                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                                     <span
-                                                                        className={cn(
-                                                                            "text-sm font-semibold",
-                                                                            cfg.text
-                                                                        )}
+                                                                        className="text-sm font-semibold text-ink"
                                                                     >
-                                                                        {renderStatusWithHint(a.result)}
+                                                                        {statusLabels[a.result] ?? a.result}
                                                                     </span>
                                                                     {a.channel && (
                                                                         <span className={cn(
@@ -3709,7 +3451,6 @@ export function UnifiedActionDrawer({
                         </div>
 
                         <div className={docked ? "p-0" : "p-4"}>
-                            {company && wrongContact && <AccountMap company={company} contacts={company.contacts ?? []} selectedId={contactId} actions={actions} labels={statusLabels} wrongContact onSelect={onContactSelect} />}
                             {campaignsLoading ? (
                                 <div className="space-y-3 py-2">
                                     <TextSkeleton lines={1} className="h-9 w-full" />
@@ -3721,97 +3462,37 @@ export function UnifiedActionDrawer({
                                 </p>
                             ) : (
                                 <div className={docked ? "space-y-6" : "space-y-4"}>
-                                    {/* All configured results are visible. Keys 1–6 select the first six. */}
                                     {docked ? (
                                         <div>
-                                            <div className="mb-3 flex items-end justify-between gap-3">
-                                                <div>
-                                                    <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-ink text-balance">
-                                                        Résultat de l&apos;appel<span className="sr-only"> (obligatoire)</span>
-                                                    </h3>
-                                                    <p className="mt-1 text-[13px] text-ink-3 text-pretty">NRP et Barrage passent directement au prospect suivant.</p>
-                                                </div>
-                                                <span className="shrink-0 text-[12px] text-ink-3">
-                                                    Touches <Kbd className="h-5 min-w-5 px-1">1</Kbd> à <Kbd className="h-5 min-w-5 px-1">6</Kbd>
-                                                </span>
+                                            <div className="mb-3 flex items-baseline justify-between gap-3">
+                                                <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-ink text-balance">
+                                                    Résultat de l&apos;appel<span className="sr-only"> (obligatoire)</span>
+                                                </h3>
+                                                {onValidateAndNext && (
+                                                    <p className="text-right text-[12px] text-ink-3 text-pretty">
+                                                        <Kbd className="h-5 min-w-5 px-1">1</Kbd> enregistre et passe au suivant
+                                                    </p>
+                                                )}
                                             </div>
                                             <ResultPicker
-                                                options={statusOptions}
                                                 value={newActionResult}
+                                                extra={extraResults}
                                                 keys={paneTab === "appel"}
-                                                colorFor={(code) => statusConfig?.statuses?.find((st) => st.code === code)?.color ?? null}
                                                 onChange={pickResult}
+                                                onConfirm={() => {
+                                                    // The email has its own send button.
+                                                    if (!isEmailMode) trySubmit(!!onValidateAndNext);
+                                                }}
                                             />
                                         </div>
                                     ) : (
-                                        <fieldset>
-                                            <legend className="text-xs font-bold text-slate-700 mb-2.5 uppercase tracking-wider flex items-center gap-1.5">
+                                        <div>
+                                            <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-700">
                                                 Résultat <span className="text-red-500" aria-hidden="true">*</span>
                                                 <span className="sr-only">(obligatoire)</span>
-                                            </legend>
-                                            <div
-                                                className="flex flex-wrap gap-2"
-                                                role="radiogroup"
-                                                aria-label="Sélectionnez le résultat de l'action"
-                                                aria-required="true"
-                                            >
-                                                {statusOptions.map((opt) => {
-                                                    const cfg =
-                                                        RESULT_CHIP_CONFIG[opt.value] ||
-                                                        RESULT_CHIP_CONFIG.NO_RESPONSE;
-                                                    const Icon = cfg.icon;
-                                                    const isSelected = newActionResult === opt.value;
-                                                    const chipButton = (
-                                                        <button
-                                                            key={opt.value}
-                                                            type="button"
-                                                            role="radio"
-                                                            aria-checked={isSelected}
-                                                            onClick={() => {
-                                                                setNewActionResult(opt.value);
-                                                            }}
-                                                            className={cn(
-                                                                "flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
-                                                                isSelected
-                                                                    ? cn(
-                                                                        cfg.selectedBg,
-                                                                        cfg.selectedText,
-                                                                        cfg.selectedBorder,
-                                                                        "ring-1 shadow-sm scale-[1.02]",
-                                                                        `focus-visible:ring-${cfg.dot.replace("bg-", "")}`
-                                                                    )
-                                                                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50 hover:shadow-sm active:scale-[0.98]"
-                                                            )}
-                                                        >
-                                                            <Icon
-                                                                className={cn("w-3.5 h-3.5 shrink-0", isSelected ? cfg.selectedText : "text-slate-400")}
-                                                                aria-hidden="true"
-                                                            />
-                                                            {opt.label}
-                                                        </button>
-                                                    );
-                                                    if (!opt.title) return chipButton;
-                                                    return (
-                                                        <Tooltip
-                                                            key={`${opt.value}-tooltip`}
-                                                            position="top"
-                                                            maxWidth="max-w-sm"
-                                                            content={
-                                                                <div className="space-y-1">
-                                                                    {opt.title.split("\n").map((line, idx) => (
-                                                                        <p key={`${opt.value}-${idx}`} className="text-xs leading-relaxed">
-                                                                            {line}
-                                                                        </p>
-                                                                    ))}
-                                                                </div>
-                                                            }
-                                                        >
-                                                            {chipButton}
-                                                        </Tooltip>
-                                                    );
-                                                })}
-                                            </div>
-                                        </fieldset>
+                                            </h3>
+                                            <ResultPicker value={newActionResult} extra={extraResults} keys={false} onChange={setNewActionResult} />
+                                        </div>
                                     )}
 
                                     {/* ── « Envoie mail »: write and send right here ── */}
@@ -3856,78 +3537,20 @@ export function UnifiedActionDrawer({
                                         </div>
                                     )}
 
-                                    {newActionResult === "MAUVAIS_INTERLOCUTEUR" && (
-                                        <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3.5 space-y-3">
-                                            <div className="flex items-start gap-2">
-                                                <Info className="w-4 h-4 text-rose-600 mt-0.5" aria-hidden="true" />
-                                                <div>
-                                                    <p className="text-sm font-semibold text-rose-800">Ajouter le bon contact</p>
-                                                    <p className="text-xs text-rose-700/90">
-                                                        Renseignez les informations du bon interlocuteur puis enregistrez-le.
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                                <input
-                                                    value={newInterlocutorContact.firstName}
-                                                    onChange={(e) => {
-                                                        setInterlocutorContactSaved(false);
-                                                        setNewInterlocutorContact((prev) => ({ ...prev, firstName: e.target.value }));
-                                                    }}
-                                                    placeholder="Prénom"
-                                                    className="w-full px-3 py-2 text-sm border border-rose-200 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-400/30 focus:border-rose-400"
-                                                />
-                                                <input
-                                                    value={newInterlocutorContact.lastName}
-                                                    onChange={(e) => {
-                                                        setInterlocutorContactSaved(false);
-                                                        setNewInterlocutorContact((prev) => ({ ...prev, lastName: e.target.value }));
-                                                    }}
-                                                    placeholder="Nom"
-                                                    className="w-full px-3 py-2 text-sm border border-rose-200 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-400/30 focus:border-rose-400"
-                                                />
-                                                <input
-                                                    value={newInterlocutorContact.phone}
-                                                    onChange={(e) => {
-                                                        setInterlocutorContactSaved(false);
-                                                        setNewInterlocutorContact((prev) => ({ ...prev, phone: e.target.value }));
-                                                    }}
-                                                    placeholder="Téléphone"
-                                                    className="w-full px-3 py-2 text-sm border border-rose-200 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-400/30 focus:border-rose-400"
-                                                />
-                                                <input
-                                                    type="email"
-                                                    value={newInterlocutorContact.email}
-                                                    onChange={(e) => {
-                                                        setInterlocutorContactSaved(false);
-                                                        setNewInterlocutorContact((prev) => ({ ...prev, email: e.target.value }));
-                                                    }}
-                                                    placeholder="Email"
-                                                    className="w-full px-3 py-2 text-sm border border-rose-200 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-400/30 focus:border-rose-400"
-                                                />
-                                            </div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <p className="text-[11px] text-rose-700/80">
-                                                    Renseignez au moins un nom (prénom/nom) et un canal (téléphone/email).
-                                                </p>
-                                                <Button
-                                                    type="button"
-                                                    variant="secondary"
-                                                    onClick={() => createInterlocutorContactMutation.mutate()}
-                                                    disabled={!canCreateInterlocutorContact}
-                                                    isLoading={createInterlocutorContactMutation.isPending}
-                                                    className="gap-2 shrink-0 border-rose-300 text-rose-700 hover:bg-rose-100"
-                                                >
-                                                    <Save className="w-4 h-4" aria-hidden="true" />
-                                                    Sauvegarder le contact
-                                                </Button>
-                                            </div>
-                                            {requiresSavedInterlocutorBeforeSubmit && (
-                                                <p className="text-[11px] text-rose-700">
-                                                    Sauvegardez d&apos;abord le nouveau contact pour pouvoir enregistrer l&apos;action.
-                                                </p>
-                                            )}
-                                        </div>
+                                    {newActionResult === "BARRAGE_STANDARD" && (
+                                        <BarragePanel
+                                            key={contactId ?? companyId}
+                                            companyId={contact?.companyId || company?.id || companyId}
+                                            personName={contactId ? [contact?.firstName, contact?.lastName].filter(Boolean).join(" ") || "ce contact" : null}
+                                            wrongPerson={wrongPerson}
+                                            onWrongPerson={setWrongPerson}
+                                            onDraft={setRightContactPending}
+                                            onAdded={() => {
+                                                queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerCompanyKey(companyId) });
+                                                if (contactId) queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerContactKey(contactId) });
+                                            }}
+                                            onOpenContact={onContactSelect}
+                                        />
                                     )}
 
                                     {/* Note */}
@@ -3948,6 +3571,7 @@ export function UnifiedActionDrawer({
                                                 <span className="sr-only"> (obligatoire)</span>
                                             )}
                                         </label>
+                                        <NoteReasons reasons={callStatus(newActionResult)?.reasons ?? []} note={newActionNote} onChange={setNewActionNote} />
                                         <div className="relative">
                                             <NoteField
                                                 id="action-note"
@@ -4151,7 +3775,7 @@ export function UnifiedActionDrawer({
                                     hasContact={!!contact}
                                     accountCount={company?.contacts?.length ?? 0}
                                     account={
-                                        company && !wrongContact ? (
+                                        company ? (
                                             <AccountMap company={company} contacts={company.contacts ?? []} selectedId={contactId} actions={actions} labels={statusLabels} onSelect={onContactSelect} />
                                         ) : null
                                     }

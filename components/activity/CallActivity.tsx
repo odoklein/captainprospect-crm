@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Briefcase, CalendarCheck, ChevronDown, Clock, Mail, Phone } from "@/components/icons";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
 import { clientResultColor } from "@/lib/client-status-display";
+import { canonicalStatus, RESULT_LABELS, STATUS_FILTER_OPTIONS, statusColor } from "@/lib/statuses/catalog";
 import { cn } from "@/lib/utils";
 
 export type ResultMeta = Record<string, { label: string; color: string; bg: string; border: string }>;
@@ -29,6 +30,7 @@ export interface CallItem {
     duration?: number | null;
     company?: { name: string; industry?: string | null; country?: string | null } | null;
     contact?: {
+        id?: string | null;
         firstName?: string | null;
         lastName?: string | null;
         title?: string | null;
@@ -41,25 +43,19 @@ export interface CallItem {
 export interface NormalizedCall extends CallItem {
     contact: NonNullable<CallItem["contact"]> & { company: { name: string } };
 }
-export interface StatusDef {
-    code: string; label: string; color: string | null; sortOrder: number; resultCategoryCode: string | null;
-}
-export interface ResultCategoryDef {
-    id: string; code: string; label: string; color: string | null; sortOrder: number;
+
+function metaOf(code: string, label: string, own: string) {
+    const color = clientResultColor(code, own);
+    return { label, color, bg: `${color}18`, border: `${color}44` };
 }
 
-export function buildResultMeta(
-    statuses: StatusDef[],
-    categories: ResultCategoryDef[]
-): Record<string, { label: string; color: string; bg: string; border: string }> {
-    const catByCode = Object.fromEntries(categories.map((c) => [c.code, c]));
-    const meta: Record<string, { label: string; color: string; bg: string; border: string }> = {};
-    for (const s of statuses) {
-        const color = clientResultColor(s.code, s.color ?? catByCode[s.resultCategoryCode ?? ""]?.color ?? "#64748b");
-        meta[s.code] = { label: s.label, color, bg: `${color}18`, border: `${color}44` };
-    }
-    return meta;
-}
+/** Label and colour of every stored result, older codes under the status that replaced them. */
+export const RESULT_META: ResultMeta = Object.fromEntries(
+    Object.entries(RESULT_LABELS).map(([code, label]) => [code, metaOf(code, label, statusColor(code) ?? "#64748b")]),
+);
+
+/** Display order of the results. */
+export const RESULT_ORDER: string[] = STATUS_FILTER_OPTIONS.map((o) => o.value);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 export function fmtDuration(s: number | null | undefined): string | null {
@@ -77,14 +73,6 @@ export function dayKey(iso: string): string {
 export function getInitials(first?: string | null, last?: string | null): string {
     return `${(first?.[0] ?? "").toUpperCase()}${(last?.[0] ?? "").toUpperCase()}`;
 }
-
-export const RESULT_META_FALLBACK: Record<string, { label: string; color: string; bg: string; border: string }> = {
-    MEETING_BOOKED: { label: "RDV pris", color: "#059669", bg: "#ecfdf5", border: "#6ee7b7" },
-    CALLBACK_REQUESTED: { label: "Rappel demandé", color: "#d97706", bg: "#fffbeb", border: "#fcd34d" },
-    INTERESTED: { label: "Intéressé", color: "#4f46e5", bg: "#eef2ff", border: "#c7d2fe" },
-    NO_RESPONSE: { label: "Pas de réponse", color: "#64748b", bg: "#f8fafc", border: "#e2e8f0" },
-    DISQUALIFIED: { label: "Disqualifié", color: "#dc2626", bg: "#fef2f2", border: "#fecaca" },
-};
 
 // Flat avatar colours keyed by first letter (names kept for existing imports)
 export const AVATAR_GRADIENTS: Record<string, string> = {
@@ -259,13 +247,13 @@ export function DayBlock({ dateKey: dk, calls, statusOrder, resultMeta, defaultO
 
     const counts: Record<string, number> = {};
     statusOrder.forEach((c) => { counts[c] = 0; });
-    calls.forEach((c) => { counts[c.result] = (counts[c.result] ?? 0) + 1; });
+    calls.forEach((c) => { const k = canonicalStatus(c.result); counts[k] = (counts[k] ?? 0) + 1; });
     const meetings = counts["MEETING_BOOKED"] ?? 0;
 
     const chipCodes = useMemo(() => {
         const cts: Record<string, number> = {};
         statusOrder.forEach((c) => { cts[c] = 0; });
-        calls.forEach((c) => { cts[c.result] = (cts[c.result] ?? 0) + 1; });
+        calls.forEach((c) => { const k = canonicalStatus(c.result); cts[k] = (cts[k] ?? 0) + 1; });
         const ordered = statusOrder.filter((k) => (cts[k] ?? 0) > 0);
         const rest = Object.keys(cts)
             .filter((k) => !statusOrder.includes(k) && (cts[k] ?? 0) > 0)
@@ -280,7 +268,7 @@ export function DayBlock({ dateKey: dk, calls, statusOrder, resultMeta, defaultO
 
     const displayedCalls = useMemo(() => {
         if (!resultFilter) return sortedCalls;
-        return sortedCalls.filter((c) => c.result === resultFilter);
+        return sortedCalls.filter((c) => canonicalStatus(c.result) === resultFilter);
     }, [sortedCalls, resultFilter]);
 
     const d = new Date(dk + "T12:00:00");
@@ -418,45 +406,4 @@ export function DayBlock({ dateKey: dk, calls, statusOrder, resultMeta, defaultO
             )}
         </div>
     );
-}
-
-
-
-/**
- * Resolves the palette and status ordering both surfaces render with. Having
- * one hook rather than a copy per page is what makes "the manager sees what the
- * client sees" a property of the code instead of a convention.
- */
-export function useActionStatusConfig() {
-    const [statusConfig, setStatusConfig] = useState<{
-        statuses: StatusDef[];
-        categories: ResultCategoryDef[];
-    } | null>(null);
-
-    useEffect(() => {
-        fetch("/api/client/action-status-config")
-            .then((r) => r.json())
-            .then((json) => {
-                if (json.success && json.data?.statuses) {
-                    setStatusConfig({ statuses: json.data.statuses, categories: json.data.categories ?? [] });
-                }
-            })
-            .catch(() => {
-                // Falls back to RESULT_META_FALLBACK below — never blocks the view.
-            });
-    }, []);
-
-    const resultMeta = useMemo(() => {
-        if (statusConfig?.statuses?.length && statusConfig?.categories?.length) {
-            return buildResultMeta(statusConfig.statuses, statusConfig.categories);
-        }
-        return RESULT_META_FALLBACK;
-    }, [statusConfig]);
-
-    const statusOrder = useMemo(() => {
-        if (statusConfig?.statuses?.length) return statusConfig.statuses.map((s) => s.code);
-        return ["MEETING_BOOKED", "CALLBACK_REQUESTED", "INTERESTED", "NO_RESPONSE", "DISQUALIFIED"];
-    }, [statusConfig]);
-
-    return { resultMeta, statusOrder };
 }

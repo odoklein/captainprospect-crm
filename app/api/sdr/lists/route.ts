@@ -1,3 +1,4 @@
+import { codesOfStatus, WRONG_PERSON_CODE } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { Prisma } from "@prisma/client";
@@ -80,12 +81,11 @@ export async function GET(request: NextRequest) {
         const listIds = lists.map((list) => list.id);
 
         // Terminal results: contacts that were confirmed dead and should not count as "in progress"
-        // DISQUALIFIED, HORS_CIBLE, NOT_INTERESTED, REFUS_CATEGORIQUE are permanent stops.
-        // BAD_CONTACT, NUMERO_KO, FAUX_NUMERO, MAUVAIS_INTERLOCUTEUR, INVALIDE are data-quality dead-ends.
+        // (the « À clore » statuses, plus the wrong person, who is not called again).
         const TERMINAL_RESULTS = [
-            'DISQUALIFIED', 'HORS_CIBLE', 'NOT_INTERESTED', 'REFUS_CATEGORIQUE',
-            'BAD_CONTACT', 'NUMERO_KO', 'FAUX_NUMERO', 'MAUVAIS_INTERLOCUTEUR', 'INVALIDE',
-        ] as const;
+            ...['REFUS', 'REFUS_CATEGORIQUE', 'HORS_CIBLE', 'NUMERO_KO'].flatMap(codesOfStatus),
+            WRONG_PERSON_CODE, 'MAUVAIS_INTERLOCUTEUR',
+        ];
 
         const [statusRows, contactedRows, terminalRows] = await Promise.all([
             prisma.$queryRaw<Array<{ listId: string; status: string; count: bigint }>>`

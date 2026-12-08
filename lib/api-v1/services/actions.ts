@@ -1,3 +1,4 @@
+import { codesOfStatus } from "@/lib/statuses/catalog";
 import { z } from "zod";
 import { ActionResult, Channel, MeetingConfirmationStatus, type Prisma } from "@prisma/client";
 import { dateRange, pageArgs, pageParams, toPage, zBool, zDate } from "../pagination";
@@ -9,7 +10,7 @@ import { withPeriod, zPeriod } from "../dates";
 /** Filters shared by calls and activities. */
 const actionFilters = {
   query: z.string().trim().min(1).max(100).optional().describe("Full-text-ish match on notes, AI call summary, contact and company name"),
-  status: z.nativeEnum(ActionResult).optional().describe("Result code, e.g. NO_RESPONSE, RAPPEL, RELANCE, MEETING_BOOKED"),
+  status: z.nativeEnum(ActionResult).optional().describe("Result code, e.g. NO_RESPONSE, CALLBACK_REQUESTED, REFUS, MEETING_BOOKED. Also matches the older codes of the same status"),
   contact_id: z.string().max(40).optional(),
   company_id: z.string().max(40).optional(),
   user_id: z.string().max(40).optional().describe("The SDR who made the action"),
@@ -36,7 +37,7 @@ function actionWhere(ctx: Ctx, i: SearchActivitiesInput, channel: Channel | unde
     AND: [
       actionScope(ctx.p, i.client_id),
       channel ? { channel } : {},
-      i.status ? { result: i.status } : {},
+      i.status ? { result: { in: codesOfStatus(i.status) as ActionResult[] } } : {},
       i.user_id ? { sdrId: i.user_id } : {},
       i.contact_id ? { contactId: i.contact_id } : {},
       i.company_id ? { OR: [{ companyId: i.company_id }, { contact: { companyId: i.company_id } }] } : {},

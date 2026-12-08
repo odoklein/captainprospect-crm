@@ -1,3 +1,4 @@
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -130,7 +131,9 @@ export async function POST(req: NextRequest) {
         }
         if (statusMappingsStr) {
             try {
-                statusMappings = (JSON.parse(statusMappingsStr) as typeof statusMappings).filter((m) => m.actionResult in ACTION_RESULT_LABELS);
+                statusMappings = (JSON.parse(statusMappingsStr) as typeof statusMappings)
+                    .filter((m) => m.actionResult in ACTION_RESULT_LABELS)
+                    .map((m) => ({ ...m, actionResult: canonicalStatus(m.actionResult) as ActionResult }));
             } catch {
                 statusMappings = [];
             }

@@ -37,6 +37,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/shadcn/dropdown-menu";
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { DayBlock, type NormalizedCall, type ResultMeta } from "@/components/activity/CallActivity";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -211,14 +212,15 @@ export function ClientCallsPanel({
     }, [actions, period, missionId, sdrId, query]);
 
     const visible = useMemo(
-        () => (results.length ? scoped.filter((a) => results.includes(a.result)) : scoped),
+        () => (results.length ? scoped.filter((a) => results.includes(canonicalStatus(a.result))) : scoped),
         [scoped, results],
     );
 
     const resultCounts = useMemo(() => {
         const counts: Record<string, number> = {};
         scoped.forEach((a) => {
-            counts[a.result] = (counts[a.result] ?? 0) + 1;
+            const code = canonicalStatus(a.result);
+            counts[code] = (counts[code] ?? 0) + 1;
         });
         return counts;
     }, [scoped]);

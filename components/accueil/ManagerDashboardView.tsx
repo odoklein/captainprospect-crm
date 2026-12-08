@@ -4,6 +4,7 @@
 // SDR "Accueil" language (components/accueil/AccueilUI.tsx). Pure view: the page
 // owns fetching and filter state, so this renders from props alone.
 
+import { foldStatusCounts } from "@/lib/statuses/catalog";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -400,7 +401,7 @@ function ResultsCard({ slices, total, breakdown }: {
     total: number;
     breakdown: Record<string, number>;
 }) {
-    const codes = Object.entries(breakdown).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const codes = Object.entries(foldStatusCounts(breakdown)).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     return (
         <section className={cn(CARD, "p-5 sm:p-6 space-y-4 min-w-0")}>
             <SectionHeader icon={Activity} tone="emerald" title="Qualifications" count={formatInt(total)} subtitle="Répartition des résultats par famille" />

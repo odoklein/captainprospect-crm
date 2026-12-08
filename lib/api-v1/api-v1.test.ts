@@ -709,7 +709,7 @@ test("transcripts: search sends the key's tenant to the vault and resolves names
   assert.equal(r.items[0].contact?.name, "Jacques Lemaitre");
   assert.equal(r.items[0].user?.name, "adam");
   assert.equal(r.items[0].company?.name, null, "unresolvable names stay null, ids stay");
-  assert.equal(r.items[0].result_label, "Refus");
+  assert.equal(r.items[0].result_label, "Pas intéressé");
   assert.equal(r.items[0].link?.confidence, "HIGH");
   assert.equal(r.items[0].excerpt, "et pour l'«alternance» ?");
   assert.equal(r.next_cursor, "next");

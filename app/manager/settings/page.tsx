@@ -68,8 +68,8 @@ function ManagerSettings() {
                         <SettingsLinkRow
                             href="/manager/settings/statuses"
                             icon={ListOrdered}
-                            title="Statuts et catégories de résultat"
-                            description="Ce que le SDR choisit à la fin d'un appel (touches 1 à 9), et la catégorie de chaque statut dans les rapports."
+                            title="Statuts d'appel"
+                            description="Les dix résultats fixes, communs à toutes les missions : quand les choisir et ce qu'ils déclenchent."
                         />
                     </div>
                     <div id={TELEPHONY_LINES_ANCHOR} className="scroll-mt-6 pt-4">

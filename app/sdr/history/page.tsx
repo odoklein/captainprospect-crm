@@ -1,5 +1,6 @@
 "use client";
 
+import { STATUS_FILTER_OPTIONS } from "@/lib/statuses/catalog";
 import { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Card, Badge, Button, DataTable, useToast, TableSkeleton, EmptyState } from "@/components/ui";
@@ -32,8 +33,8 @@ import {
     ChevronDown,
 } from "@/components/icons";
 import { formatCallbackDateTime } from "@/lib/utils/parseDateFromNote";
-import { ACTION_RESULT_LABELS, CHANNEL_LABELS } from "@/lib/types";
-import type { ActionResult, Channel } from "@/lib/types";
+import { CHANNEL_LABELS } from "@/lib/types";
+import type { Channel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HistoryJournal } from "@/components/sdr/history/HistoryJournal";
 
@@ -84,17 +85,6 @@ function formatDuration(seconds: number): string {
     const secs = seconds % 60;
     return secs > 0 ? `${mins} min ${secs}s` : `${mins} min`;
 }
-
-const RESULT_BADGE_COLORS: Record<string, string> = {
-    NO_RESPONSE: "bg-slate-100 text-slate-700 border-slate-200",
-    BAD_CONTACT: "bg-red-50 text-red-700 border-red-200",
-    INTERESTED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    CALLBACK_REQUESTED: "bg-amber-50 text-amber-700 border-amber-200",
-    MEETING_BOOKED: "bg-primary-50 text-primary-700 border-primary-200",
-    MEETING_CANCELLED: "bg-red-50 text-red-600 border-red-200",
-    DISQUALIFIED: "bg-slate-50 text-slate-600 border-slate-200",
-    ENVOIE_MAIL: "bg-blue-50 text-blue-700 border-blue-200",
-};
 
 const CHANNEL_ICONS = {
     CALL: Phone,
@@ -259,7 +249,7 @@ export default function SDRHistoryPage() {
                 {selectWrap("Mission", selectedMissionId, setSelectedMissionId, [{ value: "", label: "Toutes les missions" }, ...missions.map((m) => ({ value: m.id, label: m.name }))])}
                 {selectWrap("Statut", selectedResult, setSelectedResult, [
                     { value: "", label: "Tous les statuts" },
-                    ...(Object.entries(ACTION_RESULT_LABELS) as [ActionResult, string][]).map(([value, label]) => ({ value, label })),
+                    ...STATUS_FILTER_OPTIONS,
                 ])}
                 {selectWrap("Canal", selectedChannel, setSelectedChannel, [
                     { value: "", label: "Tous les canaux" },

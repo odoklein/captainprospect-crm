@@ -4,8 +4,11 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, Button, useToast } from "@/components/ui";
 import { Linkedin, User, Building2, Loader2, ChevronRight } from "@/components/icons";
 import { ACTION_RESULT_LABELS } from "@/lib/types";
-import { LINKEDIN_RESULT_CODES } from "@/lib/constants/actionStatusPresets";
+import { LINKEDIN_STATUS_CODES } from "@/lib/statuses/catalog";
 import type { ProspectionActionData } from "./ProspectionChannelWorkspace";
+
+/** What a LinkedIn touch can end as: the three LinkedIn results, and « Pas intéressé ». */
+const LINKEDIN_RESULT_CODES = [...LINKEDIN_STATUS_CODES, "REFUS"] as const;
 
 interface LinkedInProspectionPanelProps {
     missionId?: string | null;

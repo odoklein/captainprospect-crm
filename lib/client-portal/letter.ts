@@ -165,12 +165,12 @@ export const DISPOSITIONS: { key: Disposition; label: string; definition: string
     { key: "interested", label: "Intéressé, à suivre", definition: "Dernier échange positif (intérêt, projet à suivre, RDV en cours de validation)." },
     { key: "callback", label: "Rappel prévu", definition: "Le décideur a demandé à être rappelé ou à recevoir un email." },
     { key: "refusal", label: "Refus", definition: "Le décideur a été joint et a décliné." },
-    { key: "offTarget", label: "Hors cible", definition: "Joint, mais pas le bon interlocuteur ou hors de votre cible." },
-    { key: "notReached", label: "Pas encore joint", definition: "Appelé, sans encore avoir eu le décideur en ligne (pas de réponse, barrage, numéro invalide)." },
+    { key: "offTarget", label: "Hors cible", definition: "Joint, mais hors de votre cible." },
+    { key: "notReached", label: "Pas encore joint", definition: "Appelé, sans encore avoir eu le décideur en ligne (pas de réponse, barrage ou mauvais interlocuteur, numéro invalide)." },
 ];
 
 /** Negative outcomes that say « wrong target » rather than « no ». */
-const OFF_TARGET_CODES = new Set(["DISQUALIFIED", "BAD_CONTACT", "HORS_CIBLE", "MAUVAIS_INTERLOCUTEUR", "INVALIDE", "DOUBLON"]);
+const OFF_TARGET_CODES = new Set(["DISQUALIFIED", "HORS_CIBLE", "DOUBLON"]);
 /** The negative reporting categories status-family knows; any other category leaves the decision to the code, as statusFamily() does. */
 const NEGATIVE_BY_CATEGORY: Record<string, "refusal" | "offTarget"> = { REFUS: "refusal", ANNULATION: "refusal", DISQUALIFIE: "offTarget" };
 

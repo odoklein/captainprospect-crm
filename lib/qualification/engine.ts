@@ -9,6 +9,7 @@
 //     « held out of AUTOMATIC dialing » and « exclusion PROPOSED » — both end in a human.
 // ============================================
 
+import { CALL_STATUSES, codesOfStatus, statusLabel, WRONG_PERSON_CODE } from "@/lib/statuses/catalog";
 import { DateTime } from "luxon";
 import { evaluateFit } from "./targeting";
 import { isTrustworthy } from "./signals";
@@ -31,15 +32,13 @@ export const NORMAL_PRIORITY_SCORE = 50;
 const MEETING = new Set(["MEETING_BOOKED"]);
 const POSITIVE = new Set(["INTERESTED", "PROJET_A_SUIVRE", "REPLIED"]);
 const CALLBACK = new Set(["CALLBACK_REQUESTED", "RAPPEL", "RELANCE"]);
-const DEAD_LABELS: Record<string, string> = {
-    DISQUALIFIED: "Disqualifié",
-    INVALIDE: "Lead invalide",
-    NUMERO_KO: "Numéro invalide",
-    FAUX_NUMERO: "Faux numéro",
-    BAD_CONTACT: "Mauvais contact",
-    REFUS_CATEGORIQUE: "Refus catégorique",
-    NOT_INTERESTED: "Pas intéressé",
-};
+/** A closed file: the « À clore » statuses, and the wrong person. */
+const DEAD_LABELS: Record<string, string> = Object.fromEntries(
+    [...CALL_STATUSES.filter((s) => s.group === "close").flatMap((s) => codesOfStatus(s.code)), WRONG_PERSON_CODE].map((code) => [
+        code,
+        code === WRONG_PERSON_CODE ? "Mauvais interlocuteur" : statusLabel(code),
+    ]),
+);
 
 /** « aujourd'hui », « hier », « il y a 3 j », « demain », « dans 2 j » — Paris calendar days. */
 export function relativeDay(iso: string, now: Date): string {

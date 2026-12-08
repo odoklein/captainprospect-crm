@@ -3,6 +3,7 @@
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Drawer, DrawerSection, DrawerField, Button, Input, Badge, Select, useToast } from "@/components/ui";
+import { CALL_STATUSES, callStatus } from "@/lib/statuses/catalog";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
 import {
     Building2,
@@ -89,11 +90,6 @@ const STATUS_CONFIG = {
     INCOMPLETE: { label: "Incomplet", color: "text-red-500", bg: "bg-red-50", borderColor: "border-red-200", icon: AlertCircle },
     PARTIAL: { label: "Partiel", color: "text-amber-500", bg: "bg-amber-50", borderColor: "border-amber-200", icon: Clock },
     ACTIONABLE: { label: "Actionnable", color: "text-emerald-500", bg: "bg-emerald-50", borderColor: "border-emerald-200", icon: CheckCircle },
-};
-
-const STATUS_HOVER_HINTS: Record<string, string> = {
-    RELANCE: "Rappel demandé\nLe prospect attend ton appel\nIl y a un signal d'intérêt",
-    RAPPEL: "Rappel à faire\nLe prospect n'a pas encore été joint\nC'est un rappel logistique, pas commercial",
 };
 
 // ============================================
@@ -232,29 +228,12 @@ export function CompanyDrawer({
         ["INTERESTED", "CALLBACK_REQUESTED", "ENVOIE_MAIL"].includes(code);
 
     const statusOptions = statusConfig?.statuses?.length
-        ? statusConfig.statuses.map((s) => ({ value: s.code, label: s.label, title: STATUS_HOVER_HINTS[s.code] }))
-        : Object.entries(ACTION_RESULT_LABELS).map(([value, label]) => ({ value, label, title: STATUS_HOVER_HINTS[value] }));
+        ? statusConfig.statuses.map((s) => ({ value: s.code, label: s.label, title: callStatus(s.code)?.when }))
+        : CALL_STATUSES.map((s) => ({ value: s.code as string, label: s.label, title: s.when }));
 
-    const statusLabels: Record<string, string> = statusConfig?.statuses?.length
-        ? Object.fromEntries(statusConfig.statuses.map((s) => [s.code, s.label]))
-        : { ...ACTION_RESULT_LABELS };
+    const statusLabels = ACTION_RESULT_LABELS;
 
-    const callbackResultCodes = useMemo(() => {
-        const defaults = ["CALLBACK_REQUESTED", "RAPPEL", "RELANCE"];
-        if (!statusConfig?.statuses?.length) return new Set<string>(defaults);
-
-        const configured = statusConfig.statuses
-            .filter((s) => {
-                if (s.triggersCallback === true) return true;
-                const haystack = `${s.code} ${s.label}`.toUpperCase();
-                return haystack.includes("RAPPEL") || haystack.includes("RELANCE");
-            })
-            .map((s) => s.code);
-
-        return new Set<string>([...defaults, ...configured]);
-    }, [statusConfig]);
-
-    const isCallbackResult = (code: string | null | undefined) => !!code && callbackResultCodes.has(code);
+    const isCallbackResult = (code: string | null | undefined) => callStatus(code)?.triggersCallback === true;
 
     // Fetch actions history when drawer opens with a company
     useEffect(() => {

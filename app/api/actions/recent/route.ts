@@ -1,3 +1,4 @@
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -159,7 +160,7 @@ export async function GET(request: NextRequest) {
       let actionText = "";
       let type: "call" | "meeting" = "call";
 
-      switch (action.result) {
+      switch (canonicalStatus(action.result)) {
         case "MEETING_BOOKED":
           const companyName = action.contact?.company?.name || "un prospect";
           actionText = `a booké un RDV avec ${companyName}`;
@@ -177,12 +178,17 @@ export async function GET(request: NextRequest) {
           actionText = "a tenté un contact (pas de réponse)";
           type = "call";
           break;
-        case "BAD_CONTACT":
-          actionText = "a signalé un mauvais contact";
+        case "BARRAGE_STANDARD":
+          actionText = "a eu un barrage ou le mauvais interlocuteur";
           type = "call";
           break;
-        case "DISQUALIFIED":
-          actionText = "a disqualifié un prospect";
+        case "REFUS":
+        case "REFUS_CATEGORIQUE":
+          actionText = "a noté un refus";
+          type = "call";
+          break;
+        case "HORS_CIBLE":
+          actionText = "a classé un prospect hors cible";
           type = "call";
           break;
         default:

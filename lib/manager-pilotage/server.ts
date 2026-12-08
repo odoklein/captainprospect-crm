@@ -147,9 +147,8 @@ export async function loadPilotage(nowDate: Date = new Date()): Promise<Pilotage
     const monthStart = parisMidnight(first);
     const dayStart = parisMidnight(todayKey);
 
-    const [config, defs, missionRows, sdrUsers] = await Promise.all([
+    const [config, missionRows, sdrUsers] = await Promise.all([
         getPaceConfig(),
-        prisma.actionStatusDefinition.findMany({ where: { scopeType: "GLOBAL", isActive: true }, select: { code: true, resultCategoryCode: true } }),
         prisma.mission.findMany({
             where: { status: "ACTIVE" },
             orderBy: { name: "asc" },
@@ -167,7 +166,8 @@ export async function loadPilotage(nowDate: Date = new Date()): Promise<Pilotage
         }),
         prisma.user.findMany({ where: { role: { in: [...SDR_ROLES] }, isActive: true }, select: { id: true, name: true }, take: 500 }),
     ]);
-    const categoryOf = new Map(defs.map((d) => [d.code, d.resultCategoryCode]));
+    // The family of a result comes from its code (lib/workspace/status-family.ts): no category to look up.
+    const categoryOf = new Map<string, string | null>();
     const quota = config.dailyQuota;
 
     // Running this month = active and its period touches the month.

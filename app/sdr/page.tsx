@@ -515,7 +515,7 @@ export default function SDRDashboardPage() {
 
                             <div className="pt-2 flex items-center justify-between border-t border-inverse-line">
                                 <span className="text-xs text-inverse-ink-2 font-medium">
-                                    Raccourcis clavier actifs (touches 1 à 5 pour qualifier)
+                                    Touches 1 à 9 et 0 pour choisir le résultat d'un appel
                                 </span>
                                 <Link href="/sdr/action">
                                     <button className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-surface-2 text-primary text-xs font-black tracking-tight shadow-md transition-all active:scale-[0.98]">
@@ -748,7 +748,7 @@ export default function SDRDashboardPage() {
 
                                     const isSuccess = ["MEETING_BOOKED", "QUALIFIE"].includes(item.result);
                                     const isCallback = ["RAPPEL", "CALLBACK_REQUESTED", "RELANCE"].includes(item.result);
-                                    const isUnreachable = ["NO_RESPONSE", "NRP", "FAUX_NUMERO"].includes(item.result);
+                                    const isUnreachable = ["NO_RESPONSE", "NRP", "NUMERO_KO", "FAUX_NUMERO"].includes(item.result);
 
                                     return (
                                         <div

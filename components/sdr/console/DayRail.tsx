@@ -6,7 +6,7 @@
 
 import { cn } from "@/lib/utils";
 import { StatusPill } from "@/components/workspace/StatusPill";
-import { statusFamily, type StatusFamily } from "@/lib/workspace/status-family";
+import type { StatusFamily } from "@/lib/workspace/status-family";
 import type { DayRail as DayRailModel, LivePace, RailTone } from "@/lib/focus/console";
 import type { TodayCall } from "./useFocusConsole";
 
@@ -171,9 +171,4 @@ export function DayRail({
             </div>
         </section>
     );
-}
-
-/** Fallback when the mission's status list doesn't hold a code. */
-export function fallbackMeta(code: string, label?: string): StatusMeta {
-    return { label: label ?? code, color: null, family: statusFamily(code) };
 }

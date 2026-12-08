@@ -1,3 +1,4 @@
+import { codesOfStatus } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
             sdrId?: string;
             createdAt?: { gte?: Date; lte?: Date };
             campaign?: { missionId?: string };
-            result?: string;
+            result?: { in: string[] };
             channel?: string;
         };
         const where: Where = {};
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
             where.campaign = { missionId };
         }
         if (result) {
-            where.result = result;
+            where.result = { in: codesOfStatus(result) };
         }
         if (channel) {
             where.channel = channel;

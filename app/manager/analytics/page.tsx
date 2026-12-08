@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { AlertTriangle, Download, Loader2, RefreshCw } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { Tabs } from "@/components/ui/Tabs";
@@ -42,24 +42,6 @@ function StatsPage() {
 
     const [journalFamilies, setJournalFamilies] = useState<OutcomeKey[]>([]);
     const [exporting, setExporting] = useState(false);
-
-    // Mission-specific status labels (a mission can rename its result codes).
-    const [statusLabels, setStatusLabels] = useState<Record<string, string>>(ACTION_RESULT_LABELS);
-    const singleMission = state.missionIds.length === 1 ? state.missionIds[0] : null;
-    useEffect(() => {
-        if (!singleMission) { setStatusLabels(ACTION_RESULT_LABELS); return; }
-        let cancelled = false;
-        fetch(`/api/config/action-statuses?missionId=${encodeURIComponent(singleMission)}`)
-            .then((r) => r.json())
-            .then((json) => {
-                if (cancelled || !json.success || !json.data?.statuses) return;
-                const labels: Record<string, string> = { ...ACTION_RESULT_LABELS };
-                for (const s of json.data.statuses as { code: string; label?: string }[]) labels[s.code] = s.label || s.code;
-                setStatusLabels(labels);
-            })
-            .catch(() => { if (!cancelled) setStatusLabels(ACTION_RESULT_LABELS); });
-        return () => { cancelled = true; };
-    }, [singleMission]);
 
     // Allo lines cannot be split by mission, client or list.
     const scopedBeyondSdr = state.missionIds.length + state.clientIds.length + state.listIds.length > 0;
@@ -169,7 +151,7 @@ function StatsPage() {
                                 overview={overview}
                                 telephony={telephony}
                                 scopedBeyondSdr={scopedBeyondSdr}
-                                statusLabels={statusLabels}
+                                statusLabels={ACTION_RESULT_LABELS}
                                 onOpenFamily={openFamily}
                                 onTab={(tab) => setState({ tab })}
                             />
@@ -181,7 +163,7 @@ function StatsPage() {
                                 overview={overview}
                                 state={state}
                                 range={range}
-                                statusLabels={statusLabels}
+                                statusLabels={ACTION_RESULT_LABELS}
                                 families={journalFamilies}
                                 onFamiliesChange={setJournalFamilies}
                             />

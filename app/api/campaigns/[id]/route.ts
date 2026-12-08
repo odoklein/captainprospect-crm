@@ -1,3 +1,4 @@
+import { canonicalStatus } from '@/lib/statuses/catalog';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import {
@@ -118,8 +119,8 @@ export const GET = withErrorHandler(async (
     const stats = {
         totalActions: actions.length,
         meetings: actions.filter(a => a.result === 'MEETING_BOOKED').length,
-        interested: actions.filter(a => a.result === 'INTERESTED').length,
-        notInterested: actions.filter(a => a.result === 'DISQUALIFIED').length,
+        interested: actions.filter(a => canonicalStatus(a.result) === 'INTERESTED').length,
+        notInterested: actions.filter(a => ['REFUS', 'REFUS_CATEGORIQUE', 'HORS_CIBLE'].includes(canonicalStatus(a.result))).length,
         noAnswer: actions.filter(a => a.result === 'NO_RESPONSE').length,
         conversionRate: actions.length > 0
             ? (actions.filter(a => a.result === 'MEETING_BOOKED').length / actions.length) * 100

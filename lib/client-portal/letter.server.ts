@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { portalVisibleMissionWhere } from "@/lib/portal-visibility";
 import { RESULT_META } from "@/lib/api-v1/glossary";
+import { statusLabel } from "@/lib/statuses/catalog";
 import {
     DISPOSITIONS,
     confirmedOn,
@@ -33,7 +34,6 @@ import {
     type ProspectSnapshot,
     type ProspectTouch,
     type StatusDictionary,
-    type StatusMeaning,
 } from "./letter";
 
 /** The Monday snapshot holds still for the week: computed once per client and cutoff, kept this long. */
@@ -61,34 +61,16 @@ export function letterMissionWhere(clientId: string, now: Date): Prisma.MissionW
 
 const MEETING_FORMAT: Record<string, string> = { VISIO: "Visio", PHYSIQUE: "Sur site", TELEPHONIQUE: "Téléphone" };
 const UPCOMING_LIMIT = 6;
-const SCOPE_RANK: Record<string, number> = { GLOBAL: 0, CLIENT: 1, MISSION: 2 };
-
-/** Status meaning per mission, most specific scope first (MISSION > CLIENT > GLOBAL), as StatusConfigService merges them. */
-async function loadDictionary(clientId: string, missionIds: string[]): Promise<StatusDictionary> {
-    const defs = await prisma.actionStatusDefinition.findMany({
-        where: {
-            isActive: true,
-            OR: [
-                { scopeType: "GLOBAL" },
-                { scopeType: "CLIENT", scopeId: clientId },
-                { scopeType: "MISSION", scopeId: { in: missionIds } },
-            ],
-        },
-        select: { scopeType: true, scopeId: true, code: true, label: true, resultCategoryCode: true },
-    });
-    const ranked = new Map<string, { rank: number; meaning: StatusMeaning }>();
-    for (const d of defs) {
-        const key = `${d.scopeType === "MISSION" ? d.scopeId : "*"}|${d.code}`;
-        const rank = SCOPE_RANK[d.scopeType] ?? 0;
-        const prev = ranked.get(key);
-        if (!prev || rank > prev.rank) ranked.set(key, { rank, meaning: { label: d.label, category: d.resultCategoryCode } });
-    }
-    return (missionId, code) => {
-        const meaning = ranked.get(`${missionId}|${code}`)?.meaning ?? ranked.get(`*|${code}`)?.meaning;
-        // The client reads the shared glossary's wording (« Refus argumenté »), the same for every
-        // agency; the configured label is the SDR-side shorthand and only fills a gap.
+/**
+ * What a result means to the client: the shared glossary's wording, else the
+ * label of its status. The statuses are the same for every mission, so there is
+ * nothing to look up per client or per mission.
+ */
+function loadDictionary(): StatusDictionary {
+    return (_missionId, code) => {
+        // The client reads the glossary's wording (« Refus argumenté »), the same for every agency.
         const glossary = (RESULT_META as Record<string, { label: string } | undefined>)[code]?.label.replace(/\s*\(ancien code\)$/, "");
-        return { label: glossary || meaning?.label || null, category: meaning?.category ?? null };
+        return { label: glossary || statusLabel(code), category: null };
     };
 }
 
@@ -214,7 +196,7 @@ export async function buildClientLetter(clientId: string, now: Date = new Date()
     const { snapshot, invested } = missionIds.length && since
         ? await cachedSnapshot(`${clientId}|${cutoff.toISOString()}|${missionIds.join(",")}`, async () => {
             const [dictionary, touches, base, billing] = await Promise.all([
-                loadDictionary(clientId, missionIds),
+                Promise.resolve(loadDictionary()),
                 loadTouches(missionIds, cutoff),
                 loadBase(missionIds, cutoff),
                 prisma.billingClient.findUnique({

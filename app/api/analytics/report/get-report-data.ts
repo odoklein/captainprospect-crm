@@ -2,6 +2,7 @@
  * Server-only: fetch stats + notes for analytics report.
  */
 
+import { canonicalStatus } from '@/lib/statuses/catalog';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 
@@ -118,7 +119,10 @@ export async function getAnalyticsReportData(params: ReportDataParams): Promise<
     ]);
 
     const statuses: Record<string, number> = {};
-    statusBreakdown.forEach((s) => { statuses[s.result] = s._count.id; });
+    statusBreakdown.forEach((s) => {
+        const code = canonicalStatus(s.result);
+        statuses[code] = (statuses[code] || 0) + s._count.id;
+    });
 
     const totalCalls = basicStats._count.id;
     const meetings = statuses['MEETING_BOOKED'] || 0;

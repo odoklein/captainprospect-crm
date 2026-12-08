@@ -15,10 +15,8 @@
 
 import { PrismaClient } from "@prisma/client";
 import {
-    seedActionStatusDefinitions,
     seedExternalEndpoints,
     seedPermissions,
-    seedResultCategories,
 } from "./reference-data";
 
 const prisma = new PrismaClient();
@@ -38,9 +36,7 @@ async function main() {
     console.log("🌱 Seeding instance reference data...");
     await seedBrandSettings();
     await seedPermissions(prisma);
-    // Categories before statuses: statuses reference resultCategoryCode.
-    await seedResultCategories(prisma);
-    await seedActionStatusDefinitions(prisma);
+    // Call statuses are fixed in code (lib/statuses/catalog.ts): nothing to seed.
     await seedExternalEndpoints(prisma);
     // SystemConfig: every key the app reads has a default in code, so nothing
     // is seeded; rows appear when a manager changes a setting.

@@ -4,7 +4,7 @@
 // Small pieces of the calling flow in the prospect pane:
 //   CallbackQuickPick — « when to call back » in one tap (Dans 1 h, Demain 9 h…),
 //                       the full date picker only for an odd date.
-//   UndoStrip         — after an instant result (NRP, Barrage) the pane has moved
+//   UndoStrip         — after an instant result (« Pas de réponse ») the pane has moved
 //                       on; this strip says what was saved and offers « Annuler »
 //                       for UNDO_SECONDS, with a draining bar.
 // ============================================
@@ -74,7 +74,7 @@ export function CallbackQuickPick({ value, onChange }: { value: string; onChange
                     Quand le rappeler ?
                 </p>
                 <p className="ml-auto truncate text-[13px] font-medium text-amber-800" aria-live="polite">
-                    {value ? describe(value) : "Facultatif"}
+                    {value ? describe(value) : ""}
                 </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -116,6 +116,7 @@ export function CallbackQuickPick({ value, onChange }: { value: string; onChange
                     Autre date
                 </button>
             </div>
+            {!value && !custom && <p className="mt-2 px-1 text-[12px] text-ink-2 text-pretty">Sans choix : la date écrite dans la note, sinon le prochain jour ouvré à 9 h.</p>}
             {custom && (
                 <div className="mt-2.5">
                     <DateTimePicker label="" value={value} onChange={onChange} placeholder="Choisir la date et l'heure" min={toLocalInput(new Date())} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { statusLabel } from "@/lib/statuses/catalog";
 import { DateInput } from "@/components/ui/DateInput";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -137,12 +138,6 @@ const OUTCOME_CONFIG: Record<string, { label: string; dot: string }> = {
 const AUTH_EVENT_TAG_CONFIG: Record<string, { label: string; dot: string }> = {
     PASSWORD_RECOVERY_REQUEST: { label: "Demande de récupération du mot de passe", dot: "bg-info" },
     PASSWORD_RECOVERY_SUCCESS: { label: "Mot de passe réinitialisé", dot: "bg-primary-500" },
-};
-
-const ACTION_RESULT_LABELS: Record<string, string> = {
-    MEETING_BOOKED: "RDV pris", INTERESTED: "Intéressé",
-    CALLBACK_REQUESTED: "Rappel", NO_RESPONSE: "Pas de réponse",
-    BAD_CONTACT: "Mauvais contact", DISQUALIFIED: "Non qualifié",
 };
 
 const ACTION_RESULT_TONE: Record<string, Tone> = { MEETING_BOOKED: "success", INTERESTED: "info" };
@@ -295,7 +290,7 @@ function Mono({ children }: { children: React.ReactNode }) {
 function ResultPill({ result }: { result: string }) {
     return (
         <span className={cn("inline-flex h-[22px] items-center whitespace-nowrap rounded-full border px-2 text-xs font-medium", TONE_SOFT[ACTION_RESULT_TONE[result] ?? "neutral"])}>
-            {ACTION_RESULT_LABELS[result] ?? result}
+            {statusLabel(result)}
         </span>
     );
 }

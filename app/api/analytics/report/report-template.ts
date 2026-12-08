@@ -1,3 +1,4 @@
+import { statusLabel } from "@/lib/statuses/catalog";
 import { brand as defaultBrand, type Brand } from "@/lib/brand";
 /** Self-contained HTML used by Chromium to render the analytics PDF. */
 
@@ -24,10 +25,6 @@ function esc(value: unknown): string {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
-}
-
-function statusLabel(status: string): string {
-    return status.toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export function getAnalyticsReportHtml(data: AnalyticsReportTemplateData, brand: Brand = defaultBrand): string {

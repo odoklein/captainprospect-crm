@@ -1,3 +1,4 @@
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { guessChannel, guessResult } from "@/lib/import/columns";
 import { rowObject } from "@/lib/import/plan";
 import { readActions, type ActionColumns } from "@/lib/import/rows";
@@ -47,7 +48,7 @@ export function summarizeHistory(table: ImportTable, h: HistorySettings): Histor
     }
     const list = [...statuses.values()]
         .sort((a, b) => b.count - a.count)
-        .map((s) => ({ ...s, result: h.results[fold(s.value)] ?? guessResult(s.value) }));
+        .map((s) => ({ ...s, result: canonicalStatus(h.results[fold(s.value)] ?? guessResult(s.value)) }));
     return {
         statuses: list,
         channels: [...channels.values()]

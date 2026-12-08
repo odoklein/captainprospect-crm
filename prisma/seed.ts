@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 // Permissions, role permissions, result categories and GLOBAL statuses live in
 // ./reference-data, shared with prisma/seed-instance.ts.
-import { seedActionStatusDefinitions, seedPermissions, seedResultCategories } from "./reference-data";
+import { seedPermissions } from "./reference-data";
 
 const prisma = new PrismaClient();
 
@@ -159,10 +159,6 @@ async function main() {
         });
     }
     console.log("✅ Created 3 companies with contacts");
-
-    // Seed GLOBAL action status definitions (config-driven workflow defaults)
-    await seedResultCategories(prisma);
-    await seedActionStatusDefinitions(prisma);
 
     // Seed permissions
     await seedPermissions(prisma);

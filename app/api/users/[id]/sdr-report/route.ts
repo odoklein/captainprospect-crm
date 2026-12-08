@@ -1,3 +1,4 @@
+import { canonicalStatus } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole, withErrorHandler } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
@@ -165,16 +166,16 @@ export const GET = withErrorHandler(async (request: NextRequest, { params }: { p
     })).sort((a, b) => b.calls - a.calls);
 
     // Comments analysis across all missions
-    const negativeResults = new Set(["NO_RESPONSE", "BAD_CONTACT", "DISQUALIFIED", "NOT_INTERESTED", "MEETING_CANCELLED"]);
+    const negativeResults = new Set(["NO_RESPONSE", "BARRAGE_STANDARD", "HORS_CIBLE", "REFUS", "REFUS_CATEGORIQUE", "MEETING_CANCELLED"]);
     const positiveResults = new Set(["MEETING_BOOKED", "INTERESTED", "CALLBACK_REQUESTED"]);
 
     const painPointNotes = allNotes
-        .filter((n) => negativeResults.has(n.result) && n.note.length > 5)
+        .filter((n) => negativeResults.has(canonicalStatus(n.result)) && n.note.length > 5)
         .map((n) => n.note)
         .slice(0, 30);
 
     const positiveNotes = allNotes
-        .filter((n) => positiveResults.has(n.result) && n.note.length > 5)
+        .filter((n) => positiveResults.has(canonicalStatus(n.result)) && n.note.length > 5)
         .map((n) => n.note)
         .slice(0, 30);
 

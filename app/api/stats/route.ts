@@ -1,3 +1,4 @@
+import { canonicalStatus } from '@/lib/statuses/catalog';
 import { NextRequest } from 'next/server';
 import { DateTime } from 'luxon';
 import { prisma } from '@/lib/prisma';
@@ -256,15 +257,15 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
     const resultBreakdown: Record<string, number> = {
         NO_RESPONSE: 0,
-        BAD_CONTACT: 0,
         INTERESTED: 0,
         CALLBACK_REQUESTED: 0,
         MEETING_BOOKED: 0,
-        DISQUALIFIED: 0,
+        HORS_CIBLE: 0,
     };
 
     actionsByResult.forEach((item) => {
-        resultBreakdown[item.result] = item._count;
+        const code = canonicalStatus(item.result);
+        resultBreakdown[code] = (resultBreakdown[code] ?? 0) + item._count;
     });
     // The raw groupBy cannot see confirmationStatus: make the "RDV obtenu" slice
     // equal the hero count instead of adding back RDV cancelled by status.

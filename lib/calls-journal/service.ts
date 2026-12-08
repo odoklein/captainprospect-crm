@@ -16,18 +16,9 @@ import { prisma } from "@/lib/prisma";
 import type { PeriodRange } from "@/lib/manager-home/rules";
 import { anyCallProviderConfigured } from "@/lib/telephony/provider";
 import { readSummaryState } from "@/lib/telephony/summary";
-import { QUALIFY_GRACE_MINUTES, callSource, recordingPath, resolveStatus, type JournalFilters, type StatusDef } from "./filters";
+import { QUALIFY_GRACE_MINUTES, callSource, recordingPath, resolveStatus, type JournalFilters } from "./filters";
+import { codesOfStatus, foldStatusCounts } from "@/lib/statuses/catalog";
 import type { CallDetail, JournalFacet, JournalResponse, JournalRow } from "./types";
-
-type Defs = Map<string, StatusDef>;
-
-async function loadStatusDefs(): Promise<Defs> {
-    const rows = await prisma.actionStatusDefinition.findMany({
-        where: { scopeType: "GLOBAL", isActive: true },
-        select: { code: true, label: true, color: true, resultCategoryCode: true },
-    });
-    return new Map(rows.map((r) => [r.code, { label: r.label, color: r.color, resultCategoryCode: r.resultCategoryCode }]));
-}
 
 function fullName(first: string | null | undefined, last: string | null | undefined): string {
     return [first, last].filter(Boolean).join(" ").trim();
@@ -101,7 +92,7 @@ export async function getJournal(f: JournalFilters, range: PeriodRange): Promise
 async function journalActions(f: JournalFilters, range: PeriodRange, telephonyEnabled: boolean): Promise<JournalResponse> {
     const base = baseWhere(f, range);
     const sdrClause: Prisma.ActionWhereInput = f.sdrIds.length ? { sdrId: { in: f.sdrIds } } : {};
-    const resultClause: Prisma.ActionWhereInput = f.results.length ? { result: { in: f.results as never[] } } : {};
+    const resultClause: Prisma.ActionWhereInput = f.results.length ? { result: { in: [...new Set(f.results.flatMap(codesOfStatus))] as never[] } } : {};
     const recordingClause: Prisma.ActionWhereInput = f.withRecording ? { callRecordingUrl: { not: null } } : {};
     const full: Prisma.ActionWhereInput = { AND: [base, sdrClause, resultClause, recordingClause] };
     const prevFull: Prisma.ActionWhereInput = { AND: [baseWhere(f, range, true), sdrClause, resultClause, recordingClause] };
@@ -121,8 +112,7 @@ async function journalActions(f: JournalFilters, range: PeriodRange, telephonyEn
         ],
     };
 
-    const [defs, rows, total, agg, withRecording, meetings, statusGroups, sdrGroups, campaignGroups, unqualified, prevTotal, prevAgg, prevMeetings] = await Promise.all([
-        loadStatusDefs(),
+    const [rows, total, agg, withRecording, meetings, statusGroups, sdrGroups, campaignGroups, unqualified, prevTotal, prevAgg, prevMeetings] = await Promise.all([
         prisma.action.findMany({
             where: full,
             orderBy: { createdAt: "desc" },
@@ -169,7 +159,7 @@ async function journalActions(f: JournalFilters, range: PeriodRange, telephonyEn
         const t = tByAction.get(r.id);
         const company = r.company ?? r.contact?.company ?? null;
         const m = r.campaign?.mission ?? null;
-        const s = resolveStatus(r.result, defs);
+        const s = resolveStatus(r.result);
         return {
             id: r.id,
             kind: "action",
@@ -212,10 +202,11 @@ async function journalActions(f: JournalFilters, range: PeriodRange, telephonyEn
         else missionCounts.set(m.id, { id: m.id, label: m.name, count: g._count._all });
     }
 
-    const statuses: JournalFacet[] = statusGroups
-        .map((g) => {
-            const s = resolveStatus(g.result, defs);
-            return { id: s.code, label: s.label, color: s.color, count: g._count._all };
+    const folded = foldStatusCounts(Object.fromEntries(statusGroups.map((g) => [g.result, g._count._all])));
+    const statuses: JournalFacet[] = Object.entries(folded)
+        .map(([code, count]) => {
+            const s = resolveStatus(code);
+            return { id: s.code, label: s.label, color: s.color, count };
         })
         .sort((a, b) => b.count - a.count);
 
@@ -331,7 +322,6 @@ async function journalUnqualified(f: JournalFilters, range: PeriodRange, telepho
 
 /** A call by Action id or by TelephonyCall id (unqualified calls have no Action). */
 export async function getCallDetail(kind: "action" | "call", id: string): Promise<CallDetail | null> {
-    const defs = await loadStatusDefs();
 
     if (kind === "call") {
         const t = await prisma.telephonyCall.findUnique({
@@ -370,7 +360,7 @@ export async function getCallDetail(kind: "action" | "call", id: string): Promis
                 answeredAt: t.answeredAt?.toISOString() ?? null,
                 endedAt: t.endedAt?.toISOString() ?? null,
             },
-            history: await callHistory(t.contactId, t.companyId, defs, null),
+            history: await callHistory(t.contactId, t.companyId, null),
         };
     }
 
@@ -390,7 +380,7 @@ export async function getCallDetail(kind: "action" | "call", id: string): Promis
     });
     const company = a.company ?? a.contact?.company ?? null;
     const m = a.campaign?.mission ?? null;
-    const s = resolveStatus(a.result, defs);
+    const s = resolveStatus(a.result);
 
     return {
         id: a.id,
@@ -422,7 +412,7 @@ export async function getCallDetail(kind: "action" | "call", id: string): Promis
                   endedAt: t.endedAt?.toISOString() ?? null,
               }
             : null,
-        history: await callHistory(a.contactId, a.companyId ?? company?.id ?? null, defs, a.id),
+        history: await callHistory(a.contactId, a.companyId ?? company?.id ?? null, a.id),
     };
 }
 
@@ -430,7 +420,7 @@ function lines(rows: { speaker: string; text: string; at: Date }[]): CallDetail[
     return rows.map((l) => ({ speaker: l.speaker === "sdr" || l.speaker === "mixed" ? l.speaker : "prospect", text: l.text, at: l.at.toISOString() }));
 }
 
-async function callHistory(contactId: string | null, companyId: string | null, defs: Defs, excludeActionId: string | null) {
+async function callHistory(contactId: string | null, companyId: string | null, excludeActionId: string | null) {
     const who: Prisma.ActionWhereInput[] = [
         ...(contactId ? [{ contactId }] : []),
         ...(!contactId && companyId ? [{ companyId }] : []),
@@ -443,7 +433,7 @@ async function callHistory(contactId: string | null, companyId: string | null, d
         select: { id: true, createdAt: true, result: true, duration: true, channel: true, note: true, callSummary: true, sdr: { select: { name: true } } },
     });
     return rows.map((r) => {
-        const s = resolveStatus(r.result, defs);
+        const s = resolveStatus(r.result);
         return { id: r.id, at: r.createdAt.toISOString(), sdr: r.sdr.name, status: { code: s.code, label: s.label, color: s.color, category: s.category }, durationSec: r.duration, channel: r.channel, note: r.note, summary: r.callSummary };
     });
 }

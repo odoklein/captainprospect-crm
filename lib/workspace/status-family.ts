@@ -12,9 +12,12 @@
 //   noreach    no answer, gatekeeper, sent           plain, ink-3
 //   alert      set by the row, not by a status       tinted red
 //
-// A status's family comes from its reporting category (Paramètres →
-// Téléphonie → Statuts), then from the built-in code, then « negative ».
+// A status's family comes from its code (the ten statuses of
+// lib/statuses/catalog.ts, and the older codes that read under them), then
+// « negative ». The reporting category is kept for callers that still have one.
 // ============================================
+
+import { canonicalStatus } from "@/lib/statuses/catalog";
 
 export type StatusFamily = "positive" | "pending" | "negative" | "noreach" | "alert";
 
@@ -43,7 +46,6 @@ const BY_CODE: Record<string, StatusFamily> = {
     PROJET_A_SUIVRE: "positive",
     NOT_INTERESTED: "negative",
     DISQUALIFIED: "negative",
-    BAD_CONTACT: "negative",
     MEETING_CANCELLED: "negative",
     NO_RESPONSE: "noreach",
     // Nobody to talk to: a gatekeeper or a dead number is not a conversation.
@@ -52,12 +54,18 @@ const BY_CODE: Record<string, StatusFamily> = {
     NUMERO_KO: "noreach",
     FAUX_NUMERO: "noreach",
     MAIL_ENVOYE: "noreach",
+    // Older codes that now read under « Barrage / mauvais interlocuteur », « Numéro invalide », « Envoi mail ».
+    BAD_CONTACT: "noreach",
+    MAUVAIS_INTERLOCUTEUR: "noreach",
+    GERE_PAR_SIEGE: "noreach",
+    INVALIDE: "noreach",
+    MAIL_UNIQUEMENT: "pending",
     CONNECTION_SENT: "noreach",
     MESSAGE_SENT: "noreach",
 };
 
 export function statusFamily(code: string, category?: string | null): StatusFamily {
-    return (category ? BY_CATEGORY[category] : undefined) ?? BY_CODE[code] ?? "negative";
+    return (category ? BY_CATEGORY[category] : undefined) ?? BY_CODE[code] ?? BY_CODE[canonicalStatus(code)] ?? "negative";
 }
 
 /** The prospect picked up (anything but « no answer »): the base of a reach rate. */

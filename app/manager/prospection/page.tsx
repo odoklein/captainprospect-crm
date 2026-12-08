@@ -26,7 +26,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, Download, Layers, Mic, RefreshCw, X } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { ACTION_RESULT_LABELS } from "@/lib/types";
+import { canonicalStatus, statusColor, statusLabel } from "@/lib/statuses/catalog";
 import { ManagerCallEnrichmentSyncModal } from "@/components/prospection/ManagerCallEnrichmentSyncModal";
 import { ProspectionExportModal } from "@/components/prospection/ProspectionExportModal";
 import type { ExportPreview } from "@/lib/prospection-export/workbook";
@@ -88,13 +88,6 @@ interface ActionStats {
     repliedRate: string;
 }
 
-interface StatusDef {
-    code: string;
-    label: string;
-    color: string | null;
-    resultCategoryCode: string | null;
-}
-
 interface Interlocuteur {
     id: string;
     firstName: string;
@@ -117,11 +110,6 @@ const contactName = (a: ActionRecord) => `${a.contact?.firstName || ""} ${a.cont
 const companyName = (a: ActionRecord) => a.company?.name || a.contact?.company?.name || "";
 const listIdOf = (a: ActionRecord) => a.company?.listId || a.contact?.company?.listId || "";
 const companyIdOf = (a: ActionRecord) => a.companyId || a.contact?.company?.id || a.company?.id || "";
-
-function prettify(code: string) {
-    const s = code.toLowerCase().replace(/_/g, " ");
-    return s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 function withSearchKey(a: ActionRecord): ActionRecord {
     return { ...a, _searchKey: [contactName(a), companyName(a), a.note, a.callSummary, a.callTranscription].filter(Boolean).join(" ").toLowerCase() };
@@ -212,11 +200,6 @@ function Prospection() {
         queryKey: ["manager", "missions-pulse", channel],
         queryFn: () => fetchJson<MissionPulseRow[]>(`/api/manager/missions/pulse?channel=${channel}`),
         refetchInterval: 60_000,
-    });
-    const { data: statusDefs = [] } = useQuery({
-        queryKey: ["manager", "action-statuses", "global"],
-        queryFn: () => fetchJson<StatusDef[]>("/api/manager/action-statuses/global"),
-        staleTime: 10 * 60_000,
     });
     const { data: sdrOptions = [] } = useQuery({
         queryKey: ["users", "SDR,BUSINESS_DEVELOPER"],
@@ -452,19 +435,6 @@ function Prospection() {
     };
 
     // ── derived ──────────────────────────────────────────────────────────────
-    const defs = useMemo(() => new Map(statusDefs.map((d) => [d.code, d])), [statusDefs]);
-    const statusOf = useCallback(
-        (code: string) => {
-            const d = defs.get(code);
-            return {
-                label: d?.label?.trim() || ACTION_RESULT_LABELS[code] || prettify(code),
-                color: d?.color && /^#[0-9a-f]{3,8}$/i.test(d.color) ? d.color : null,
-                category: d?.resultCategoryCode ?? null,
-            };
-        },
-        [defs],
-    );
-
     const openId = mission?.id ?? null;
     const missionLists = useMemo(() => (listsOf && listsOf.mission === openId ? listsOf.lists : []), [listsOf, openId]);
     const actions = useMemo(
@@ -492,8 +462,8 @@ function Prospection() {
         return d.getTime();
     }, [now]);
     const isDue = useCallback(
-        (a: ActionRecord) => statusFamily(a.result, statusOf(a.result).category) === "pending" && !!a.callbackDate && new Date(a.callbackDate).getTime() <= endOfToday,
-        [statusOf, endOfToday],
+        (a: ActionRecord) => statusFamily(a.result) === "pending" && !!a.callbackDate && new Date(a.callbackDate).getTime() <= endOfToday,
+        [endOfToday],
     );
     const dueCallbacks = useMemo(() => latestPerContact.filter(isDue), [latestPerContact, isDue]);
     const startOfToday = endOfToday - DAY_MS + 1;
@@ -521,13 +491,16 @@ function Prospection() {
 
     const distribution = useMemo(() => {
         const counts = new Map<string, number>();
-        scopedActions.forEach((a) => counts.set(a.result, (counts.get(a.result) ?? 0) + 1));
+        scopedActions.forEach((a) => {
+            const code = canonicalStatus(a.result);
+            counts.set(code, (counts.get(code) ?? 0) + 1);
+        });
         // Statuses filtered on stay listed (at 0) so they can be switched off.
         resultFilters.forEach((r) => counts.has(r) || counts.set(r, 0));
         return [...counts]
-            .map(([id, count]) => ({ id, count, label: statusOf(id).label, color: statusOf(id).color }))
+            .map(([id, count]) => ({ id, count, label: statusLabel(id), color: statusColor(id) }))
             .sort((a, b) => b.count - a.count);
-    }, [scopedActions, resultFilters, statusOf]);
+    }, [scopedActions, resultFilters]);
 
     const sdrFacet = useMemo(() => {
         const m = new Map<string, { label: string; count: number }>();
@@ -540,18 +513,18 @@ function Prospection() {
     }, [displayActions]);
 
     const processed = useMemo(() => {
-        const rows = scopedActions.filter((a) => !resultFilters.size || resultFilters.has(a.result));
+        const rows = scopedActions.filter((a) => !resultFilters.size || resultFilters.has(canonicalStatus(a.result)));
         rows.sort((a, b) => {
             let cmp = 0;
             if (sortKey === "createdAt") cmp = new Date(a.callbackDate || a.createdAt).getTime() - new Date(b.callbackDate || b.createdAt).getTime();
-            else if (sortKey === "result") cmp = statusOf(a.result).label.localeCompare(statusOf(b.result).label, "fr");
+            else if (sortKey === "result") cmp = statusLabel(a.result).localeCompare(statusLabel(b.result), "fr");
             else if (sortKey === "sdr") cmp = (a.sdr?.name || "").localeCompare(b.sdr?.name || "", "fr");
             else if (sortKey === "duration") cmp = (a.duration || 0) - (b.duration || 0);
             else cmp = (contactName(a) || companyName(a)).localeCompare(contactName(b) || companyName(b), "fr");
             return sortDir === "asc" ? cmp : -cmp;
         });
         return rows;
-    }, [scopedActions, resultFilters, sortKey, sortDir, statusOf]);
+    }, [scopedActions, resultFilters, sortKey, sortDir]);
 
     const totalPages = Math.max(1, Math.ceil(processed.length / PAGE_SIZE));
     const safePage = Math.min(page, totalPages);
@@ -574,9 +547,9 @@ function Prospection() {
     const kpi = useMemo(() => {
         const s = missionStats;
         if (!s) return null;
-        const reached = Object.entries(s.resultBreakdown).reduce((n, [code, c]) => (isReached(code, statusOf(code).category) ? n + c : n), 0);
+        const reached = Object.entries(s.resultBreakdown).reduce((n, [code, c]) => (isReached(code) ? n + c : n), 0);
         return { total: s.total, reached, meetings: s.resultBreakdown.MEETING_BOOKED ?? 0, rate: Number(s.conversionRate), avg: s.avgDuration, replied: s.replied, repliedRate: Number(s.repliedRate) };
-    }, [missionStats, statusOf]);
+    }, [missionStats]);
 
     const hasFilters = Boolean(search || sdrFilter || listFilter || resultFilters.size || dateFrom || dateTo || dueOnly);
     const resetFilters = () => {
@@ -881,7 +854,7 @@ function Prospection() {
                                 </thead>
                                 <tbody>
                                     {pageRows.map((row, i) => {
-                                        const s = statusOf(row.result);
+                                        const s = { label: statusLabel(row.result), color: statusColor(row.result) };
                                         const cb = isDue(row) || row.callbackDate ? callbackContext(row.callbackDate, now) : null;
                                         const name = contactName(row) || companyName(row) || "—";
                                         const company = companyName(row);
@@ -921,7 +894,7 @@ function Prospection() {
                                                     </p>
                                                 </td>
                                                 <td className={cn(TD, "min-w-0")}>
-                                                    <StatusPill label={s.label} color={s.color} family={statusFamily(row.result, s.category)} summary={Boolean(row.callSummary)} />
+                                                    <StatusPill label={s.label} color={s.color} family={statusFamily(row.result)} summary={Boolean(row.callSummary)} />
                                                     {cb && (
                                                         <p className={cn("mt-0.5 truncate text-[11.5px] font-medium tabular-nums", cb.tone === "overdue" ? "text-danger-ink" : cb.tone === "soon" ? "text-warning-ink" : "text-ink-3")}>
                                                             {cb.text}
@@ -962,7 +935,7 @@ function Prospection() {
                                     </span>
                                     <button
                                         type="button"
-                                        onClick={() => exportCSV(processed.filter((r) => selectedIds.has(r.id)), `${mission.name}_selection`, (c) => statusOf(c).label)}
+                                        onClick={() => exportCSV(processed.filter((r) => selectedIds.has(r.id)), `${mission.name}_selection`, statusLabel)}
                                         className={CONTROL}
                                     >
                                         <Download className="h-3.5 w-3.5" /> Exporter la sélection

@@ -8,8 +8,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarCheck, CalendarDays, ChevronDown, Mail, Phone, PhoneCall, Search } from "@/components/icons";
 import { Button, EmptyState, Input, PageHeader, SegmentedControl, Select, Skeleton, StatCard } from "@/components/ui";
 import { BOARD_CARD } from "@/components/ui/board";
-import { buildResultMeta, dayKey, fmtDuration, fmtTime, RESULT_META_FALLBACK, type CallItem, type ResultCategoryDef, type ResultMeta, type StatusDef } from "@/components/activity/CallActivity";
-import { ACTION_RESULT_LABELS } from "@/lib/types";
+import { dayKey, fmtDuration, fmtTime, RESULT_META, type CallItem } from "@/components/activity/CallActivity";
+import { canonicalStatus, statusLabel } from "@/lib/statuses/catalog";
 import { cn } from "@/lib/utils";
 
 const PERIODS = [
@@ -64,18 +64,6 @@ export default function ClientPortalCallsPage() {
         gcTime: 30 * 60_000,
         retry: 1,
     });
-    const statuses = useQuery({
-        queryKey: ["client", "call-statuses"],
-        queryFn: ({ signal }) => getData<{ statuses: StatusDef[]; categories?: ResultCategoryDef[] }>("/api/client/action-status-config", signal),
-        staleTime: 10 * 60_000,
-        retry: 1,
-    });
-
-    const meta: ResultMeta = useMemo(
-        () => (statuses.data?.statuses?.length ? buildResultMeta(statuses.data.statuses, statuses.data.categories ?? []) : RESULT_META_FALLBACK),
-        [statuses.data],
-    );
-    const labelOf = (code: string) => meta[code]?.label ?? ACTION_RESULT_LABELS[code] ?? code;
 
     const items = calls.data?.items;
     const matching = useMemo(() => {
@@ -86,11 +74,14 @@ export default function ClientPortalCallsPage() {
 
     const resultCounts = useMemo(() => {
         const counts = new Map<string, number>();
-        for (const c of matching) counts.set(c.result, (counts.get(c.result) ?? 0) + 1);
+        for (const c of matching) {
+            const code = canonicalStatus(c.result);
+            counts.set(code, (counts.get(code) ?? 0) + 1);
+        }
         return [...counts].sort((a, b) => b[1] - a[1]);
     }, [matching]);
 
-    const visible = useMemo(() => (result === ANY ? matching : matching.filter((c) => c.result === result)), [matching, result]);
+    const visible = useMemo(() => (result === ANY ? matching : matching.filter((c) => canonicalStatus(c.result) === result)), [matching, result]);
     const days = useMemo(() => {
         const byDay = new Map<string, CallItem[]>();
         for (const c of visible) {
@@ -101,6 +92,23 @@ export default function ClientPortalCallsPage() {
         }
         return [...byDay].sort((a, b) => b[0].localeCompare(a[0]));
     }, [visible]);
+
+    // Day by day figures of the whole period: they do not follow the search or the result filter.
+    const perDay = useMemo(() => {
+        const byDay = new Map<string, { calls: number; people: Set<string>; meetings: number }>();
+        for (const c of items ?? []) {
+            const key = dayKey(c.createdAt);
+            const day = byDay.get(key) ?? { calls: 0, people: new Set<string>(), meetings: 0 };
+            day.calls += 1;
+            const who = person(c) || company(c);
+            day.people.add(c.contact?.id ?? (who ? `${who}|${company(c)}` : c.id));
+            if (c.result === "MEETING_BOOKED") day.meetings += 1;
+            byDay.set(key, day);
+        }
+        return [...byDay]
+            .sort((a, b) => b[0].localeCompare(a[0]))
+            .map(([key, d]) => ({ key, calls: d.calls, people: d.people.size, meetings: d.meetings }));
+    }, [items]);
 
     const restart = () => setShownDays(DAYS_STEP);
     const searching = typed.trim() !== "" || result !== ANY;
@@ -121,6 +129,8 @@ export default function ClientPortalCallsPage() {
                         <StatCard density="compact" label="Jours travaillés" value={days.length.toLocaleString("fr-FR")} icon={CalendarDays} />
                     </div>
 
+                    {perDay.length > 0 && <CallsPerDay days={perDay} stale={calls.isPlaceholderData} />}
+
                     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                         <SegmentedControl<Period> sliding ariaLabel="Période" options={[...PERIODS]} value={period} onChange={(p) => { setPeriod(p); restart(); }} />
                         <div className="flex flex-col gap-2 sm:flex-row">
@@ -130,9 +140,9 @@ export default function ClientPortalCallsPage() {
                                 onChange={(v) => { setResult(v); restart(); }}
                                 options={[
                                     { value: ANY, label: "Tous les résultats" },
-                                    ...resultCounts.map(([code, n]) => ({ value: code, label: `${labelOf(code)} (${n.toLocaleString("fr-FR")})` })),
+                                    ...resultCounts.map(([code, n]) => ({ value: code, label: `${statusLabel(code)} (${n.toLocaleString("fr-FR")})` })),
                                     // The chosen result stays listed even when the search leaves none of it.
-                                    ...(result !== ANY && !resultCounts.some(([code]) => code === result) ? [{ value: result, label: `${labelOf(result)} (0)` }] : []),
+                                    ...(result !== ANY && !resultCounts.some(([code]) => code === result) ? [{ value: result, label: `${statusLabel(result)} (0)` }] : []),
                                 ]}
                             />
                             <div className="sm:w-64">
@@ -156,7 +166,7 @@ export default function ClientPortalCallsPage() {
                                         <span className="font-normal tabular-nums text-ink-3">{plural(rows.length, "appel")}</span>
                                     </h2>
                                     <ul className={cn(BOARD_CARD, "divide-y divide-line-subtle overflow-hidden")}>
-                                        {rows.map((c) => <CallRow key={c.id} call={c} label={labelOf(c.result)} color={meta[c.result]?.color} />)}
+                                        {rows.map((c) => <CallRow key={c.id} call={c} label={statusLabel(c.result)} color={RESULT_META[c.result]?.color} />)}
                                     </ul>
                                 </section>
                             ))}
@@ -170,6 +180,53 @@ export default function ClientPortalCallsPage() {
                 </>
             )}
         </div>
+    );
+}
+
+type DayFigures = { key: string; calls: number; people: number; meetings: number };
+
+/** One line per day worked: how many calls, how many different people reached, how many meetings. */
+function CallsPerDay({ days, stale }: { days: DayFigures[]; stale: boolean }) {
+    const [all, setAll] = useState(false);
+    const shown = all ? days : days.slice(0, DAYS_STEP);
+    const peak = Math.max(...days.map((d) => d.calls), 1);
+
+    return (
+        <section aria-label="Appels par jour" aria-busy={stale} className={cn(BOARD_CARD, "overflow-hidden transition-opacity duration-200", stale && "opacity-60")}>
+            <h2 className="px-4 pb-1 pt-3.5 text-[13px] font-semibold text-ink">Appels par jour</h2>
+            <table className="w-full text-sm">
+                <thead>
+                    <tr className="text-left text-xs text-ink-3">
+                        <th scope="col" className="px-4 py-2 font-medium">Jour</th>
+                        <th scope="col" className="px-2 py-2 font-medium">Appels</th>
+                        <th scope="col" className="px-2 py-2 text-right font-medium">Personnes appelées</th>
+                        <th scope="col" className="px-4 py-2 text-right font-medium">Rendez-vous</th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-line-subtle">
+                    {shown.map((d) => (
+                        <tr key={d.key}>
+                            <th scope="row" className="whitespace-nowrap px-4 py-2 text-left font-normal text-ink">{dayTitle(d.key)}</th>
+                            <td className="w-full px-2 py-2">
+                                <div className="flex items-center gap-3">
+                                    <span className="w-8 shrink-0 text-right font-medium tabular-nums text-ink">{d.calls.toLocaleString("fr-FR")}</span>
+                                    <span aria-hidden className="hidden h-2 flex-1 rounded-full bg-surface-2 sm:block">
+                                        <span className="block h-full rounded-full bg-primary-500" style={{ width: `${Math.max(3, (d.calls / peak) * 100)}%` }} />
+                                    </span>
+                                </div>
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums text-ink-2">{d.people.toLocaleString("fr-FR")}</td>
+                            <td className="px-4 py-2 text-right tabular-nums text-ink-2">{d.meetings.toLocaleString("fr-FR")}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {days.length > DAYS_STEP && (
+                <div className="flex justify-center border-t border-line-subtle py-2">
+                    <Button variant="secondary" size="sm" onClick={() => setAll((v) => !v)}>{all ? "Réduire" : `Voir les ${days.length} jours`}</Button>
+                </div>
+            )}
+        </section>
     );
 }
 

@@ -4,6 +4,7 @@
  * Supports interactive follow-up questions.
  */
 
+import { canonicalStatus, statusLabel } from "@/lib/statuses/catalog";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -75,20 +76,6 @@ function toMarkdown(analysis: StructuredAnalysis): string {
         ...analysis.next7DaysPlan.map((item, index) => `${index + 1}. ${item}`),
     ].join("\n");
 }
-
-const ACTION_RESULT_LABELS: Record<string, string> = {
-    NO_RESPONSE: "Pas de réponse",
-    BAD_CONTACT: "Mauvais contact",
-    INTERESTED: "Intéressé",
-    CALLBACK_REQUESTED: "Rappel demandé",
-    MEETING_BOOKED: "Meeting booké",
-    MEETING_CANCELLED: "Meeting annulé",
-    INVALIDE: "Invalide",
-    DISQUALIFIED: "Disqualifié",
-    NOT_INTERESTED: "Pas intéressé",
-    ENVOIE_MAIL: "Mail à envoyer",
-    MAIL_ENVOYE: "Mail envoyé",
-};
 
 const requestSchema = z.object({
     from: z.string(),
@@ -169,7 +156,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
     const statuses: Record<string, number> = {};
     statusBreakdown.forEach((s) => {
-        statuses[s.result] = s._count.id;
+        const code = canonicalStatus(s.result);
+        statuses[code] = (statuses[code] || 0) + s._count.id;
     });
 
     const totalCalls = basicStats._count.id;
@@ -179,14 +167,14 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     const noResponse = statuses["NO_RESPONSE"] || 0;
     const callbacks =
         (statuses["CALLBACK_REQUESTED"] || 0) + (statuses["INTERESTED"] || 0);
-    const disqualified = statuses["DISQUALIFIED"] || 0;
-    const notInterested = statuses["NOT_INTERESTED"] || 0;
+    const disqualified = statuses["HORS_CIBLE"] || 0;
+    const notInterested = (statuses["REFUS"] || 0) + (statuses["REFUS_CATEGORIQUE"] || 0);
 
     const notesWithStatus = actionsWithNotes
         .filter((a) => a.note && a.note.trim().length > 3)
         .map((a) => ({
             result: a.result,
-            resultLabel: ACTION_RESULT_LABELS[a.result] || a.result,
+            resultLabel: statusLabel(a.result),
             note: (a.note || "").trim().slice(0, 400),
         }));
 
