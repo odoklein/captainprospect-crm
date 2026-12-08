@@ -286,6 +286,12 @@ export const SDR_NAV: NavSection[] = [
         label: "Historique",
         permission: "pages.action",
       },
+      {
+        href: "/sdr/stats",
+        icon: BarChart3,
+        label: "Mes stats",
+        permission: "pages.action",
+      },
     ],
   },
   {

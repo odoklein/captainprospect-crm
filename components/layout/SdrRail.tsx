@@ -42,7 +42,7 @@ import { SidebarUserMenu } from "./SidebarUserMenu";
 import { TopbarTabs, TopbarTitle } from "./Topbar";
 import { useDockItems } from "./FloatingDock";
 import { useBrand } from "@/lib/brand/client";
-import { useQuery } from "@tanstack/react-query";
+import { useCallbacksDue } from "@/components/sdr/home/data";
 import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
 import { urgentTaskCount, useMyTasksFeed } from "@/components/sdr/MyTasksButton";
 import { cn } from "@/lib/utils";
@@ -88,10 +88,11 @@ export const SDR_RAIL: RailGroup[] = [
         label: "Historique",
         icon: History,
         href: "/sdr/history",
-        match: ["/sdr/history", "/sdr/appels"],
+        match: ["/sdr/history", "/sdr/appels", "/sdr/stats"],
         pages: [
             { href: "/sdr/history", label: "Mes actions" },
             { href: "/sdr/appels", label: "Mes appels", hint: "Écoute et résumés" },
+            { href: "/sdr/stats", label: "Mes stats" },
         ],
     },
     {
@@ -170,16 +171,7 @@ export function SdrRail({
     const ratio = goal > 0 ? Math.min(1, done / goal) : 0;
     const ringTone = !pace || goal === 0 ? null : pace.goalReached || pace.status === "ON_TRACK" ? "ok" : pace.status === "LATE" ? "late" : "behind";
     const dayLine = goal > 0 ? `${done} appel${done > 1 ? "s" : ""} sur ${goal} aujourd'hui` : done > 0 ? `${done} appel${done > 1 ? "s" : ""} aujourd'hui` : null;
-    const { data: callbacks } = useQuery<{ dueCount?: number }>({
-        queryKey: ["sdr", "rail", "callbacks-due"],
-        queryFn: async () => {
-            const res = await fetch("/api/sdr/callbacks/count");
-            const json = await res.json();
-            return json?.success ? json : {};
-        },
-        staleTime: 60_000,
-        refetchInterval: 2 * 60_000,
-    });
+    const { data: callbacks } = useCallbacksDue();
     const { data: tasksFeed } = useMyTasksFeed();
     const badges: Record<string, { count: number; sr: string } | undefined> = {
         agenda: callbacks?.dueCount ? { count: callbacks.dueCount, sr: `${callbacks.dueCount} rappel${callbacks.dueCount > 1 ? "s" : ""} à faire maintenant` } : undefined,

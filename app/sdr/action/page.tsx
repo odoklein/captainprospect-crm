@@ -49,6 +49,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { AbsentsToTreatButton, ABSENTS_TO_TREAT_QUERY_KEY, type AbsentToTreat } from "@/components/sdr/AbsentsToTreat";
 import { BriefBanner, BriefButton, BriefSheet, HEADER_CONTROL, useMissionBrief } from "@/components/sdr/MissionBrief";
 import { MyTasksButton } from "@/components/sdr/MyTasksButton";
+import { QuickAccess, QuickAccessBar } from "@/components/sdr/home/QuickAccess";
+import { MY_STATS_KEY, QUICK_ACCESS_KEY } from "@/components/sdr/home/data";
 import { EmptyStage, EndOfDayCard, MissionCard, QueueList, type RowHint, QueueResizer } from "@/components/sdr/cockpit/Cockpit";
 import { useSdrShell } from "@/components/layout/SdrShellContext";
 import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
@@ -1689,6 +1691,9 @@ export default function SDRActionPage() {
                         // Mode auto: the result is saved, next row (computed before the queue refreshes).
                         if (autoMode && !autoCallActive) openAutoRow(autoRowKey);
                         refreshQueue();
+                        // Cockpit: the cards are off screen while a prospect is open, so they reload once, on return.
+                        void queryClient.invalidateQueries({ queryKey: MY_STATS_KEY });
+                        void queryClient.invalidateQueries({ queryKey: QUICK_ACCESS_KEY });
                     }}
                     onProspectAdded={refreshQueue}
                     onReopen={(companyId, contactId) => {
@@ -1767,8 +1772,6 @@ export default function SDRActionPage() {
     // ========== COCKPIT: queue on the left, the prospect at the centre ==========
     if (layout === "cockpit") {
         const nextRow = filteredQueueItems[0] ?? null;
-        const now = Date.now();
-        const callbacksDue = filteredQueueItems.filter((r) => r.lastAction && isCallbackResult(r.lastAction.result) && r.lastAction.callbackDate && new Date(r.lastAction.callbackDate).getTime() <= now).length;
         const paceLine = pace
             ? pace.goalReached
                 ? "Objectif du jour atteint"
@@ -1913,11 +1916,11 @@ export default function SDRActionPage() {
                             <div className="min-h-0 flex-1">
                                 <EmptyStage
                                     next={nextRow ? { name: nextRow._displayName ?? nextRow.company.name, company: nextRow.contactId ? nextRow._companyName ?? nextRow.company.name : null, hint: rowHint(nextRow), onOpen: () => openDrawerForRow(nextRow) } : null}
-                                    facts={[
-                                        { label: "À appeler", value: String(filteredQueueItems.length) },
-                                        { label: "Rappels dus", value: String(callbacksDue) },
-                                        { label: "Traités ici", value: String(actionsCompleted) },
-                                    ]}
+                                    firstName={session?.user?.name?.trim().split(/\s+/)[0]}
+                                    remaining={filteredQueueItems.length}
+                                    treated={actionsCompleted}
+                                    loading={queueInitialLoading || (todayBlocksLoading && !queueData)}
+                                    quickAccess={<QuickAccess />}
                                     canAuto={softphoneOn && filteredQueueItems.length > 0}
                                     onAuto={startAutoMode}
                                     empty={emptyQueue}
@@ -1967,6 +1970,7 @@ export default function SDRActionPage() {
                     {moreMenu}
                 </div>
             </header>
+            <QuickAccessBar />
 
             {missionBrief.unread && !briefBannerHidden && currentMission && (
                 <BriefBanner

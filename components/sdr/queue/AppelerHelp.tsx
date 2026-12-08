@@ -132,6 +132,7 @@ const GROUPS: { title: string; rows: [React.ReactNode, string][] }[] = [
             [<><Kbd>↓</Kbd> <Kbd>↑</Kbd></>, "Parcourir les lignes de la file"],
             [<Kbd key="e">Entrée</Kbd>, "Ouvrir le prochain prospect"],
             [<Kbd key="b">B</Kbd>, "Lire le brief de la mission"],
+            [<><Kbd>R</Kbd> <Kbd>V</Kbd> <Kbd>S</Kbd></>, "Rappels, RDV, stats (sans fiche ouverte)"],
         ],
     },
     {

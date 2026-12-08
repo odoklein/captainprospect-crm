@@ -42,7 +42,7 @@ export async function GET() {
         const scope: CallbackScope = {};
         if (isBusinessDeveloper) {
             if (assignedMissionIds.length === 0) {
-                return NextResponse.json({ success: true, count: 0, nextCallbackDate: null });
+                return NextResponse.json({ success: true, count: 0, dueCount: 0, nextCallbackDate: null, nextName: null });
             }
             scope.missionIds = assignedMissionIds;
         } else if (!isBooker) {
@@ -52,10 +52,22 @@ export async function GET() {
 
         const live = await findLiveCallbacks(scope);
         const now = Date.now();
-        const next = live
+        const nextRow = live
             .filter((c) => c.callbackDate && new Date(c.callbackDate).getTime() >= now)
-            .map((c) => new Date(c.callbackDate!).getTime())
-            .sort((a, b) => a - b)[0];
+            .sort((a, b) => new Date(a.callbackDate!).getTime() - new Date(b.callbackDate!).getTime())[0];
+
+        // Who it is: the « Rappels » card of the calling screen names them.
+        const nextAction = nextRow
+            ? await prisma.action.findUnique({
+                  where: { id: nextRow.id },
+                  select: { contact: { select: { firstName: true, lastName: true, company: { select: { name: true } } } }, company: { select: { name: true } } },
+              })
+            : null;
+        const nextName =
+            [nextAction?.contact?.firstName, nextAction?.contact?.lastName].filter(Boolean).join(" ") ||
+            nextAction?.contact?.company?.name ||
+            nextAction?.company?.name ||
+            null;
 
         // Due now (time passed, or no time set): the rail's Agenda badge.
         const dueCount = live.filter((c) => !c.callbackDate || new Date(c.callbackDate).getTime() <= now).length;
@@ -64,7 +76,8 @@ export async function GET() {
             success: true,
             count: live.length,
             dueCount,
-            nextCallbackDate: next ? new Date(next).toISOString() : null,
+            nextCallbackDate: nextRow?.callbackDate ? new Date(nextRow.callbackDate).toISOString() : null,
+            nextName,
         });
     } catch (error) {
         console.error("Error fetching callback count:", error);

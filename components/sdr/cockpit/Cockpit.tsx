@@ -4,7 +4,8 @@
 // SDR COCKPIT — the calling screen as one surface:
 //   MissionCard — head of the queue: mission, today's goal ring, brief, tasks.
 //   QueueList   — the prospects to call, one 48 px row each, one hint per row.
-//   EmptyStage  — the centre when no prospect is open: who is next, one button.
+//   EmptyStage  — the centre when no prospect is open: who is next, one button,
+//                 and the quick-access cards (components/sdr/home/QuickAccess.tsx).
 // The prospect pane itself (UnifiedActionDrawer, docked) fills the centre once
 // a row is open; see app/sdr/action/page.tsx.
 // ============================================
@@ -284,83 +285,120 @@ export function QueueList({
 
 // ── Empty stage ──────────────────────────────────────────────────────────────
 
+/**
+ * The centre while no prospect is open, so the first screen after login: a greeting,
+ * « Ma file » (the next prospect and the one filled button), then `quickAccess`.
+ */
 export function EmptyStage({
+    firstName,
     next,
-    facts,
+    remaining,
+    treated,
+    loading,
     onAuto,
     canAuto,
     empty,
+    quickAccess,
 }: {
+    firstName?: string | null;
     next: { name: string; company: string | null; hint: RowHint; onOpen: () => void } | null;
-    facts: { label: string; value: string }[];
+    /** Prospects left in the queue as filtered. */
+    remaining: number;
+    /** Results recorded since the page opened. */
+    treated: number;
+    /** The queue is still loading: no « empty » message yet. */
+    loading?: boolean;
     onAuto?: () => void;
     canAuto?: boolean;
     /** What to show when the queue is empty: a reason and its action. */
     empty?: ReactNode;
+    quickAccess?: ReactNode;
 }) {
+    const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
     return (
-        <div className="flex h-full items-center justify-center overflow-y-auto px-8 py-8">
-            <div className="w-full max-w-[460px]">
-                {next ? (
-                    <>
-                        <p className="text-[12px] font-medium text-ink-3">Prochain prospect</p>
-                        <div className="mt-2 rounded-card border border-transparent bg-surface p-5 shadow-edge motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-300">
-                            <div className="flex items-center gap-3">
-                                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 text-[14px] font-semibold text-ink-2" aria-hidden>
-                                    {initialsOf(next.name)}
-                                </span>
-                                <div className="min-w-0">
-                                    <p className="truncate text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink">{next.name}</p>
-                                    {next.company && <p className="mt-0.5 truncate text-[13px] text-ink-3">{next.company}</p>}
-                                </div>
+        // m-auto on the child, not items-center: a short window scrolls from the top instead of cutting it.
+        <div className="flex h-full overflow-y-auto overscroll-contain px-6 py-6">
+            <div className="m-auto w-full max-w-[680px]">
+                <header className="flex items-baseline justify-between gap-4 px-1">
+                    <h1 className="truncate text-[20px] font-semibold leading-7 tracking-[-0.02em] text-ink">{firstName ? `Bonjour ${firstName}` : "Bonjour"}</h1>
+                    <p className="shrink-0 text-[13px] text-ink-3 first-letter:uppercase">{today}</p>
+                </header>
+
+                <div className="mt-3">
+                    {next ? (
+                        <section aria-labelledby="ma-file-titre" className="rounded-card border border-transparent bg-surface p-4 shadow-edge">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <h2 id="ma-file-titre" className="text-[13px] font-semibold text-ink">
+                                    Ma file
+                                </h2>
+                                <p className="text-[12px] text-ink-3 tabular-nums">
+                                    {remaining.toLocaleString("fr-FR")} à appeler
+                                    {treated > 0 && `, ${treated} traité${treated > 1 ? "s" : ""}`}
+                                </p>
                             </div>
-                            <p className={cn("mt-4 flex items-center gap-2 text-[13px] font-semibold", TONE_TEXT[next.hint.tone])}>
-                                <span className={cn("size-1.5 rounded-full", TONE_DOT[next.hint.tone])} aria-hidden />
-                                {next.hint.text}
-                            </p>
-                            <div className="mt-4 flex flex-wrap items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={next.onOpen}
-                                    aria-keyshortcuts="Enter"
-                                    autoFocus
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink ps-4 pe-3.5 text-[13px] font-semibold text-surface shadow-edge-lift transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
-                                >
-                                    Ouvrir la fiche
-                                    <ArrowRight size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
-                                </button>
-                                {canAuto && onAuto && (
+                            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+                                <div className="flex min-w-[200px] flex-1 items-center gap-3">
+                                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-[14px] font-semibold text-ink-2" aria-hidden>
+                                        {initialsOf(next.name)}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink">{next.name}</p>
+                                        <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px]">
+                                            {next.company && <span className="truncate text-ink-3">{next.company}</span>}
+                                            <span className={cn("flex shrink-0 items-center gap-1.5 font-semibold", TONE_TEXT[next.hint.tone])}>
+                                                <span className={cn("size-1.5 rounded-full", TONE_DOT[next.hint.tone])} aria-hidden />
+                                                {next.hint.text}
+                                            </span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    {canAuto && onAuto && (
+                                        <button
+                                            type="button"
+                                            onClick={onAuto}
+                                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-transparent bg-surface ps-3 pe-3.5 text-[13px] font-medium text-ink-2 shadow-edge transition-[background-color,color,scale] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+                                        >
+                                            <Play size={14} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />
+                                            Mode auto
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
-                                        onClick={onAuto}
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-transparent bg-surface ps-3 pe-3.5 text-[13px] font-medium text-ink-2 shadow-edge transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+                                        onClick={next.onOpen}
+                                        aria-keyshortcuts="Enter"
+                                        autoFocus
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink ps-4 pe-3.5 text-[13px] font-semibold text-surface shadow-edge-lift transition-[scale,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
                                     >
-                                        <Play size={14} strokeWidth={1.75} absoluteStrokeWidth className="translate-x-px" aria-hidden />
-                                        Mode auto
+                                        Ouvrir la fiche
+                                        <ArrowRight size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                                     </button>
-                                )}
-                                <span className="ms-auto hidden items-center gap-1.5 text-[12px] text-ink-3 sm:inline-flex" aria-hidden>
-                                    ou <Kbd>Entrée</Kbd>
+                                </div>
+                            </div>
+                        </section>
+                    ) : loading ? (
+                        <div className="rounded-card border border-transparent bg-surface p-4 shadow-edge" role="status" aria-label="Chargement de la file">
+                            <span className="block h-3 w-16 animate-pulse rounded bg-surface-3 motion-reduce:animate-none" />
+                            <span className="mt-4 flex items-center gap-3">
+                                <span className="size-11 shrink-0 animate-pulse rounded-full bg-surface-3 motion-reduce:animate-none" />
+                                <span className="flex-1 space-y-2">
+                                    <span className="block h-3.5 w-2/5 animate-pulse rounded bg-surface-3 motion-reduce:animate-none" />
+                                    <span className="block h-3 w-1/4 animate-pulse rounded bg-surface-3 motion-reduce:animate-none" />
                                 </span>
-                            </div>
+                            </span>
                         </div>
-                    </>
-                ) : (
-                    empty
-                )}
+                    ) : (
+                        empty
+                    )}
+                </div>
 
-                {facts.length > 0 && (
-                    <dl className="mt-4 grid grid-cols-3 gap-2">
-                        {facts.map((f) => (
-                            <div key={f.label} className="rounded-panel bg-surface-2/70 px-3 py-2.5">
-                                <dt className="text-[12px] text-ink-3">{f.label}</dt>
-                                <dd className="mt-1 text-[16px] font-semibold leading-none text-ink tabular-nums">{f.value}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                )}
+                {quickAccess && <div className="mt-2.5">{quickAccess}</div>}
 
-                <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-ink-3">
+                <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[12px] text-ink-3">
+                    <span className="inline-flex items-center gap-1.5">
+                        <Kbd>Entrée</Kbd>
+                        ouvrir
+                    </span>
                     <span className="inline-flex items-center gap-1.5">
                         <Kbd>J</Kbd>
                         <Kbd>K</Kbd>
