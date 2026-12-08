@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse, requireRole, successResponse, withErrorHandler } from "@/lib/api-utils";
 import { portalVisibleMissionWhere } from "@/lib/portal-visibility";
+import { requirePortalSwitch } from "@/lib/client-portal/access.server";
 import { buildStatusVocabulary, loadMissionStatuses } from "@/lib/prospection-export/load";
 import { buildStageResolver } from "@/lib/prospection-export/portal";
 import type { PortalCompanyTimelineResponse, PortalTimelineEntry } from "@/lib/prospection-export/portal-types";
@@ -23,6 +24,7 @@ export const GET = withErrorHandler(async (
     const clientId = (session.user as { clientId?: string | null }).clientId;
     const { companyId } = await params;
     if (!clientId) return errorResponse("Entreprise introuvable", 404);
+    await requirePortalSwitch(clientId, "portalShowDatabase");
 
     // Ownership check: the company must sit in one of this client's visible missions.
     const company = await prisma.company.findFirst({

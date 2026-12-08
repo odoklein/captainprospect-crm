@@ -23,6 +23,7 @@ import type { UserRole } from "@prisma/client";
 import { formatCallbackDate } from "@/lib/utils/parseDateFromNote";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { ManagerSupportSidebarEntry } from "@/components/support/ManagerSupportSidebarEntry";
+import { ClientSupportSidebarEntry } from "@/components/support/ClientSupportSidebarEntry";
 import { AiMark } from "@/components/ui/AiMark";
 import { useBrand } from "@/lib/brand/client";
 
@@ -160,7 +161,7 @@ function SidebarHub({
 
     const first = children[0];
     const badgeTotal = children.reduce((sum, c) => sum + (Number(c.badge) || 0), 0);
-    const showOpen = isExpanded && open;
+    const showOpen = isExpanded && open && !item.tabsOnly;
 
     return (
         <div className="cp-nav-hub">
@@ -193,7 +194,7 @@ function SidebarHub({
                         </div>
                     )}
                 </Link>
-                {isExpanded && (
+                {isExpanded && !item.tabsOnly && (
                     <button
                         type="button"
                         onClick={() => setManual({ whenCurrent: isCurrent, open: !open })}
@@ -206,7 +207,7 @@ function SidebarHub({
                 )}
             </div>
 
-            {isExpanded && (
+            {isExpanded && !item.tabsOnly && (
                 <div className={cn("cp-nav-children-wrap", showOpen && "cp-nav-children-wrap-open")}>
                     <div className="cp-nav-children" aria-hidden={!showOpen}>
                         {children.map((child) => {
@@ -559,6 +560,11 @@ export function GlobalSidebar({ navigation }: GlobalSidebarProps) {
                     {/* Manager-only support entry (sits above the profile) */}
                     {userRole === "MANAGER" && (
                         <ManagerSupportSidebarEntry isExpanded={isExpanded} />
+                    )}
+
+                    {/* The client's line to its team (opens the support panel) */}
+                    {(userRole === "CLIENT" || userRole === "COMMERCIAL") && (
+                        <ClientSupportSidebarEntry isExpanded={isExpanded} onOpen={closeMobile} />
                     )}
 
                     {/* Profile button + account menu (photo, settings, sign-out) */}

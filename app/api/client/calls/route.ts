@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireRole, successResponse, withErrorHandler } from "@/lib/api-utils";
 import { portalVisibleMissionWhere } from "@/lib/portal-visibility";
+import { requirePortalSwitch } from "@/lib/client-portal/access.server";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
     const session = await requireRole(["CLIENT"], request);
@@ -12,6 +13,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     if (!clientId) {
         return successResponse({ items: [], total: 0 });
     }
+    await requirePortalSwitch(clientId, "portalShowCallHistory");
 
     const { searchParams } = new URL(request.url);
     const startDate = searchParams.get("startDate");

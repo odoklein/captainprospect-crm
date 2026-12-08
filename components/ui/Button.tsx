@@ -60,6 +60,18 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
     lg: "h-11 px-5 text-sm rounded-control",
 };
 
+/** The classes of a button, for a link that must look like one (ButtonLink). */
+export function buttonStyles({ variant = "primary", size = "md", fullWidth, className }: { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean; className?: string } = {}) {
+    return cn(
+        BUTTON_BASE_STYLES,
+        variant === "inverse" ? FOCUS_RING_INVERSE : FOCUS_RING,
+        BUTTON_SIZES[size],
+        BUTTON_VARIANTS[variant],
+        fullWidth && "w-full",
+        className,
+    );
+}
+
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     (
         {
@@ -80,14 +92,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             <button
                 ref={ref}
                 aria-busy={isLoading || undefined}
-                className={cn(
-                    BUTTON_BASE_STYLES,
-                    variant === "inverse" ? FOCUS_RING_INVERSE : FOCUS_RING,
-                    BUTTON_SIZES[size],
-                    BUTTON_VARIANTS[variant],
-                    fullWidth && "w-full",
-                    className
-                )}
+                className={buttonStyles({ variant, size, fullWidth, className })}
                 disabled={disabled || isLoading}
                 {...props}
             >

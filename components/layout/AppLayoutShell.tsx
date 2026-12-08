@@ -13,6 +13,7 @@ import { SdrRail, SdrSectionTabs, sdrRailGroupOf, useSdrRailOpen } from "./SdrRa
 import { SdrShellProvider } from "./SdrShellContext";
 import { CallingWorkspaceNav } from "@/components/sdr/CallingWorkspaceNav";
 import { SectionTabs } from "./SectionTabs";
+import { ClientSupportTopbarButton } from "@/components/support/ClientSupportTopbarButton";
 import { TopbarButton } from "./Topbar";
 import { NavSection, getNavByRole } from "@/lib/navigation/config";
 import { NotificationBell } from "@/components/ui/NotificationBell";
@@ -362,6 +363,8 @@ function InnerLayout({
                                 <Search aria-hidden />
                             </TopbarButton>
                         )}
+                        {/* Below 1024 px the sidebar, and its « Contacter l'équipe », is folded away. */}
+                        {(userRole === "CLIENT" || userRole === "COMMERCIAL") && <ClientSupportTopbarButton />}
                         <ChangelogLauncher />
                         <NotificationBell />
                     </div>

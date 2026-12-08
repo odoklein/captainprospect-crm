@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { ClientEmailingPage } from "@/components/emailing/ClientEmailingPage";
 
 export const metadata = {
-    title: "Emailing | Portail client",
+    title: "Emails | Portail client",
     description: "Campagnes emailing et emails envoyés",
 };
 

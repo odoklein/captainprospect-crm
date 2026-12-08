@@ -55,7 +55,8 @@ function normalizeScriptToSingleText(script: unknown): string | null {
 // ============================================
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
-    await requireRole(['MANAGER', 'CLIENT', 'BUSINESS_DEVELOPER', 'SDR', 'BOOKER'], request);
+    // Not for clients: this lists every client's campaigns.
+    await requireRole(['MANAGER', 'BUSINESS_DEVELOPER', 'SDR', 'BOOKER'], request);
     const { searchParams } = new URL(request.url);
     const { page, limit, skip } = getPaginationParams(searchParams);
 

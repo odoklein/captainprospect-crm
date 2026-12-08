@@ -88,7 +88,7 @@ export function ClientSupportPanel({
             aria-label="Assistance et Support"
             style={{
                 position: "fixed",
-                bottom: 96,
+                bottom: 24,
                 right: 24,
                 zIndex: 99,
                 width: 420,

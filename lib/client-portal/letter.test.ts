@@ -366,11 +366,11 @@ test("roi: without invoices there is a pipeline but no multiple and no cost per 
 // ── Words ──
 
 test("headline: built from the week's count, comparisons only when the numbers allow", () => {
-    assert.deepEqual(letterHeadline({ count: 8, previous: 6, earlier: [0, 1, 2, 4, 5, 6] }), { title: "8 rendez-vous confirmés cette semaine.", detail: "Votre meilleure semaine depuis le lancement." });
-    assert.deepEqual(letterHeadline({ count: 1, previous: null, earlier: [] }), { title: "1 rendez-vous confirmé cette semaine.", detail: null });
+    assert.deepEqual(letterHeadline({ count: 8, previous: 6, earlier: [0, 1, 2, 4, 5, 6] }), { title: "8 rendez-vous confirmés la semaine dernière.", detail: "Votre meilleure semaine depuis le lancement." });
+    assert.deepEqual(letterHeadline({ count: 1, previous: null, earlier: [] }), { title: "1 rendez-vous confirmé la semaine dernière.", detail: null });
     assert.equal(letterHeadline({ count: 5, previous: 3, earlier: [3] }).detail, "2 de plus que la semaine précédente (3).");
     assert.equal(letterHeadline({ count: 2, previous: 5, earlier: [1, 6, 5] }).detail, "3 de moins que la semaine précédente (5).");
-    assert.equal(letterHeadline({ count: 0, previous: 0, earlier: [0, 0, 0] }).title, "Aucun rendez-vous confirmé cette semaine.");
+    assert.equal(letterHeadline({ count: 0, previous: 0, earlier: [0, 0, 0] }).title, "Aucun rendez-vous confirmé la semaine dernière.");
     assert.equal(letterHeadline({ count: 0, previous: 0, earlier: [0, 0, 0] }).detail, null);
 });
 

@@ -14,7 +14,7 @@ export default function CommercialLayout({ children }: { children: React.ReactNo
             {/* « Mon avis » owed on past RDVs: modal once per session + banner. */}
             <MeetingFeedbackReminder portal="commercial" />
             {children}
-            {/* Global floating support launcher — available on every /commercial/* route. */}
+            {/* Support panel, opened by « Contacter l'équipe » from every /commercial/* route. */}
             <ClientSupportRoot />
         </AppLayoutShell>
     );

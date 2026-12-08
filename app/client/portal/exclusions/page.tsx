@@ -1,31 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Client portal, Prospects > « Ne pas contacter ». Self-service on purpose: when a
+// prospect asks not to be called again, it has to take effect before the next
+// calling session, not after a support request has reached a manager.
+
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
-import {
-    Ban,
-    Building2,
-    Plus,
-    RotateCcw,
-    Search,
-    ShieldCheck,
-    Upload,
-    User,
-} from "@/components/icons";
-import {
-    Badge,
-    Button,
-    Card,
-    EmptyState,
-    Input,
-    LoadingState,
-    Modal,
-    ModalFooter,
-    PageHeader,
-    useToast,
-} from "@/components/ui";
-import { ExcludeDialog, type ExcludePayload } from "@/components/exclusions/ExcludeDialog";
+import { AlertTriangle, Building2, Plus, RotateCcw, ShieldCheck, Upload, User } from "@/components/icons";
+import { Button, ConfirmModal, EmptyState, PageHeader, SegmentedControl, Skeleton, useToast } from "@/components/ui";
+import { BOARD_CARD } from "@/components/ui/board";
+import { ExcludeCompanyPanel } from "@/components/client/exclusions/ExcludeCompanyPanel";
 import { ExclusionImportDialog } from "@/components/exclusions/ExclusionImportDialog";
 import { ExclusionImportHistory } from "@/components/exclusions/ExclusionImportHistory";
 import { cn } from "@/lib/utils";
@@ -35,359 +21,146 @@ interface ClientExclusion {
     target: "COMPANY" | "CONTACT";
     label: string;
     reason: string;
-    source: string;
     createdAt: string;
     expiresAt: string | null;
     liftedAt: string | null;
-    appliedCompanies: number;
-    appliedContacts: number;
     active: boolean;
 }
 
-interface PickerCompany {
-    id: string;
-    name: string;
-    excludedAt: string | null;
-    contactCount: number;
+const KEY = ["client", "exclusions"];
+const IMPORTS = "/api/client/exclusions/import";
+const day = (iso: string) => format(new Date(iso), "d MMMM yyyy", { locale: fr });
+
+function since(x: ClientExclusion): string {
+    if (x.liftedAt) return `Du ${day(x.createdAt)} au ${day(x.liftedAt)}`;
+    if (x.expiresAt) return `Du ${day(x.createdAt)} au ${day(x.expiresAt)}`;
+    return `Depuis le ${day(x.createdAt)}`;
 }
 
-/**
- * The client's own "ne plus contacter" list.
- *
- * Self-service on purpose: when a client's prospect asks not to be called
- * again, the fix has to land before the next dialling session, not after a
- * support ticket has made its way through a manager.
- */
 export default function ClientExclusionsPage() {
     const toast = useToast();
-    const [rows, setRows] = useState<ClientExclusion[]>([]);
-    const [isLoading, setLoading] = useState(true);
-    const [isPickerOpen, setPickerOpen] = useState(false);
-    const [isImportOpen, setImportOpen] = useState(false);
+    const client = useQueryClient();
+    const [view, setView] = useState<"active" | "past">("active");
+    const [adding, setAdding] = useState(false);
+    const [importing, setImporting] = useState(false);
     const [importsKey, setImportsKey] = useState(0);
+    const [lifting, setLifting] = useState<ClientExclusion | null>(null);
+    const [saving, setSaving] = useState(false);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const res = await fetch("/api/client/exclusions");
-            const json = await res.json();
-            if (!json.success) throw new Error(json.error ?? "Chargement impossible");
-            setRows(json.data);
-        } catch (err) {
-            toast.error("Chargement impossible", err instanceof Error ? err.message : undefined);
-        } finally {
-            setLoading(false);
-        }
-    }, [toast]);
+    const { data: rows, isError, error, refetch } = useQuery({
+        queryKey: KEY,
+        queryFn: async ({ signal }): Promise<ClientExclusion[]> => {
+            const res = await fetch("/api/client/exclusions", { signal });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) throw new Error(json?.error ?? "Réessayez dans un instant.");
+            return json.data;
+        },
+        gcTime: 30 * 60_000,
+        retry: 1,
+    });
 
-    useEffect(() => {
-        load();
-    }, [load]);
-
-    const active = useMemo(() => rows.filter((r) => r.active), [rows]);
-    const past = useMemo(() => rows.filter((r) => !r.active), [rows]);
-
-    return (
-        <div className="p-6 space-y-6">
-            <PageHeader
-                title="Blacklist"
-                subtitle="Les sociétés et personnes que nos équipes ne solliciteront plus pour vous"
-                icon={<ShieldCheck className="w-6 h-6" />}
-                onRefresh={load}
-                isRefreshing={isLoading}
-                actions={
-                    <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" onClick={() => setImportOpen(true)}>
-                            <Upload className="w-4 h-4" />
-                            Importer une liste
-                        </Button>
-                        <Button onClick={() => setPickerOpen(true)}>
-                            <Plus className="w-4 h-4" />
-                            Ajouter
-                        </Button>
-                    </div>
-                }
-            />
-
-            <Card className="p-4 bg-primary-50/60 border-primary-200">
-                <p className="text-sm text-primary-900">
-                    Une exclusion prend effet <strong>immédiatement</strong> : la fiche sort des files d&apos;appel de
-                    nos SDR et les séquences email en cours sont arrêtées. Elle reste active même si la liste est
-                    réimportée plus tard.
-                </p>
-            </Card>
-
-            {isLoading ? (
-                <LoadingState />
-            ) : rows.length === 0 ? (
-                <EmptyState
-                    icon={ShieldCheck}
-                    title="Aucune exclusion"
-                    description="Ajoutez une société ou une personne que nos équipes ne doivent plus contacter."
-                    action={
-                        <Button onClick={() => setPickerOpen(true)}>
-                            <Plus className="w-4 h-4" />
-                            Ajouter
-                        </Button>
-                    }
-                />
-            ) : (
-                <div className="space-y-6">
-                    {active.length > 0 && (
-                        <section className="space-y-3">
-                            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">
-                                Actives ({active.length})
-                            </h2>
-                            {active.map((row) => (
-                                <ExclusionRow key={row.id} row={row} onChanged={load} />
-                            ))}
-                        </section>
-                    )}
-
-                    {past.length > 0 && (
-                        <section className="space-y-3">
-                            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">
-                                Historique ({past.length})
-                            </h2>
-                            {past.map((row) => (
-                                <ExclusionRow key={row.id} row={row} onChanged={load} />
-                            ))}
-                        </section>
-                    )}
-                </div>
-            )}
-
-            <ExclusionImportHistory endpoint="/api/client/exclusions/import" refreshKey={importsKey} />
-
-            <ExclusionImportDialog
-                isOpen={isImportOpen}
-                onClose={() => setImportOpen(false)}
-                onImported={() => {
-                    setImportsKey((k) => k + 1);
-                    load();
-                }}
-                endpoint="/api/client/exclusions/import"
-            />
-
-            <CompanyPicker
-                isOpen={isPickerOpen}
-                onClose={() => setPickerOpen(false)}
-                onDone={() => {
-                    setPickerOpen(false);
-                    load();
-                }}
-            />
-        </div>
-    );
-}
-
-function ExclusionRow({ row, onChanged }: { row: ClientExclusion; onChanged: () => void }) {
-    const toast = useToast();
-    const [isLifting, setLifting] = useState(false);
+    // Someone put on or taken off this list changes the companies page and the search too.
+    const reload = () => {
+        void client.invalidateQueries({ queryKey: KEY });
+        void client.invalidateQueries({ queryKey: ["client", "database"] });
+        client.removeQueries({ queryKey: ["client", "company-names"] });
+    };
 
     const lift = async () => {
-        setLifting(true);
+        if (!lifting) return;
+        setSaving(true);
         try {
-            const res = await fetch(`/api/exclusions/${row.id}`, {
+            const res = await fetch(`/api/exclusions/${lifting.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ liftReason: "Réactivation demandée depuis le portail client" }),
             });
-            const json = await res.json();
-            if (!json.success) throw new Error(json.error ?? "Levée impossible");
-            toast.success("Exclusion levée", `${row.label} est de nouveau contactable.`);
-            onChanged();
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) throw new Error(json?.error ?? "Réessayez dans un instant.");
+            toast.success("C'est noté", `L'équipe peut de nouveau contacter ${lifting.label}.`);
+            setLifting(null);
+            reload();
         } catch (err) {
-            toast.error("Levée impossible", err instanceof Error ? err.message : undefined);
+            toast.error("Le changement n'a pas été enregistré", err instanceof Error ? err.message : undefined);
         } finally {
-            setLifting(false);
+            setSaving(false);
         }
     };
 
-    return (
-        <Card className={cn("p-4 border-l-4", row.active ? "border-l-red-400" : "border-l-slate-300 bg-slate-50/60")}>
-            <div className="flex flex-col sm:flex-row sm:items-start gap-3 justify-between">
-                <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                        {row.target === "COMPANY" ? (
-                            <Building2 className="w-4 h-4 text-slate-400" />
-                        ) : (
-                            <User className="w-4 h-4 text-slate-400" />
-                        )}
-                        <span className="font-semibold text-slate-900 break-words">{row.label}</span>
-                        {row.active ? (
-                            <Badge variant="danger">Active</Badge>
-                        ) : (
-                            <Badge variant="default">Levée</Badge>
-                        )}
-                        {row.target === "COMPANY" && <Badge variant="outline">Toute la société</Badge>}
-                    </div>
-                    <p className="mt-1.5 text-sm text-slate-700 break-words">{row.reason}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                        Depuis le {format(new Date(row.createdAt), "d MMMM yyyy", { locale: fr })}
-                        {row.expiresAt
-                            ? ` · jusqu'au ${format(new Date(row.expiresAt), "d MMMM yyyy", { locale: fr })}`
-                            : " · définitive"}
-                        {row.active && (row.appliedCompanies > 0 || row.appliedContacts > 0)
-                            ? ` · ${row.appliedContacts} personne(s) retirée(s)`
-                            : ""}
-                    </p>
-                </div>
-
-                {row.active && (
-                    <Button variant="outline" size="sm" onClick={lift} isLoading={isLifting} className="shrink-0">
-                        <RotateCcw className="w-4 h-4" />
-                        Réactiver
-                    </Button>
-                )}
-            </div>
-        </Card>
-    );
-}
-
-// ============================================
-// PICKER — choose a company from the client's own base
-// ============================================
-
-function CompanyPicker({
-    isOpen,
-    onClose,
-    onDone,
-}: {
-    isOpen: boolean;
-    onClose: () => void;
-    onDone: () => void;
-}) {
-    const toast = useToast();
-    const [companies, setCompanies] = useState<PickerCompany[]>([]);
-    const [search, setSearch] = useState("");
-    const [isLoading, setLoading] = useState(false);
-    const [selected, setSelected] = useState<PickerCompany | null>(null);
-    const [isSubmitting, setSubmitting] = useState(false);
-
-    useEffect(() => {
-        if (!isOpen) return;
-        setSearch("");
-        setSelected(null);
-        setLoading(true);
-
-        fetch("/api/client/database?view=names")
-            .then((r) => r.json())
-            .then((json) => setCompanies(json.success ? json.data.companies ?? [] : []))
-            .catch(() => setCompanies([]))
-            .finally(() => setLoading(false));
-    }, [isOpen]);
-
-    const results = useMemo(() => {
-        const needle = search.trim().toLowerCase();
-        const pool = companies.filter((c) => !c.excludedAt);
-        if (!needle) return pool.slice(0, 40);
-        return pool.filter((c) => c.name.toLowerCase().includes(needle)).slice(0, 40);
-    }, [companies, search]);
-
-    const submit = async (payload: ExcludePayload) => {
-        if (!selected) return;
-        setSubmitting(true);
-        try {
-            const res = await fetch("/api/client/exclusions", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    target: payload.target,
-                    companyId: selected.id,
-                    reason: payload.reason,
-                    duration: payload.duration,
-                }),
-            });
-            const json = await res.json();
-            if (!json.success) throw new Error(json.error ?? "Exclusion impossible");
-
-            toast.success(
-                "C'est noté",
-                `${json.data.label} ne sera plus contactée. ${json.data.appliedContacts} personne(s) retirée(s).`
-            );
-            setSelected(null);
-            onDone();
-        } catch (err) {
-            toast.error("Exclusion impossible", err instanceof Error ? err.message : undefined);
-        } finally {
-            setSubmitting(false);
-        }
-    };
+    const active = rows?.filter((r) => r.active) ?? [];
+    const past = rows?.filter((r) => !r.active) ?? [];
+    const shown = view === "past" && past.length > 0 ? past : active;
+    const add = <Button size="sm" leftIcon={<Plus className="size-4" aria-hidden />} onClick={() => setAdding(true)}>Ajouter</Button>;
 
     return (
-        <>
-            <Modal
-                isOpen={isOpen && !selected}
-                onClose={onClose}
-                title="Quelle société ne faut-il plus contacter ?"
-                size="lg"
-            >
-                <div className="space-y-3">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <Input
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Rechercher une société…"
-                            className="pl-9"
-                            autoFocus
-                        />
+        <div className="mx-auto w-full max-w-[1200px] space-y-4 pb-10">
+            <PageHeader
+                title="Ne pas contacter"
+                subtitle="L'équipe n'appelle plus et n'écrit plus à ces entreprises. L'effet est immédiat."
+                actions={
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" size="sm" leftIcon={<Upload className="size-4" aria-hidden />} onClick={() => setImporting(true)}>Importer une liste</Button>
+                        {rows && rows.length > 0 && add}
                     </div>
+                }
+                className="mb-0"
+            />
 
-                    {isLoading ? (
-                        <LoadingState />
-                    ) : results.length === 0 ? (
-                        <EmptyState
-                            icon={Search}
-                            variant="inline"
-                            title="Aucun résultat"
-                            description="Aucune société contactable ne correspond à cette recherche."
-                        />
-                    ) : (
-                        <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200">
-                            {results.map((company) => (
-                                <button
-                                    key={company.id}
-                                    onClick={() => setSelected(company)}
-                                    className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-slate-50"
-                                >
-                                    <span className="min-w-0">
-                                        <span className="block text-sm font-medium text-slate-900 break-words">
-                                            {company.name}
-                                        </span>
-                                        <span className="block text-xs text-slate-500">
-                                            {company.contactCount} contact(s)
-                                        </span>
-                                    </span>
-                                    <Ban className="w-4 h-4 text-slate-300 shrink-0" />
-                                </button>
-                            ))}
-                        </div>
+            {!rows ? (
+                isError ? (
+                    <EmptyState icon={AlertTriangle} title="La liste n'a pas pu être chargée" description={error.message} action={<Button onClick={() => void refetch()}>Réessayer</Button>} />
+                ) : (
+                    <div aria-busy="true" aria-label="Chargement de la liste" className={cn(BOARD_CARD, "divide-y divide-line-subtle")}>
+                        {[0, 1, 2, 3].map((i) => <div key={i} className="px-4 py-3"><Skeleton className="h-9" /></div>)}
+                    </div>
+                )
+            ) : rows.length === 0 ? (
+                <EmptyState icon={ShieldCheck} title="Personne sur cette liste" description="Ajoutez une entreprise que l'équipe ne doit pas appeler : un client actuel, un partenaire, un refus ferme." action={add} />
+            ) : (
+                <>
+                    {past.length > 0 && (
+                        <SegmentedControl sliding ariaLabel="Filtrer la liste" value={view} onChange={setView} options={[{ value: "active", label: "En cours", count: active.length }, { value: "past", label: "Terminés", count: past.length }]} />
                     )}
-                </div>
-
-                <ModalFooter>
-                    <Button variant="ghost" onClick={onClose}>
-                        Fermer
-                    </Button>
-                </ModalFooter>
-            </Modal>
-
-            {selected && (
-                <ExcludeDialog
-                    isOpen={!!selected}
-                    onClose={() => setSelected(null)}
-                    onConfirm={submit}
-                    companyName={selected.name}
-                    contactName={null}
-                    defaultTarget="COMPANY"
-                    allowTargetChoice={false}
-                    availableScopes={["CLIENT"]}
-                    defaultScope="CLIENT"
-                    isSubmitting={isSubmitting}
-                />
+                    {shown.length === 0 ? (
+                        <div className={BOARD_CARD}><EmptyState variant="inline" icon={ShieldCheck} title="Personne sur cette liste" description="L'équipe peut contacter toutes vos entreprises." /></div>
+                    ) : (
+                        <ul key={view} className={cn(BOARD_CARD, "animate-ds-enter divide-y divide-line-subtle overflow-hidden")}>
+                            {shown.map((x) => {
+                                const Icon = x.target === "COMPANY" ? Building2 : User;
+                                return (
+                                    <li key={x.id} className="flex items-center gap-3 px-4 py-3 [contain-intrinsic-size:auto_64px] [content-visibility:auto] sm:gap-4">
+                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-3 text-ink-2"><Icon className="size-4" aria-hidden /></span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-sm font-medium text-ink" title={x.label}>{x.label}</p>
+                                            <p className="line-clamp-2 text-[13px] leading-5 text-ink-3">{x.reason}</p>
+                                        </div>
+                                        <p className="hidden shrink-0 text-[13px] text-ink-3 md:block">{since(x)}</p>
+                                        {x.active && (
+                                            <Button variant="ghost" size="sm" leftIcon={<RotateCcw className="size-4" aria-hidden />} onClick={() => setLifting(x)} aria-label={`Contacter à nouveau ${x.label}`}>
+                                                <span className="max-sm:hidden">Contacter à nouveau</span>
+                                            </Button>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </>
             )}
-        </>
+
+            <ExclusionImportHistory endpoint={IMPORTS} refreshKey={importsKey} />
+
+            <ExcludeCompanyPanel isOpen={adding} onClose={() => setAdding(false)} onDone={() => { setAdding(false); setView("active"); reload(); }} />
+            <ExclusionImportDialog isOpen={importing} onClose={() => setImporting(false)} onImported={() => { setImportsKey((k) => k + 1); reload(); }} endpoint={IMPORTS} />
+            <ConfirmModal
+                isOpen={!!lifting}
+                onClose={() => setLifting(null)}
+                onConfirm={() => void lift()}
+                title={`Contacter à nouveau ${lifting?.label ?? ""} ?`}
+                message="L'équipe pourra de nouveau appeler et écrire à ses contacts."
+                confirmText="Contacter à nouveau"
+                isLoading={saving}
+            />
+        </div>
     );
 }

@@ -213,7 +213,7 @@ export const GET = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    const session = await requireRole(["SDR", "BOOKER", "MANAGER", "BUSINESS_DEVELOPER", "CLIENT"], request);
+    const session = await requireRole(["SDR", "BOOKER", "MANAGER", "BUSINESS_DEVELOPER"], request);
     const { id } = await params;
 
     const campaign = await prisma.campaign.findUnique({

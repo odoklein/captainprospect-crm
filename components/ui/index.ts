@@ -1,5 +1,6 @@
 // UI Components
 export { default as Button } from "./Button";
+export { ButtonLink } from "./ButtonLink";
 export { default as Input } from "./Input";
 export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "./Card";
 export { default as Badge } from "./Badge";

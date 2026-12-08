@@ -88,7 +88,7 @@ export function ClientSupportListView({
             aria-label="Vos demandes de support"
             style={{
                 position: "fixed",
-                bottom: 96,
+                bottom: 24,
                 right: 24,
                 width: 420,
                 maxWidth: "calc(100vw - 32px)",

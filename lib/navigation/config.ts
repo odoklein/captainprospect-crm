@@ -4,7 +4,6 @@ import {
   Building2,
   Target,
   FileText,
-  LayoutGrid,
   BarChart3,
   Users,
   FolderKanban,
@@ -14,19 +13,14 @@ import {
   Settings,
   UserPlus,
   Mail,
-  Inbox,
   Send,
-  Zap,
   MessageSquare,
   Megaphone,
   Receipt,
-  Search,
   History,
-  HelpCircle,
   LucideIcon,
   Database,
   ScanSearch,
-  FileDown,
   Activity,
   Key,
   Brain,
@@ -34,7 +28,6 @@ import {
   UserX,
   ShieldCheck,
   ScrollText,
-  Milestone,
   LifeBuoy,
   Wallet,
   CalendarCheck,
@@ -69,6 +62,8 @@ export interface NavItem {
    * A hub is visible as soon as one child is; it has no permission of its own.
    */
   children?: NavItem[];
+  /** A hub whose pages only show as tabs in the top bar: the sidebar keeps one plain row. */
+  tabsOnly?: boolean;
   /** One line on what the page is for — tab and sidebar tooltips. */
   description?: string;
   openInNewTab?: boolean; // Open in new tab (e.g. email inbox)
@@ -544,8 +539,9 @@ export const DEVELOPER_NAV: NavSection[] = [
 ];
 
 // ============================================
-// CLIENT NAVIGATION — daily pages (Accueil, Mes RDV, Activité, Base de
-// données) stand alone at the top; everything else is grouped by purpose.
+// CLIENT NAVIGATION — five entries, one per question a client asks. Prospects
+// and its tabs follow the client's access (lib/client-portal/use-portal-access).
+// Settings live in the account menu, the team in « Contacter l'équipe ».
 // ============================================
 
 export const CLIENT_NAV: NavSection[] = [
@@ -558,86 +554,57 @@ export const CLIENT_NAV: NavSection[] = [
         permission: "pages.dashboard",
       },
       {
-        href: "/client/missions",
-        icon: Target,
-        label: "Mes missions",
-        permission: "pages.dashboard",
-      },
-      {
         href: "/client/portal/meetings",
         icon: CalendarCheck,
-        label: "Mes RDV",
-        permission: "pages.dashboard",
-      },
-      {
-        href: "/client/portal/activite",
-        icon: Activity,
-        label: "Activité",
+        label: "Rendez-vous",
         permission: "pages.dashboard",
       },
       {
         href: "/client/portal/database",
-        icon: Database,
-        label: "Base de données",
+        icon: Building2,
+        label: "Prospects",
+        tabsOnly: true,
+        children: [
+          {
+            href: "/client/portal/database",
+            icon: Building2,
+            label: "Entreprises",
+            permission: "pages.dashboard",
+            description: "L'avancement de chaque entreprise de votre cible",
+          },
+          {
+            href: "/client/portal/activite",
+            icon: Phone,
+            label: "Appels",
+            permission: "pages.dashboard",
+            description: "Les appels passés par l'équipe, jour par jour",
+          },
+          {
+            href: "/client/portal/emailing",
+            icon: Send,
+            label: "Emails",
+            permission: "pages.dashboard",
+            description: "Les campagnes et les emails envoyés pour vous",
+          },
+          {
+            href: "/client/portal/exclusions",
+            icon: Ban,
+            label: "Ne pas contacter",
+            permission: "pages.dashboard",
+            description: "Les entreprises et personnes que l'équipe ne sollicite plus",
+          },
+        ],
+      },
+      {
+        href: "/client/portal/campagne",
+        icon: Target,
+        label: "Ma campagne",
         permission: "pages.dashboard",
       },
       {
         href: "/client/portal/reporting",
-        icon: FileDown,
+        icon: BarChart3,
         label: "Rapports",
-        permission: "pages.dashboard",
-      },
-    ],
-  },
-  {
-    title: "Campagne & Outils",
-    items: [
-      {
-        href: "/client/portal/sales-playbook",
-        icon: Target,
-        label: "Sales Playbook",
-        permission: "pages.dashboard",
-      },
-      {
-        href: "/client/portal/emailing",
-        icon: Send,
-        label: "Emailing",
-        permission: "pages.dashboard",
-      },
-      {
-        href: "/client/portal/files",
-        icon: FileText,
-        label: "Fichiers",
-        permission: "pages.dashboard",
-      },
-      {
-        href: "/client/portal/exclusions",
-        icon: Ban,
-        label: "Blacklist",
-        permission: "pages.dashboard",
-      },
-    ],
-  },
-  {
-    dividerBefore: true,
-    title: "Votre espace",
-    items: [
-      {
-        href: "/client/portal/evolutions",
-        icon: Milestone,
-        label: "Évolutions",
-        permission: "pages.client_roadmap",
-      },
-      {
-        href: "/client/portal/settings",
-        icon: Settings,
-        label: "Paramètres",
-        permission: "pages.dashboard",
-      },
-      {
-        href: "/client/portal/aide",
-        icon: HelpCircle,
-        label: "Aide",
         permission: "pages.dashboard",
       },
     ],

@@ -1,7 +1,8 @@
 import { clientVisibleActionWhere } from "@/lib/meetings/clientVisibility";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole, successResponse, withErrorHandler } from "@/lib/api-utils";
+import { errorResponse, requireRole, successResponse, withErrorHandler } from "@/lib/api-utils";
+import { portalSwitchIsOn } from "@/lib/client-portal/access.server";
 import { portalVisibleMissionWhere } from "@/lib/portal-visibility";
 import { buildStatusVocabulary, loadMissionStatuses } from "@/lib/prospection-export/load";
 import { buildRows, indexActions } from "@/lib/prospection-export/rows";
@@ -226,26 +227,27 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
     if (!clientId) return successResponse(empty);
 
+    const databaseIsOpen = await portalSwitchIsOn(clientId, "portalShowDatabase");
+
+    // Search of « Ne pas contacter ». It works for every client, but one whose database
+    // is closed must already know the name: three letters at least, a few matches back.
     if (request.nextUrl.searchParams.get("view") === "names") {
-        const missions = await prisma.mission.findMany({
-            where: { clientId, AND: [portalVisibleMissionWhere()] },
-            select: {
-                lists: {
-                    select: {
-                        companies: { select: { id: true, name: true, excludedAt: true, createdAt: true, _count: { select: { contacts: true } } } },
-                    },
-                },
+        const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
+        if (!databaseIsOpen && q.length < 3) return successResponse({ companies: [] });
+        const rows = await prisma.company.findMany({
+            where: {
+                excludedAt: null,
+                list: { mission: { clientId, AND: [portalVisibleMissionWhere()] } },
+                ...(q ? { name: { contains: q, mode: "insensitive" as const } } : {}),
             },
-            orderBy: { name: "asc" },
+            select: { id: true, name: true, _count: { select: { contacts: true } } },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            take: databaseIsOpen ? 40 : 10,
         });
-        const companies = missions.flatMap((m) =>
-            m.lists
-                .flatMap((l) => l.companies)
-                .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-                .map(({ id, name, excludedAt, _count }) => ({ id, name, excludedAt, contactCount: _count.contacts })),
-        );
-        return successResponse({ companies });
+        return successResponse({ companies: rows.map(({ id, name, _count }) => ({ id, name, contactCount: _count.contacts })) });
     }
+
+    if (!databaseIsOpen) return errorResponse("Cette page n'est pas activée pour votre espace. Contactez votre équipe.", 403);
 
     const [missions, interlocuteurs, canExport] = await Promise.all([
         prisma.mission.findMany({

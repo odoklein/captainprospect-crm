@@ -138,7 +138,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                 title: 'Nouveau fichier',
                 message: `« ${fileRecord.originalName} » a été déposé dans vos fichiers.`,
                 type: 'info',
-                link: '/client/portal/files',
+                link: '/client/portal/campagne',
             });
         }
 

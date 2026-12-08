@@ -15,132 +15,15 @@ import type {
 } from "@/lib/support/types";
 
 import { supportApi } from "@/lib/support/api";
-import { OPEN_CLIENT_SUPPORT_EVENT } from "@/lib/support/events";
+import { OPEN_CLIENT_SUPPORT_EVENT, setClientSupportUnread } from "@/lib/support/events";
 
 const POLL_INTERVAL_MS = 15_000;
 const CLOSED_POLL_INTERVAL_MS = 30_000;
 const T = SUP_LIGHT;
 
-interface FabProps {
-    isOpen: boolean;
-    unread: number;
-    isManagerTyping: boolean;
-    onClick: () => void;
-}
-
-function SupportFab({ isOpen, unread, isManagerTyping, onClick }: FabProps) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-label={isOpen ? "Fermer le support" : "Ouvrir le support"}
-            aria-expanded={isOpen}
-            style={{
-                width: 56,
-                height: 56,
-                borderRadius: "50%",
-                background: isOpen
-                    ? T.paperRaised
-                    : `linear-gradient(135deg, ${T.brand}, ${T.brandStrong})`,
-                border: isOpen ? `1px solid ${T.line}` : "none",
-                boxShadow: isOpen
-                    ? "0 8px 24px rgba(31,43,31,0.14)"
-                    : T.shadowFab,
-                cursor: "pointer",
-                position: "relative",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                transition: "all 300ms cubic-bezier(.34,1.56,.64,1)",
-                animation: isOpen ? "none" : "cpSupFabPulse 3s ease-in-out infinite",
-            }}
-        >
-            {!isOpen && (
-                <span
-                    aria-hidden="true"
-                    style={{
-                        position: "absolute",
-                        inset: -3,
-                        borderRadius: "50%",
-                        border: `2px solid ${T.brand}`,
-                        animation: "cpSupStatusPing 2s ease-in-out infinite",
-                        opacity: 0.55,
-                        pointerEvents: "none",
-                    }}
-                />
-            )}
-            <svg
-                width={22}
-                height={22}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke={isOpen ? T.brandStrong : "#FFFFFF"}
-                strokeWidth={isOpen ? 2.5 : 2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                    transition: "transform 300ms ease",
-                    transform: isOpen ? "rotate(45deg)" : "rotate(0)",
-                }}
-                aria-hidden="true"
-            >
-                {isOpen ? (
-                    <>
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-                    </>
-                ) : (
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                )}
-            </svg>
-            {unread > 0 && !isOpen && (
-                <span
-                    style={{
-                        position: "absolute",
-                        top: -2,
-                        right: -2,
-                        minWidth: 20,
-                        height: 20,
-                        padding: "0 5px",
-                        borderRadius: 999,
-                        background: T.danger,
-                        border: `2px solid ${T.paper}`,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: "#fff",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        animation: "cpSupBadgePop 0.3s cubic-bezier(.34,1.56,.64,1) both",
-                    }}
-                    aria-label={`${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`}
-                >
-                    {unread > 9 ? "9+" : unread}
-                </span>
-            )}
-            {isManagerTyping && !isOpen && unread === 0 && (
-                <span
-                    aria-label="Un manager est en train d'écrire"
-                    style={{
-                        position: "absolute",
-                        top: -2,
-                        right: -2,
-                        width: 14,
-                        height: 14,
-                        borderRadius: "50%",
-                        background: T.brand,
-                        border: `2px solid ${T.paper}`,
-                        animation: "cpSupPulse 1s ease-in-out infinite",
-                    }}
-                />
-            )}
-        </button>
-    );
-}
-
 /**
- * Client portal support launcher + panel. Mounted once from the client layout
- * so the FAB is available on every `/client/*` and `/commercial/*` route without per-page work.
+ * Client portal support panel. Mounted once from the client and commercial layouts and
+ * opened by openClientSupport() (« Contacter l'équipe » in the sidebar and on phones' top bar).
  * Supports multi-demand navigation: List of requests, Active thread, and New request form.
  */
 export default function ClientSupportRoot() {
@@ -190,7 +73,7 @@ export default function ClientSupportRoot() {
         isOpenRef.current = isOpen;
     }, [isOpen]);
 
-    // Initial load — only the list (for the FAB badge). No "default" conversation
+    // Initial load — only the list (for the unread badge). No "default" conversation
     // is pre-selected: that server fallback picked an arbitrary (often resolved)
     // thread, and handleOpen() routes to the right one anyway.
     useEffect(() => {
@@ -381,23 +264,15 @@ export default function ClientSupportRoot() {
         return activeConversation?.unreadCount ?? 0;
     }, [conversations, activeConversation]);
 
+    useEffect(() => {
+        setClientSupportUnread(isOpen ? 0 : totalUnread);
+    }, [isOpen, totalUnread]);
+
     if (!canRender) return null;
 
     return (
         <>
             <SupportStyles />
-            <div
-                className="cp-support-root"
-                style={{ position: "fixed", bottom: 24, right: 24, zIndex: 100 }}
-            >
-                <SupportFab
-                    isOpen={isOpen}
-                    unread={totalUnread}
-                    isManagerTyping={false}
-                    onClick={() => (isOpen ? handleClose() : handleOpen())}
-                />
-            </div>
-
             {isOpen && view === "LIST" && (
                 <ClientSupportListView
                     conversations={conversations}
@@ -451,7 +326,7 @@ export default function ClientSupportRoot() {
                     aria-label="Chargement de l'assistance"
                     style={{
                         position: "fixed",
-                        bottom: 96,
+                        bottom: 24,
                         right: 24,
                         zIndex: 99,
                         width: 420,

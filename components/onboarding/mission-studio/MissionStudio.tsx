@@ -199,7 +199,7 @@ export function MissionStudio({ mission }: { mission?: StudioMission | null }) {
             queryClient.setQueryData(["client", "mission-briefs", userId], (old: { client: unknown; missions: { id: string }[] } | undefined) =>
                 old ? { ...old, missions: [saved, ...old.missions.filter((m) => m.id !== saved.id)] } : old);
             void queryClient.invalidateQueries({ queryKey: ["client", "mission-briefs", userId] });
-            const url = `/client/missions?sent=${encodeURIComponent(saved.id)}`;
+            const url = `/client/portal/campagne?sent=${encodeURIComponent(saved.id)}`;
             if (cardRef.current) cardRef.current.style.viewTransitionName = "ms-brief";
             await withViewTransition(async () => {
                 router.push(url);
@@ -245,7 +245,7 @@ export function MissionStudio({ mission }: { mission?: StudioMission | null }) {
 
     return <div className="ms" data-motion={reduced ? undefined : "on"}>
         <nav className="ms-rail" aria-label="Sections du brief">
-            <Link href="/client/missions" className="ms-back"><ArrowLeft size={15} aria-hidden /><span className="ms-back-label">Mes missions</span></Link>
+            <Link href="/client/portal/campagne" className="ms-back"><ArrowLeft size={15} aria-hidden /><span className="ms-back-label">Ma campagne</span></Link>
             <ol>
                 {SECTIONS.map((s, i) => <li key={s.key} data-active={active === s.key || undefined} data-done={(s.key !== "review" && sectionDone(s.key, state)) || undefined}
                     data-issue={(showErrors && validation.issues.sections.includes(s.key)) || undefined}>

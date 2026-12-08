@@ -41,10 +41,10 @@ interface StoredImport {
 }
 
 const STATUS_TONE: Record<ImportRowStatus, string> = {
-    CREATED: "text-emerald-700",
-    DUPLICATE_IN_FILE: "text-slate-500",
-    ALREADY_EXCLUDED: "text-slate-500",
-    UNUSABLE: "text-red-600",
+    CREATED: "text-success-ink",
+    DUPLICATE_IN_FILE: "text-ink-3",
+    ALREADY_EXCLUDED: "text-ink-3",
+    UNUSABLE: "text-danger-ink",
 };
 
 function csvCell(value: string | number | null): string {
@@ -118,7 +118,7 @@ export function ExclusionImportHistory({
 
     return (
         <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">
+            <h2 className="text-sm font-semibold text-ink">
                 Listes importées ({imports.length})
             </h2>
 
@@ -127,8 +127,8 @@ export function ExclusionImportHistory({
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                                <FileSpreadsheet className="w-4 h-4 shrink-0 text-slate-400" />
-                                <span className="font-semibold text-slate-900 break-words">
+                                <FileSpreadsheet className="w-4 h-4 shrink-0 text-ink-3" />
+                                <span className="font-semibold text-ink break-words">
                                     {item.fileName ?? "Liste importée"}
                                 </span>
                                 <Badge variant="outline">
@@ -138,8 +138,8 @@ export function ExclusionImportHistory({
                                     <Badge variant="outline">{item.scopeName ?? "Tous les clients"}</Badge>
                                 )}
                             </div>
-                            <p className="mt-1.5 text-sm text-slate-700 break-words">{item.reason}</p>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-1.5 text-sm text-ink-2 break-words">{item.reason}</p>
+                            <p className="mt-1 text-xs text-ink-3">
                                 {item.createdByName ? `${item.createdByName} · ` : ""}
                                 {format(new Date(item.createdAt), "d MMM yyyy 'à' HH:mm", { locale: fr })} ·{" "}
                                 {item.createdCount} ajoutée(s) sur {item.totalRows}
@@ -173,9 +173,9 @@ export function ExclusionImportHistory({
                 size="xl"
             >
                 {opened && (
-                    <div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-200">
+                    <div className="max-h-[60vh] overflow-auto rounded-xl border border-line">
                         <table className="bui-table w-full text-left text-sm">
-                            <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                            <thead className="sticky top-0 bg-surface-2 text-xs uppercase tracking-wide text-ink-3">
                                 <tr>
                                     <th className="px-3 py-2">#</th>
                                     <th className="px-3 py-2">Société</th>
@@ -184,13 +184,13 @@ export function ExclusionImportHistory({
                                     <th className="px-3 py-2">Résultat</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-line-subtle">
                                 {opened.rows.map((row) => (
                                     <tr key={row.line}>
-                                        <td className="px-3 py-1.5 text-slate-400">{row.line}</td>
-                                        <td className="px-3 py-1.5 text-slate-900 break-words">{row.companyName ?? "—"}</td>
-                                        <td className="px-3 py-1.5 text-slate-600 break-all">{row.website ?? "—"}</td>
-                                        <td className="px-3 py-1.5 text-slate-600">{row.phone ?? "—"}</td>
+                                        <td className="px-3 py-1.5 text-ink-3">{row.line}</td>
+                                        <td className="px-3 py-1.5 text-ink break-words">{row.companyName ?? "—"}</td>
+                                        <td className="px-3 py-1.5 text-ink-2 break-all">{row.website ?? "—"}</td>
+                                        <td className="px-3 py-1.5 text-ink-2">{row.phone ?? "—"}</td>
                                         <td className={cn("px-3 py-1.5 font-medium", STATUS_TONE[row.status])}>
                                             {IMPORT_ROW_STATUS_LABELS[row.status]}
                                         </td>

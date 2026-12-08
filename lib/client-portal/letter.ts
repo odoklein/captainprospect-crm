@@ -574,8 +574,8 @@ const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
 export function letterHeadline(input: { count: number; previous: number | null; earlier: number[] }): { title: string; detail: string | null } {
     const { count, previous, earlier } = input;
     const title = count
-        ? `${count} ${plural(count, "rendez-vous confirmé", "rendez-vous confirmés")} cette semaine.`
-        : "Aucun rendez-vous confirmé cette semaine.";
+        ? `${count} ${plural(count, "rendez-vous confirmé", "rendez-vous confirmés")} la semaine dernière.`
+        : "Aucun rendez-vous confirmé la semaine dernière.";
     let detail: string | null = null;
     if (count > 0 && earlier.length >= 3 && earlier.every((n) => n < count)) detail = "Votre meilleure semaine depuis le lancement.";
     else if (previous !== null) {

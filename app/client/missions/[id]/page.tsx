@@ -1,16 +1,18 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "@/components/icons";
 import { MissionStudio, type StudioMission } from "@/components/onboarding/mission-studio/MissionStudio";
 import "@/components/onboarding/self-service.css";
 
-/** A draft keeps the brief page; a mission the agency has taken over is read-only. */
+/** A draft opens its brief; a mission the agency has taken over is read on « Ma campagne ». */
 export default function MissionPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
+    const router = useRouter();
     const { data: session } = useSession();
     const query = useQuery({
         queryKey: ["client", "mission-brief", session?.user.id, id],
@@ -23,16 +25,12 @@ export default function MissionPage({ params }: { params: Promise<{ id: string }
         },
         retry: 1, refetchOnWindowFocus: false,
     });
+    const taken = query.data && !(query.data.status === "DRAFT" && !query.data.isActive);
+    useEffect(() => {
+        if (taken) router.replace(`/client/portal/campagne?mission=${encodeURIComponent(id)}`);
+    }, [taken, id, router]);
     if (query.isPending) return <div className="ss-workspace"><div className="ss-loading" role="status"><p><span className="ss-pulse" aria-hidden />Chargement de votre brief…</p><span /><span /><span /></div></div>;
-    if (query.isError) return <div className="ss-workspace"><div className="ss-empty"><p role="alert">{query.error.message}</p><Link className="ss-text-link" href="/client/missions"><ArrowLeft size={15} aria-hidden />Mes missions</Link></div></div>;
+    if (query.isError) return <div className="ss-workspace"><div className="ss-empty"><p role="alert">{query.error.message}</p><Link className="ss-text-link" href="/client/portal/campagne"><ArrowLeft size={15} aria-hidden />Ma campagne</Link></div></div>;
     const mission = query.data;
-    if (mission.status === "DRAFT" && !mission.isActive) return <MissionStudio mission={mission} />;
-    const brief = mission.brief;
-    return <div className="ss-workspace">
-        <header className="ss-workspace-head"><div><Link className="ss-text-link" href="/client/missions"><ArrowLeft size={15} aria-hidden />Mes missions</Link><h1>{mission.name}</h1><p>Pour modifier une mission prise en charge, contactez votre agence depuis la messagerie.</p></div></header>
-        <div className="ss-readonly"><section><h3>Objectif</h3><p>{mission.objective}</p></section>
-            {brief && ([["Cible", brief.targetAudience], ["Géographie", brief.geography], ["Offre", brief.offer], ["Différenciation", brief.differentiators], ["Exclusions", brief.exclusions]] as const)
-                .map(([label, value]) => value && <section key={label}><h3>{label}</h3><p>{value}</p></section>)}
-        </div>
-    </div>;
+    return taken ? null : <MissionStudio mission={mission} />;
 }

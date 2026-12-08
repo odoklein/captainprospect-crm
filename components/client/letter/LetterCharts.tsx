@@ -40,8 +40,8 @@ export function FunnelChart({ steps }: { steps: ClientLetter["funnel"] }) {
                             <div className="order-last col-span-3 h-5 rounded-r-md bg-surface-3 sm:order-none sm:col-span-1 sm:h-6" aria-hidden>
                                 <div className={cn("h-full min-w-[4px] rounded-r-md", FUNNEL_FILL[s.key])} style={{ width: `${Math.min(100, (s.count / top) * 100)}%` }} />
                             </div>
-                            <span className="text-right font-mono text-sm tabular-nums text-ink">{fr(s.count)}</span>
-                            <span className="text-right font-mono text-xs tabular-nums text-ink-3">{s.rate === null ? "" : formatPercent(s.rate)}</span>
+                            <span className="text-right text-sm tabular-nums text-ink">{fr(s.count)}</span>
+                            <span className="text-right text-xs tabular-nums text-ink-3">{s.rate === null ? "" : formatPercent(s.rate)}</span>
                         </div>
                     </Definition>
                 </li>
@@ -88,7 +88,7 @@ export function DispositionChart({ items, total }: { items: ClientLetter["dispos
                                     <span className={cn("h-3 w-3 shrink-0 rounded-[3px]", DISPOSITION_FILL[d.key].className)} style={DISPOSITION_FILL[d.key].style} aria-hidden />
                                     <span className={cn("truncate", DEFINED)}>{d.label}</span>
                                 </span>
-                                <span className="font-mono tabular-nums text-ink">
+                                <span className="tabular-nums text-ink">
                                     {fr(d.count)}
                                     <span className="ml-2 text-xs text-ink-3">{total ? formatPercent(d.count / total) : ""}</span>
                                 </span>
@@ -120,7 +120,7 @@ export function WeeklyChart({ weeks, letterWeekStart }: { weeks: ClientLetter["w
                     const isLetter = Date.parse(w.start) === letterAt;
                     return (
                         <div key={w.start} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                            <span className={cn("font-mono text-xs tabular-nums", w.count ? "text-ink" : "text-ink-4")}>{w.count}</span>
+                            <span className={cn("text-xs tabular-nums", w.count ? "text-ink" : "text-ink-4")}>{w.count}</span>
                             <div
                                 className={cn(
                                     "w-full max-w-12 rounded-t-md",
@@ -132,7 +132,7 @@ export function WeeklyChart({ weeks, letterWeekStart }: { weeks: ClientLetter["w
                     );
                 })}
             </div>
-            <div className="mt-1.5 flex gap-1.5 font-mono text-[11px] text-ink-3 sm:gap-2.5">
+            <div className="mt-1.5 flex gap-1.5 text-[11px] text-ink-3 sm:gap-2.5">
                 {weeks.map((w, i) => (
                     <span key={w.start} className="min-w-0 flex-1 truncate text-center">
                         {w.current ? "en cours" : dense && (weeks.length - 1 - i) % 2 === 1 ? "" : weekDay.format(new Date(w.start))}
@@ -140,7 +140,7 @@ export function WeeklyChart({ weeks, letterWeekStart }: { weeks: ClientLetter["w
                 ))}
             </div>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-3">
-                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-accent" aria-hidden />Semaine de la lettre</span>
+                <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-accent" aria-hidden />La semaine dernière</span>
                 <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-accent bg-accent-soft" aria-hidden />Semaine en cours, en direct</span>
             </p>
         </div>
@@ -157,7 +157,7 @@ export function ReasonsChart({ refusals }: { refusals: ClientLetter["refusals"] 
                 <li key={r.label} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-sm">
                         <span className="min-w-0 text-ink-2">{r.label}</span>
-                        <span className="shrink-0 font-mono tabular-nums text-ink">
+                        <span className="shrink-0 tabular-nums text-ink">
                             {formatPercent(r.share)}
                             <span className="ml-2 text-xs text-ink-3">{fr(r.count)}</span>
                         </span>

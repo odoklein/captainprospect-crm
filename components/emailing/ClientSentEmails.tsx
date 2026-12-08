@@ -1,16 +1,18 @@
 "use client";
 
 // ============================================
-// CLIENT PORTAL — "Emails envoyés" tab of /client/portal/emailing
+// CLIENT PORTAL: "Emails envoyés" tab of /client/portal/emailing
 // Emails the team sent for the client's missions, with opens/clicks,
 // filters, pagination and a real CSV export (?format=csv, same filters).
 // ============================================
 
 import { DateInput } from "@/components/ui/DateInput";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, MailOpen, MousePointerClick, Reply, RotateCcw, Search, Send } from "@/components/icons";
 import { Badge, Button, Callout, EmptyState, IconButton, Input, KpiCard, Select, Skeleton } from "@/components/ui";
 import { FIELD_BASE } from "@/components/ui/recipes";
+import { BOARD_CARD } from "@/components/ui/board";
 import { cn } from "@/lib/utils";
 
 interface SentEmail {
@@ -72,11 +74,6 @@ function recipient(e: SentEmail): string {
 type SortKey = "sentAt" | "subject" | "status" | "openCount" | "clickCount";
 
 export function ClientSentEmails() {
-    const [emails, setEmails] = useState<SentEmail[]>([]);
-    const [stats, setStats] = useState<Stats | null>(null);
-    const [missions, setMissions] = useState<{ id: string; name: string }[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
     const [searchInput, setSearchInput] = useState("");
@@ -84,7 +81,6 @@ export function ClientSentEmails() {
     const [sort, setSort] = useState<{ by: SortKey; order: "asc" | "desc" }>({ by: "sentAt", order: "desc" });
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(25);
-    const [pagination, setPagination] = useState({ total: 0, totalPages: 0 });
 
     // Debounced search
     useEffect(() => {
@@ -95,14 +91,14 @@ export function ClientSentEmails() {
         return () => clearTimeout(t);
     }, [searchInput]);
 
-    useEffect(() => {
-        fetch("/api/missions?limit=200")
-            .then((r) => r.json())
-            .then((j) => {
-                if (j.success && Array.isArray(j.data)) setMissions(j.data.map((m: { id: string; name: string }) => ({ id: m.id, name: m.name })));
-            })
-            .catch(() => setMissions([]));
-    }, []);
+    const { data: missions = [] } = useQuery({
+        queryKey: ["client", "mission-names"],
+        queryFn: async ({ signal }): Promise<{ id: string; name: string }[]> => {
+            const json = await (await fetch("/api/missions?limit=200", { signal })).json();
+            return json.success && Array.isArray(json.data) ? json.data.map((m: { id: string; name: string }) => ({ id: m.id, name: m.name })) : [];
+        },
+        staleTime: 10 * 60_000,
+    });
 
     const filterParams = useMemo(() => {
         const p = new URLSearchParams();
@@ -112,30 +108,29 @@ export function ClientSentEmails() {
         return p;
     }, [filters, sort]);
 
-    const load = useCallback(async () => {
-        setIsLoading(true);
-        setError(null);
-        const params = new URLSearchParams(filterParams);
-        params.set("page", String(page));
-        params.set("limit", String(limit));
-        params.set("includeStats", "true");
-        try {
-            const res = await fetch(`/api/client/sent-emails?${params}`);
-            const json = await res.json().catch(() => ({}));
-            if (!res.ok || !json.success) throw new Error(json.error || "Chargement impossible");
-            setEmails(json.data.emails ?? []);
-            setStats(json.data.stats ?? null);
-            setPagination({ total: json.data.pagination?.total ?? 0, totalPages: json.data.pagination?.totalPages ?? 0 });
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Chargement impossible");
-        } finally {
-            setIsLoading(false);
-        }
-    }, [filterParams, page, limit]);
-
-    useEffect(() => {
-        load();
-    }, [load]);
+    const params = new URLSearchParams(filterParams);
+    params.set("page", String(page));
+    params.set("limit", String(limit));
+    params.set("includeStats", "true");
+    const search = params.toString();
+    const { data, error: failure, isFetching: isLoading, refetch } = useQuery({
+        queryKey: ["client", "sent-emails", search],
+        queryFn: async ({ signal }): Promise<{ emails: SentEmail[]; stats: Stats | null; pagination: { total: number; totalPages: number } }> => {
+            const res = await fetch(`/api/client/sent-emails?${search}`, { signal });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) throw new Error(json?.error || "Réessayez dans un instant.");
+            return { emails: json.data.emails ?? [], stats: json.data.stats ?? null, pagination: { total: json.data.pagination?.total ?? 0, totalPages: json.data.pagination?.totalPages ?? 0 } };
+        },
+        // Another page or filter: the current rows stay until the new ones are there.
+        placeholderData: keepPreviousData,
+        gcTime: 30 * 60_000,
+        retry: 1,
+    });
+    const emails = data?.emails ?? [];
+    const stats = data?.stats ?? null;
+    const pagination = data?.pagination ?? { total: 0, totalPages: 0 };
+    const error = failure?.message ?? null;
+    const load = () => void refetch();
 
     const setFilter = (key: keyof typeof filters, value: string) => {
         setFilters((f) => ({ ...f, [key]: value }));
@@ -181,7 +176,7 @@ export function ClientSentEmails() {
                 <KpiCard label="Répondus" value={stats ? `${stats.replyRate} %` : "—"} icon={Reply} tone="success" hint={stats ? `${stats.totalReplied.toLocaleString("fr-FR")} réponses` : undefined} loading={!stats && isLoading} />
             </div>
 
-            <section className="rounded-panel border border-line bg-surface">
+            <section className={BOARD_CARD}>
                 {/* Filters */}
                 <div className="flex flex-wrap items-center gap-2 border-b border-line-subtle px-4 py-3">
                     <div className="w-full sm:w-72">
@@ -197,25 +192,19 @@ export function ClientSentEmails() {
                     )}
                     <Select
                         className="w-40"
-                        value={filters.status}
-                        onChange={(v) => setFilter("status", v)}
+                        value={filters.hasOpened === "false" ? "UNOPENED" : filters.status}
+                        onChange={(v) => {
+                            setFilters((f) => ({ ...f, status: v === "UNOPENED" ? "" : v, hasOpened: v === "UNOPENED" ? "false" : "" }));
+                            setPage(1);
+                        }}
                         options={[
                             { value: "", label: "Tous les statuts" },
                             { value: "SENT", label: "Envoyé" },
                             { value: "OPENED", label: "Ouvert (ou plus)" },
+                            { value: "UNOPENED", label: "Non ouvert" },
                             { value: "CLICKED", label: "Cliqué" },
                             { value: "REPLIED", label: "Répondu" },
                             { value: "BOUNCED", label: "Rebond" },
-                        ]}
-                    />
-                    <Select
-                        className="w-40"
-                        value={filters.hasOpened}
-                        onChange={(v) => setFilter("hasOpened", v)}
-                        options={[
-                            { value: "", label: "Ouverts ou non" },
-                            { value: "true", label: "Ouverts" },
-                            { value: "false", label: "Non ouverts" },
                         ]}
                     />
                     <div className="flex items-center gap-1.5">
@@ -289,7 +278,7 @@ export function ClientSentEmails() {
                                                     <td className="max-w-[300px] px-4 py-2.5">
                                                         <p className="truncate font-semibold text-ink">{recipient(e)}</p>
                                                         <p className="truncate text-xs text-ink-3">
-                                                            {e.contact?.company?.name && <span className="text-ink-2">{e.contact.company.name} · </span>}
+                                                            {e.contact?.company?.name && <span className="text-ink-2">{e.contact.company.name}, </span>}
                                                             {e.subject || "Sans objet"}
                                                         </p>
                                                     </td>
@@ -322,7 +311,7 @@ export function ClientSentEmails() {
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle px-4 py-3">
                             <div className="flex items-center gap-3 text-xs text-ink-3">
-                                <span className="tabular-nums">{from}–{to} sur {pagination.total.toLocaleString("fr-FR")}</span>
+                                <span className="tabular-nums">{from} à {to} sur {pagination.total.toLocaleString("fr-FR")}</span>
                                 <Select
                                     className="w-32"
                                     value={String(limit)}

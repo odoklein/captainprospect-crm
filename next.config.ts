@@ -74,6 +74,15 @@ const nextConfig: NextConfig = {
       { source: "/sdr", destination: "/sdr/action", permanent: false },
       { source: "/sdr/focus", destination: "/sdr/action", permanent: false },
       { source: "/client/portal/email", destination: "/client/portal/emailing?tab=sent", permanent: false },
+      // Client portal: five entries. The pages that went keep their old links.
+      { source: "/client/portal/calls", destination: "/client/portal/activite", permanent: false },
+      { source: "/client/portal/sales-playbook", destination: "/client/portal/campagne", permanent: false },
+      { source: "/client/portal/files", destination: "/client/portal/campagne", permanent: false },
+      { source: "/client/missions", destination: "/client/portal/campagne", permanent: false },
+      { source: "/client/portal/evolutions", destination: "/client/portal", permanent: false },
+      { source: "/client/portal/changelog", destination: "/client/portal", permanent: false },
+      { source: "/client/portal/roadmap", destination: "/client/portal", permanent: false },
+      { source: "/client/portal/aide", destination: "/client/portal", permanent: false },
     ];
   },
   async headers() {
