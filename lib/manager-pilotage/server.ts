@@ -13,7 +13,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getPaceConfig } from "@/lib/sdr-pace/config";
 import { computeBulkHealthSummaries } from "@/lib/services/ListHealthService";
-import { listStock } from "@/lib/lists/stock";
+import { EMPTY_REACH, listStock } from "@/lib/lists/stock";
+import { fetchListReach } from "@/lib/lists/stock-sql";
 import { addDaysToKey, keyToUtcDate, utcDateToKey } from "@/lib/planning/board-shared";
 import {
     hhmmToMinute,
@@ -107,21 +108,8 @@ async function readWindow(since: Date) {
 async function readStock(missions: { id: string; name: string; listIds: string[] }[]): Promise<MissionStock[]> {
     const listIds = missions.flatMap((m) => m.listIds).slice(0, MAX_LISTS);
     if (!listIds.length) return [];
-    const [health, statusRows, contactRows] = await Promise.all([
-        computeBulkHealthSummaries({ listIds }),
-        prisma.company.groupBy({ by: ["listId", "status"], where: { listId: { in: listIds } }, _count: { _all: true } }),
-        prisma.$queryRaw<{ list_id: string; contacts: bigint }[]>(Prisma.sql`
-            SELECT co."listId" AS list_id, COUNT(*)::bigint AS contacts
-            FROM "Contact" c
-            INNER JOIN "Company" co ON co.id = c."companyId"
-            WHERE co."listId" IN (${Prisma.join(listIds)})
-            GROUP BY co."listId"
-        `),
-    ]);
+    const [health, reachOf] = await Promise.all([computeBulkHealthSummaries({ listIds }), fetchListReach(listIds)]);
     const healthOf = new Map(health.map((h) => [h.listId, h]));
-    const contactsOf = new Map(contactRows.map((r) => [r.list_id, Number(r.contacts)]));
-    const actionableOf = new Map<string, number>();
-    for (const r of statusRows) if (r.status === "ACTIONABLE" && r.listId) actionableOf.set(r.listId, (actionableOf.get(r.listId) ?? 0) + r._count._all);
 
     return missions.map((m) => {
         let reachable = 0;
@@ -129,8 +117,7 @@ async function readStock(missions: { id: string; name: string; listIds: string[]
         for (const id of m.listIds) {
             const h = healthOf.get(id);
             if (!h) continue;
-            const s = listStock({ contacts: contactsOf.get(id) ?? 0, actionable: actionableOf.get(id) ?? 0, treated: h.contactedContacts, actions7d: h.actions7d });
-            reachable += s.reachable;
+            reachable += listStock(reachOf.get(id) ?? EMPTY_REACH, h.actions7d).reachable;
             actions7d += h.actions7d;
         }
         return { missionId: m.id, name: m.name, reachable, actions7d };

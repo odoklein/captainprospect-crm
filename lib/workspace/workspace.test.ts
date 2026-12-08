@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isReached, statusFamily } from "./status-family";
-import { listStock, stockLabel } from "../lists/stock";
+import { EMPTY_REACH, isFinished, listStock, paceLabel } from "../lists/stock";
 import { boardEntry, isLive, sortBoard, type MissionPulseRow } from "../missions/board";
 
 test("status family: category first, then the built-in code, then a quiet default", () => {
@@ -17,24 +17,23 @@ test("status family: category first, then the built-in code, then a quiet defaul
 });
 
 test("list stock: treated, still reachable, dead, and days at the current pace", () => {
-    const s = listStock({ contacts: 1000, actionable: 700, treated: 300, actions7d: 140 });
+    const s = listStock({ prospects: 1000, treated: 300, toCall: 350, emailOnly: 50, excluded: 20 }, 140);
     assert.deepEqual([s.treated, s.reachable, s.dead], [300, 400, 300]);
     assert.equal(s.treatedPct, 30);
-    assert.equal(s.daysLeft, 20); // 400 contacts at 20 calls a day
-    assert.equal(stockLabel(s.daysLeft), "≈ 3 sem");
+    assert.equal(s.daysLeft, 20); // 400 prospects at 20 actions a day
+    assert.equal(paceLabel(s.daysLeft), "≈ 3 sem.");
 
-    const idle = listStock({ contacts: 50, actionable: 50, treated: 0, actions7d: 0 });
+    const idle = listStock({ ...EMPTY_REACH, prospects: 50, toCall: 50 }, 0);
     assert.equal(idle.daysLeft, null);
-    assert.equal(stockLabel(idle.daysLeft), "—");
+    assert.equal(paceLabel(idle.daysLeft), "");
 
-    const done = listStock({ contacts: 80, actionable: 60, treated: 60, actions7d: 10 });
-    assert.equal(done.reachable, 0);
-    assert.equal(stockLabel(done.daysLeft), "Épuisée");
+    const done = listStock({ ...EMPTY_REACH, prospects: 80, treated: 60 }, 10);
+    assert.deepEqual([done.reachable, done.dead, done.daysLeft], [0, 20, 0]);
+    assert.equal(isFinished(done), true);
 
-    // More treated than actionable (company phones): never negative.
-    const odd = listStock({ contacts: 10, actionable: 2, treated: 6, actions7d: 3 });
-    assert.deepEqual([odd.treated, odd.reachable, odd.dead], [6, 0, 4]);
-    assert.equal(listStock({ contacts: 0, actionable: 0, treated: 0, actions7d: 0 }).treatedPct, null);
+    const empty = listStock(EMPTY_REACH, 0);
+    assert.equal(empty.treatedPct, null);
+    assert.equal(isFinished(empty), false);
 });
 
 const NOW = Date.parse("2026-11-26T10:00:00Z");
