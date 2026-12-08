@@ -155,7 +155,6 @@ export function Composer({
     placeholder = "Demandez à Captain AI…",
     compact,
     autoFocus,
-    isMac,
 }: {
     handleRef?: Ref<ComposerHandle>;
     /** This thread's answer is being written. */
@@ -174,7 +173,6 @@ export function Composer({
     placeholder?: string;
     compact?: boolean;
     autoFocus?: boolean;
-    isMac?: boolean;
 }) {
     const [text, setText] = useState("");
     const [caret, setCaret] = useState(0);
@@ -292,7 +290,6 @@ export function Composer({
     };
 
     const canSend = text.trim().length > 0 && !blockedReason && !attachments?.uploading;
-    const mod = isMac ? "⌘" : "Ctrl";
     const menuId = "captain-composer-menu";
 
     return (
@@ -555,10 +552,20 @@ export function Composer({
                 </p>
             ) : (
                 !compact && (
-                    <p className="mt-2 hidden items-center justify-center gap-1.5 text-center text-[11px] text-ink-4 sm:flex">
-                        <Kbd>Entrée</Kbd> envoyer · <Kbd>Maj</Kbd>
-                        <Kbd>Entrée</Kbd> à la ligne · <Kbd>/</Kbd> commandes{folderId ? <> · <Kbd>@</Kbd> fichiers</> : null} · <Kbd>{mod}</Kbd>
-                        <Kbd>K</Kbd> chercher · Captain AI peut se tromper, vérifiez les chiffres sourcés.
+                    <p className="mt-2 hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-3 sm:flex [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1 [&>span]:whitespace-nowrap">
+                        <span>
+                            <Kbd>Maj</Kbd>
+                            <Kbd>Entrée</Kbd> à la ligne
+                        </span>
+                        <span>
+                            <Kbd>/</Kbd> commandes
+                        </span>
+                        {folderId && (
+                            <span>
+                                <Kbd>@</Kbd> fichiers
+                            </span>
+                        )}
+                        <span>Captain AI peut se tromper : vérifie les chiffres.</span>
                     </p>
                 )
             )}

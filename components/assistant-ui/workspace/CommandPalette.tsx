@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Clock, CornerDownLeft, FileText, Globe, MessageSquare, SearchX, SquarePen } from "@/components/icons";
+import { ArrowUpRight, Bot, Clock, CornerDownLeft, FileText, Globe, MessageSquare, SearchX, SquarePen, Users } from "@/components/icons";
 import type { FolderKind } from "@/lib/assistant/api-contract";
 import { SEARCH_MIN_CHARS, ensureClientFolder, useAssistantSearch, useFolderList } from "@/lib/assistant/client/folder-hooks";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/shadcn/command";
@@ -50,6 +50,8 @@ export function CommandPalette(props: {
     onOpenConversation(id: string): void;
     onOpenFolder(folderId: string | null): void;
     onNewConversation(): void;
+    onOpenClients(): void;
+    onOpenAutomations(): void;
 }) {
     const { open, onOpenChange } = props;
     // Each opening gets a fresh body (empty query, recents re-read) while the
@@ -124,11 +126,15 @@ function PaletteBody({
     onOpenConversation,
     onOpenFolder,
     onNewConversation,
+    onOpenClients,
+    onOpenAutomations,
 }: {
     onOpenChange(open: boolean): void;
     onOpenConversation(id: string): void;
     onOpenFolder(folderId: string | null): void;
     onNewConversation(): void;
+    onOpenClients(): void;
+    onOpenAutomations(): void;
 }) {
     const router = useRouter();
     const toast = useToast();
@@ -197,10 +203,12 @@ function PaletteBody({
                 run: onNewConversation,
             },
             { key: "agency", label: "Vue agence", keywords: "agence accueil general tout", icon: <Globe />, run: () => onOpenFolder(null) },
+            { key: "clients", label: "Clients", keywords: "client liste compte mission", icon: <Users />, run: onOpenClients },
+            { key: "automations", label: "Automatisations", keywords: "automatisation tache recurrente planifiee programme", icon: <Bot />, run: onOpenAutomations },
             {
                 key: "agent",
-                label: "Agent",
-                keywords: "agent veille automatisation surveillance rapports",
+                label: "À traiter par l’agent",
+                keywords: "agent veille surveillance rapports propositions valider",
                 icon: <AiMark className="text-accent-600" />,
                 run: () => router.push(AGENT_PATH),
             },
@@ -290,7 +298,7 @@ function PaletteBody({
             }
         }
         return out;
-    }, [q, searching, search.data, folderCandidates, folderNames, recent, isMac, onNewConversation, onOpenFolder, onOpenConversation, router, toast]);
+    }, [q, searching, search.data, folderCandidates, folderNames, recent, isMac, onNewConversation, onOpenClients, onOpenAutomations, onOpenFolder, onOpenConversation, router, toast]);
 
     const choose = (item: PaletteItem) => {
         if (item.recent) writeRecent(item.recent);

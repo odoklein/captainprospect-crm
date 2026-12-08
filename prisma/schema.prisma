@@ -454,6 +454,7 @@ model User {
   assistantActions       AssistantActionLog[]    @relation("AssistantActionActor")
   assistantArtifacts     AssistantArtifact[]     @relation("AssistantArtifactAuthor")
   assistantFolders       AssistantFolder[]       @relation("AssistantFolderAuthor")
+  assistantFolderChanges AssistantFolderChange[] @relation("AssistantFolderChangeAuthor")
   assistantMemories      AssistantMemory[]       @relation("AssistantMemoryUser")
   assistantPins          AssistantPin[]          @relation("AssistantPinAuthor")
 
@@ -5127,12 +5128,39 @@ model AssistantFolder {
   memories      AssistantMemory[]
   files         AssistantFileText[]
   pins          AssistantPin[]
+  changes       AssistantFolderChange[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([kind, archivedAt, lastActivityAt])
   @@map("AssistantProjetFolder")
+}
+
+/// One version of one card of a client's mission memory. Rows are never edited
+/// nor deleted: a correction is a new version, so the change log stays complete.
+model AssistantFolderChange {
+  id       String          @id @default(cuid())
+  folderId String
+  folder   AssistantFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  /// Key of MEMORY_SECTIONS (lib/assistant/mission-memory/logic.ts).
+  section     String
+  /// 1, 2, 3… per section.
+  version     Int
+  /// The whole card as it reads from this version on.
+  content     String   @db.Text
+  /// Why it changed, in the manager's words.
+  note        String?  @db.Text
+  /// Day the version applies from. A day to come = a planned change.
+  effectiveOn DateTime @db.Date
+
+  createdById String?
+  createdBy   User?    @relation("AssistantFolderChangeAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@unique([folderId, section, version])
+  @@map("AssistantProjetFolderChange")
 }
 
 model AssistantMemory {

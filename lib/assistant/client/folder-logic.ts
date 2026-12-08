@@ -14,28 +14,33 @@ import type {
     FileTextStatus,
     FolderFile,
     FolderKind,
+    FolderMission,
     MemoriesResponse,
     MemoryItem,
     MemoryKind,
     MemoryScope,
     PinItem,
+    VirtualClientFolder,
 } from "../api-contract";
 
 // ============================================
 // Tabs
 // ============================================
 
-export type FolderTabId = "conversations" | "memoire" | "fichiers" | "tableau" | "agent";
+/** The ids are in shared links: rename the labels, never the ids. */
+export type FolderTabId = "conversations" | "memoire" | "historique" | "fichiers" | "tableau" | "agent";
 
 export const FOLDER_TABS: ReadonlyArray<{ id: FolderTabId; label: string; agency: boolean }> = [
-    { id: "conversations", label: "Conversations", agency: true },
+    { id: "conversations", label: "Discussion", agency: true },
     { id: "memoire", label: "Mémoire", agency: true },
-    { id: "fichiers", label: "Fichiers", agency: false },
-    { id: "tableau", label: "Tableau", agency: false },
-    { id: "agent", label: "Agent", agency: false },
+    { id: "historique", label: "Historique", agency: true },
+    { id: "fichiers", label: "Documents", agency: false },
+    { id: "tableau", label: "Tableaux", agency: false },
+    // In the bar only while it is open or has something to examine (FolderHome).
+    { id: "agent", label: "Automatisations", agency: false },
 ];
 
-/** Tabs shown for a folder; the agency view (folderId null) keeps Conversations + Mémoire. */
+/** Tabs a folder can open; the agency view (folderId null) has no files, board nor automations. */
 export function visibleTabs(isAgency: boolean): FolderTabId[] {
     return FOLDER_TABS.filter((t) => !isAgency || t.agency).map((t) => t.id);
 }
@@ -50,6 +55,40 @@ export function resolveTab(tab: string, isAgency: boolean): FolderTabId {
 export function tabCountLabel(n: number | undefined): string | null {
     if (n === undefined || !Number.isFinite(n) || n <= 0) return null;
     return n > 999 ? "999+" : String(Math.floor(n));
+}
+
+// ============================================
+// Clients
+// ============================================
+
+const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr");
+
+/** Clients whose name, or the name of a mission, holds every word typed (accents ignored). */
+export function filterClients(clients: readonly VirtualClientFolder[], q: string): VirtualClientFolder[] {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [...clients];
+    return clients.filter((c) => {
+        const text = fold([c.name, ...c.missions.map((m) => m.name)].join(" "));
+        return words.every((w) => text.includes(w));
+    });
+}
+
+const PARIS_DAY = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** « Mission active », « 2 missions actives », « Mission en pause » and since when. */
+export function missionStatus(missions: readonly FolderMission[], now: Date = new Date()): { label: string; since: string | null; live: boolean } {
+    const active = missions.filter((m) => m.status === "ACTIVE");
+    if (active.length > 0) {
+        const starts = active.map((m) => m.startDate).filter((d): d is string => !!d).sort();
+        const start = starts[0] ? new Date(starts[0]) : null;
+        return {
+            label: active.length === 1 ? "Mission active" : `${active.length} missions actives`,
+            since: start ? `${start > now ? "Démarre" : "Depuis"} le ${PARIS_DAY.format(start)}` : null,
+            live: true,
+        };
+    }
+    const label = missions.some((m) => m.status === "PAUSED") ? "Mission en pause" : missions.some((m) => m.status === "DRAFT") ? "Mission en préparation" : "Aucune mission active";
+    return { label, since: null, live: false };
 }
 
 // ============================================
@@ -158,10 +197,10 @@ export const DEFAULT_STARTERS: Record<FolderKind | "AGENCY", string[]> = {
         "Quelles questions restent ouvertes ?",
     ],
     AGENCY: [
-        "Comment se porte l'agence cette semaine ?",
-        "Quelles missions sont en retard sur leurs objectifs ?",
+        "Quel est le bilan de l’agence ce mois-ci ?",
+        "Quels clients sont en retard sur leurs objectifs ?",
+        "Donne-moi la performance des SDR sur les 2 derniers mois.",
         "Combien de RDV ont été pris hier, par client ?",
-        "Quels SDR ont le plus progressé ce mois-ci ?",
     ],
 };
 

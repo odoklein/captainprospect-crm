@@ -1,20 +1,21 @@
 "use client";
 
 /**
- * Head of a folder home, on the shadcn layer: one Card with the folder glyph,
- * the inline rename (GENERAL folders; a CLIENT folder is named after its
- * client), counts that jump to their tab, the « Agent : à examiner » badge,
- * archive (AlertDialog + undo toast), and the folder instructions editor in a
- * Collapsible (debounced autosave, token meter amber at 80 %, red over).
+ * Head of a space of Captain AI (agency, client or folder): glyph, name, one
+ * status line and the actions. The tabs come right under it (FolderHome). Also
+ * the folder glyph and the folder instructions editor (debounced autosave, token
+ * meter amber at 80 %, red over), shown on the Mémoire tab.
  */
 
 import { createElement, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
 import {
     Archive,
     ArchiveRestore,
+    ArrowUpRight,
     BarChart3,
     BookOpen,
-    Brain,
+    Bot,
     Briefcase,
     Building2,
     Calendar,
@@ -27,11 +28,12 @@ import {
     Layers,
     LayoutGrid,
     Lightbulb,
+    ListChecks,
     Mail,
     Megaphone,
-    MessageSquare,
     Pencil,
     Phone,
+    Plus,
     Rocket,
     ScrollText,
     ShieldCheck,
@@ -43,17 +45,18 @@ import {
 import type { FolderDetail } from "@/lib/assistant/api-contract";
 import { useFolderMutations } from "@/lib/assistant/client/folder-hooks";
 import {
-    countLabel,
     folderColor,
     folderIconKey,
     instructionsPreview,
     liveTokens,
+    missionStatus,
     savedAgoLabel,
     tokenMeter,
     type FolderTabId,
     type FolderTone,
 } from "@/lib/assistant/client/folder-logic";
 import { relativeTime } from "@/components/accueil/AccueilUI";
+import { JobForm } from "@/components/agent/JobForm";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -64,16 +67,15 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/shadcn/alert-dialog";
-import { Badge } from "@/components/ui/shadcn/badge";
 import { Button } from "@/components/ui/shadcn/button";
-import { Card } from "@/components/ui/shadcn/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/shadcn/collapsible";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/shadcn/dropdown-menu";
 import { Kbd } from "@/components/ui/shadcn/kbd";
 import { Progress } from "@/components/ui/shadcn/progress";
 import { Skeleton } from "@/components/ui/shadcn/skeleton";
 import { Textarea } from "@/components/ui/shadcn/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/shadcn/tooltip";
-import { EYEBROW, FOCUS_RING } from "@/components/ui/recipes";
+import { BOARD_CARD, IconTile } from "@/components/ui/board";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { InlineTitleInput, Spinner } from "./parts";
@@ -128,7 +130,7 @@ const TILE_BG: Record<FolderTone, string> = {
 const GLYPH_SIZE = {
     xs: { box: "size-6 rounded-lg", icon: "size-3.5" },
     sm: { box: "size-8 rounded-[10px]", icon: "size-4" },
-    lg: { box: "size-12 rounded-panel", icon: "size-6" },
+    md: { box: "size-10 rounded-xl", icon: "size-5" },
 } as const;
 
 export function FolderGlyph({
@@ -142,7 +144,7 @@ export function FolderGlyph({
     icon: string | null;
     color: string | null;
     name: string;
-    size?: "sm" | "lg" | "xs";
+    size?: "sm" | "md" | "xs";
 }) {
     const Icon = folderIcon(kind, icon);
     const resolved = folderColor(color, name);
@@ -157,50 +159,8 @@ export function FolderGlyph({
                 "tone" in resolved && TILE_BG[resolved.tone],
             )}
         >
-            {createElement(Icon, { className: cn(GLYPH_SIZE[size].icon, size === "lg" && "stroke-[2.2]"), "aria-hidden": true })}
+            {createElement(Icon, { className: cn(GLYPH_SIZE[size].icon, "stroke-2"), "aria-hidden": true })}
         </span>
-    );
-}
-
-// ============================================
-// Skeleton and agency head
-// ============================================
-
-export function FolderHeaderSkeleton() {
-    return (
-        <Card className="gap-0 py-0" aria-busy="true" aria-label="Chargement du dossier">
-            <div className="flex items-start gap-4 p-5 sm:p-6">
-                <Skeleton className="size-12 rounded-panel" />
-                <div className="flex-1 space-y-2.5">
-                    <Skeleton className="h-3 w-24 rounded-md" />
-                    <Skeleton className="h-6 w-56 rounded-lg" />
-                    <div className="flex gap-1.5 pt-1">
-                        {[0, 1, 2, 3].map((i) => (
-                            <Skeleton key={i} className="h-7 w-28 rounded-chip" />
-                        ))}
-                    </div>
-                </div>
-            </div>
-            <div className="border-t border-line-subtle px-5 py-3.5 sm:px-6">
-                <Skeleton className="h-4 w-64 rounded-md" />
-            </div>
-        </Card>
-    );
-}
-
-/** Head of the agency view (no folder). */
-export function AgencyHeader() {
-    return (
-        <Card className="flex-row items-center gap-4 p-5 motion-safe:animate-ds-enter sm:p-6">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-panel bg-primary-600 text-white shadow-2xs" aria-hidden>
-                <Globe className="size-6" />
-            </span>
-            <div className="min-w-0">
-                <p className={EYEBROW}>Captain AI</p>
-                <h1 className="truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">Vue agence</h1>
-                <p className="mt-0.5 text-sm text-ink-3">Conversations hors dossier et mémoire commune de l&apos;agence.</p>
-            </div>
-        </Card>
     );
 }
 
@@ -208,19 +168,43 @@ export function AgencyHeader() {
 // Header
 // ============================================
 
-const COUNTS: Array<{ tab: FolderTabId; key: keyof FolderDetail["counts"]; icon: LucideIcon; one: string; many: string }> = [
-    { tab: "conversations", key: "conversations", icon: MessageSquare, one: "conversation", many: "conversations" },
-    { tab: "memoire", key: "memories", icon: Brain, one: "souvenir", many: "souvenirs" },
-    { tab: "fichiers", key: "files", icon: FileText, one: "fichier", many: "fichiers" },
-    { tab: "tableau", key: "pins", icon: LayoutGrid, one: "épingle", many: "épingles" },
-];
+const TITLE = "truncate text-lg font-semibold leading-6 tracking-tight text-ink";
 
-export function FolderHeader({ detail, onTabChange }: { detail: FolderDetail; onTabChange(tab: FolderTabId): void }) {
+export function FolderHeaderSkeleton() {
+    return (
+        <div className="flex items-center gap-3" aria-busy="true" aria-label="Chargement du dossier">
+            <Skeleton className="size-10 rounded-xl" />
+            <div className="flex-1 space-y-2">
+                <Skeleton className="h-5 w-48 rounded-md" />
+                <Skeleton className="h-3.5 w-32 rounded-md" />
+            </div>
+        </div>
+    );
+}
+
+/** Head of the agency view (no folder). */
+export function AgencyHeader() {
+    return (
+        <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white" aria-hidden>
+                <Globe className="size-5" />
+            </span>
+            <div className="min-w-0">
+                <h1 className={TITLE}>Vue agence</h1>
+                <p className="text-[13px] leading-5 text-ink-3">Analyse et pilotage de toute l’activité.</p>
+            </div>
+        </div>
+    );
+}
+
+export function FolderHeader({ detail, onTabChange, onAddChange }: { detail: FolderDetail; onTabChange(tab: FolderTabId): void; onAddChange(): void }) {
     const { rename, archive, unarchive } = useFolderMutations(detail.id);
     const toast = useToast();
     const [confirmArchive, setConfirmArchive] = useState(false);
     const [archiving, setArchiving] = useState(false);
-    const isGeneral = detail.kind === "GENERAL";
+    const [creatingJob, setCreatingJob] = useState(false);
+    const isClient = detail.kind === "CLIENT";
+    const status = isClient ? missionStatus(detail.missions) : null;
 
     const doArchive = async () => {
         setArchiving(true);
@@ -230,7 +214,7 @@ export function FolderHeader({ detail, onTabChange }: { detail: FolderDetail; on
             toast.addToast({
                 type: "success",
                 title: "Dossier archivé",
-                message: `« ${detail.name} » n'apparaît plus dans la barre latérale.`,
+                message: `« ${detail.name} » n’apparaît plus dans le menu.`,
                 duration: 7000,
                 action: {
                     label: "Annuler",
@@ -255,65 +239,89 @@ export function FolderHeader({ detail, onTabChange }: { detail: FolderDetail; on
         }
     };
 
-    const missionLabel =
-        detail.kind === "CLIENT"
-            ? detail.missions.length === 0
-                ? "Dossier client"
-                : `Dossier client · ${countLabel(detail.missions.length, "mission", "missions")}`
-            : "Dossier";
-
     return (
-        <Card className="gap-0 overflow-hidden py-0 motion-safe:animate-ds-enter">
-            <div className="flex items-start gap-3.5 p-5 sm:gap-4 sm:p-6">
-                <FolderGlyph kind={detail.kind} icon={detail.icon} color={detail.color} name={detail.name} size="lg" />
-                <div className="min-w-0 flex-1">
-                    <p className={EYEBROW}>{missionLabel}</p>
-                    <FolderTitle
-                        name={detail.name}
-                        editable={isGeneral && !detail.archivedAt}
-                        lockedHint={detail.kind === "CLIENT" ? "Le nom suit la fiche client." : undefined}
-                        onSave={(name) => {
-                            rename(name).catch((e: Error) => toast.error("Renommage impossible", e.message));
-                        }}
-                    />
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                        {COUNTS.map(({ tab, key, icon: Icon, one, many }) => (
-                            <Button key={key} variant="outline" size="xs" className="rounded-chip font-semibold" onClick={() => onTabChange(tab)}>
-                                <Icon className="text-ink-4" aria-hidden />
-                                <span className="tabular-nums">{countLabel(detail.counts[key] ?? 0, one, many)}</span>
-                            </Button>
-                        ))}
-                        {detail.hasAgentActivity && (
-                            <Badge asChild variant="ai" className="h-7 cursor-pointer gap-1.5 px-2.5 text-xs hover:border-accent-300">
-                                <button type="button" onClick={() => onTabChange("agent")}>
-                                    <PulseDot />
-                                    Agent : à examiner
-                                </button>
-                            </Badge>
-                        )}
-                        {detail.lastActivityAt && <span className="ml-1 text-xs text-ink-4">Actif {relativeTime(detail.lastActivityAt)}</span>}
+        <>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+                    <FolderGlyph kind={detail.kind} icon={detail.icon} color={detail.color} name={detail.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                        <FolderTitle
+                            name={detail.name}
+                            editable={!isClient && !detail.archivedAt}
+                            onSave={(name) => {
+                                rename(name).catch((e: Error) => toast.error("Renommage impossible", e.message));
+                            }}
+                        />
+                        <p className="flex items-baseline gap-1.5 text-[13px] leading-5 text-ink-3">
+                            {status ? (
+                                <>
+                                    <span className={cn("size-2 shrink-0 rounded-full", status.live ? "bg-success" : "bg-line-strong")} aria-hidden />
+                                    <span>{[status.label, status.since].filter(Boolean).join(" · ")}</span>
+                                </>
+                            ) : (
+                                <span className="truncate">{detail.lastActivityAt ? `Actif ${relativeTime(detail.lastActivityAt)}` : "Dossier"}</span>
+                            )}
+                        </p>
                     </div>
                 </div>
-                {isGeneral && !detail.archivedAt && (
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon-sm" aria-label="Archiver le dossier" onClick={() => setConfirmArchive(true)}>
-                                <Archive aria-hidden />
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {detail.hasAgentActivity && (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => onTabChange("agent")}>
+                            <PulseDot />À examiner
+                        </Button>
+                    )}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="outline" size="sm">
+                                Actions rapides
+                                <ChevronDown aria-hidden />
                             </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Archiver le dossier</TooltipContent>
-                    </Tooltip>
-                )}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-60">
+                            <DropdownMenuItem onSelect={() => onTabChange("fichiers")}>
+                                <FileText aria-hidden /> Ajouter un document
+                            </DropdownMenuItem>
+                            {isClient && (
+                                <DropdownMenuItem onSelect={() => setCreatingJob(true)}>
+                                    <Bot aria-hidden /> Créer une automatisation
+                                </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => onTabChange("agent")}>
+                                <ListChecks aria-hidden /> Voir les automatisations
+                            </DropdownMenuItem>
+                            {isClient && detail.clientId && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem asChild>
+                                        <Link href={`/manager/clients?client=${detail.clientId}`}>
+                                            <ArrowUpRight aria-hidden /> Ouvrir la fiche client
+                                        </Link>
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                            {!isClient && !detail.archivedAt && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onSelect={() => setConfirmArchive(true)}>
+                                        <Archive aria-hidden /> Archiver le dossier
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    {isClient && (
+                        <Button type="button" size="sm" onClick={onAddChange}>
+                            <Plus aria-hidden />
+                            Ajouter un changement
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {detail.archivedAt && (
-                <div
-                    role="status"
-                    className="flex flex-wrap items-center justify-between gap-3 border-t border-warning-line bg-warning-soft px-5 py-3 motion-safe:animate-in motion-safe:fade-in-0 sm:px-6"
-                >
-                    <p className="text-xs font-medium text-warning-ink">
-                        Dossier archivé {relativeTime(detail.archivedAt)}. Il reste consultable, mais n&apos;apparaît plus dans la barre latérale.
-                    </p>
+                <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning-line bg-warning-soft px-3 py-2">
+                    <p className="text-[13px] text-warning-ink">Dossier archivé {relativeTime(detail.archivedAt)}. Il reste consultable, mais n’apparaît plus dans le menu.</p>
                     <Button variant="outline" size="xs" onClick={() => void doUnarchive()}>
                         <ArchiveRestore aria-hidden />
                         Restaurer
@@ -321,14 +329,14 @@ export function FolderHeader({ detail, onTabChange }: { detail: FolderDetail; on
                 </div>
             )}
 
-            <InstructionsPanel key={detail.id} detail={detail} />
+            {isClient && <JobForm target={creatingJob ? { client: { clientId: detail.clientId as string, folderId: detail.id, name: detail.name } } : null} onClose={() => setCreatingJob(false)} />}
 
             <AlertDialog open={confirmArchive} onOpenChange={(open) => !archiving && setConfirmArchive(open)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Archiver « {detail.name} » ?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Le dossier quitte la barre latérale. Ses conversations, souvenirs et fichiers sont conservés et tu pourras le restaurer.
+                            Le dossier quitte le menu. Ses conversations, souvenirs et documents sont conservés et tu pourras le restaurer.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -341,12 +349,12 @@ export function FolderHeader({ detail, onTabChange }: { detail: FolderDetail; on
                             }}
                         >
                             {archiving ? <Spinner /> : <Archive aria-hidden />}
-                            Archiver
+                            Archiver le dossier
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </Card>
+        </>
     );
 }
 
@@ -363,9 +371,8 @@ export function PulseDot({ className }: { className?: string }) {
 // Title (inline rename)
 // ============================================
 
-function FolderTitle({ name, editable, lockedHint, onSave }: { name: string; editable: boolean; lockedHint?: string; onSave(name: string): void }) {
+function FolderTitle({ name, editable, onSave }: { name: string; editable: boolean; onSave(name: string): void }) {
     const [editing, setEditing] = useState(false);
-    const titleClass = "text-xl font-bold tracking-tight text-ink sm:text-2xl";
 
     if (editing) {
         return (
@@ -373,7 +380,7 @@ function FolderTitle({ name, editable, lockedHint, onSave }: { name: string; edi
                 initial={name}
                 maxLength={80}
                 label="Nom du dossier"
-                className={cn(titleClass, "-mx-2 mt-0.5 h-9 sm:h-10")}
+                className="-mx-2 h-7 text-lg font-semibold tracking-tight"
                 onSave={(value) => {
                     const next = value.trim().replace(/\s+/g, " ").slice(0, 80);
                     if (next && next !== name) onSave(next);
@@ -385,7 +392,7 @@ function FolderTitle({ name, editable, lockedHint, onSave }: { name: string; edi
 
     if (!editable) {
         return (
-            <h1 className={cn(titleClass, "truncate")} title={lockedHint}>
+            <h1 className={TITLE} title={name}>
                 {name}
             </h1>
         );
@@ -397,7 +404,7 @@ function FolderTitle({ name, editable, lockedHint, onSave }: { name: string; edi
                 type="button"
                 onClick={() => setEditing(true)}
                 className={cn(
-                    titleClass,
+                    TITLE,
                     "group -mx-2 inline-flex max-w-full items-center gap-2 rounded-[10px] px-2 text-left transition-colors duration-150 hover:bg-surface-3",
                     FOCUS_RING,
                 )}
@@ -422,7 +429,7 @@ const nowMs = () => Date.now();
 
 type SaveState = { kind: "idle" } | { kind: "dirty" } | { kind: "saving" } | { kind: "saved"; at: number } | { kind: "error"; message: string };
 
-function InstructionsPanel({ detail }: { detail: FolderDetail }) {
+export function InstructionsPanel({ detail }: { detail: FolderDetail }) {
     const { saveInstructions } = useFolderMutations(detail.id);
     const [open, setOpen] = useState(false);
     const [text, setText] = useState(detail.instructions ?? "");
@@ -504,19 +511,17 @@ function InstructionsPanel({ detail }: { detail: FolderDetail }) {
     const meterText = meter.level === "over" ? "text-danger-ink" : meter.level === "warn" ? "text-warning-ink" : "text-ink-3";
 
     return (
-        <Collapsible open={open} onOpenChange={setOpen} className="border-t border-line-subtle">
+        <Collapsible open={open} onOpenChange={setOpen} className={cn(BOARD_CARD, "overflow-hidden")}>
             <CollapsibleTrigger asChild>
                 <button
                     type="button"
                     className={cn(
-                        "group flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-surface-2 sm:px-6",
+                        "group flex w-full items-center gap-3 p-3.5 text-left transition-colors duration-150 hover:bg-surface-2",
                         FOCUS_RING,
                         "focus-visible:ring-inset focus-visible:ring-offset-0",
                     )}
                 >
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface-2 text-ink-3" aria-hidden>
-                        <ScrollText className="size-4" />
-                    </span>
+                    <IconTile icon={ScrollText} />
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold text-ink">Instructions du dossier</span>
                         <span className="block truncate text-xs text-ink-3">
@@ -531,7 +536,7 @@ function InstructionsPanel({ detail }: { detail: FolderDetail }) {
                 </button>
             </CollapsibleTrigger>
             <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-                <div className="space-y-3 px-5 pb-5 pt-1 sm:px-6">
+                <div className="space-y-3 px-3.5 pb-4 pt-1">
                     <label htmlFor={textareaId} className="sr-only">
                         Instructions du dossier
                     </label>

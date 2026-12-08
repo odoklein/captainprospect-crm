@@ -126,7 +126,7 @@ export function FolderAgentPanel(props: { folderId: string; clientId: string | n
                         {proposals.length > 0 && <CountChip count={proposals.length} tone="primary" />}
                     </TabsTrigger>
                     <TabsTrigger value="jobs">
-                        Tâches
+                        Automatisations
                         {jobs.length > 0 && <CountChip count={jobs.length} />}
                     </TabsTrigger>
                     <TabsTrigger value="runs">Activité</TabsTrigger>

@@ -27,7 +27,7 @@ import {
     type FolderStats,
 } from "./limits";
 import { readableWhere } from "../conversations/rules";
-import type { FolderCard, FolderDetail, VirtualClientFolder } from "../api-contract";
+import type { FolderCard, FolderDetail, FolderMission, VirtualClientFolder } from "../api-contract";
 
 /** A refusal the API can return as-is: French message + HTTP status. */
 export class AssistantAccessError extends Error {
@@ -296,6 +296,13 @@ const FOLDER_CARD_SELECT = {
     lastActivityAt: true,
 } as const;
 
+const toFolderMission = (m: { id: string; name: string; status: string; startDate: Date | null }): FolderMission => ({
+    id: m.id,
+    name: m.name,
+    status: m.status,
+    startDate: m.startDate ? m.startDate.toISOString() : null,
+});
+
 type CountGroup = { key: string | null; count: number };
 const toMap = (rows: CountGroup[]): Map<string, number> =>
     new Map(rows.filter((r): r is { key: string; count: number } => r.key !== null).map((r) => [r.key, r.count]));
@@ -404,14 +411,14 @@ export async function listFolderCards(
             missions: {
                 where: { isActive: true },
                 orderBy: { startDate: "desc" },
-                select: { id: true, name: true, status: true },
+                select: { id: true, name: true, status: true, startDate: true },
             },
         },
     });
     const virtual = (c: (typeof clients)[number], folder: FolderCard | null): VirtualClientFolder => ({
         clientId: c.id,
         name: c.name,
-        missions: c.missions.map((m) => ({ id: m.id, name: m.name, status: m.status })),
+        missions: c.missions.map(toFolderMission),
         folder,
     });
 
@@ -451,7 +458,7 @@ export async function getFolderDetail(folderId: string, viewer: Viewer): Promise
         ? await prisma.mission.findMany({
               where: { clientId: folder.clientId, isActive: true },
               orderBy: { startDate: "desc" },
-              select: { id: true, name: true, status: true },
+              select: { id: true, name: true, status: true, startDate: true },
           })
         : [];
     return {
@@ -460,7 +467,7 @@ export async function getFolderDetail(folderId: string, viewer: Viewer): Promise
         instructionsTokens: instructionsTokens(folder.instructions),
         instructionsMaxTokens: INSTRUCTIONS_MAX_TOKENS,
         starterQuestions: normalizeStarterQuestions(folder.starterQuestions),
-        missions: missions.map((m) => ({ id: m.id, name: m.name, status: m.status })),
+        missions: missions.map(toFolderMission),
         createdAt: folder.createdAt.toISOString(),
         archivedAt: folder.archivedAt ? folder.archivedAt.toISOString() : null,
     };

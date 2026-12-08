@@ -120,9 +120,9 @@ export function JobForm({ target, onClose }: { target: JobFormTarget | null; onC
                                 <ArrowLeft aria-hidden />
                             </Button>
                         )}
-                        <DialogTitle>{editing ? "Modifier la tâche" : playbook ? playbook.label : "Nouvelle tâche"}</DialogTitle>
+                        <DialogTitle>{editing ? "Modifier l’automatisation" : playbook ? playbook.label : "Créer une automatisation"}</DialogTitle>
                     </div>
-                    <DialogDescription>{editing ? editing.playbookLabel : playbook ? "Réglages de la tâche" : "Choisis ce que l’agent doit faire"}</DialogDescription>
+                    <DialogDescription>{editing ? editing.playbookLabel : playbook ? "Réglages de l’automatisation" : "Choisis ce que l’agent doit faire"}</DialogDescription>
                 </DialogHeader>
                 {playbook && target !== null ? (
                     body
@@ -168,7 +168,7 @@ function JobFormBody({
     const submit = async () => {
         const read = readDraft(fields, draft);
         const nextErrors: Record<string, string> = { ...read.errors };
-        if (!name.trim()) nextErrors.__name = "Donne un nom à la tâche.";
+        if (!name.trim()) nextErrors.__name = "Donne un nom à l’automatisation.";
         if (playbook.scope === "client" && !clientId) nextErrors.__client = "Choisis le client concerné.";
         if (!scheduleValid) nextErrors.__schedule = "Planification incomplète.";
         setErrors(nextErrors);
@@ -180,7 +180,7 @@ function JobFormBody({
         try {
             if (job) {
                 await patchJob(job.id, { name: name.trim(), schedule, config });
-                toast.success("Tâche enregistrée", name.trim());
+                toast.success("Automatisation enregistrée", name.trim());
             } else {
                 const client = lockedClient ?? clients.find((c) => c.clientId === clientId) ?? null;
                 await createJob({
@@ -192,7 +192,7 @@ function JobFormBody({
                     enabled,
                     config,
                 });
-                toast.success("Tâche créée", schedule ? describeCron(schedule) : "Lancement manuel");
+                toast.success("Automatisation créée", schedule ? describeCron(schedule) : "Lancement manuel");
             }
             onDone();
         } catch (e) {
@@ -289,7 +289,7 @@ function JobFormBody({
                             <SwitchRow
                                 id="agent-job-enabled"
                                 label="Activer dès maintenant"
-                                description="Désactivée, la tâche reste prête mais ne tourne pas."
+                                description="En pause, l’automatisation reste prête mais ne tourne pas."
                                 checked={enabled}
                                 onChange={setEnabled}
                             />
@@ -323,7 +323,7 @@ function JobFormBody({
                 </Button>
                 <Button type="submit" form={FORM_ID} disabled={saving}>
                     {saving && <Loader2 className="motion-safe:animate-spin" aria-hidden />}
-                    {job ? "Enregistrer" : "Créer la tâche"}
+                    {job ? "Enregistrer" : "Créer l’automatisation"}
                 </Button>
             </DialogFooter>
         </>

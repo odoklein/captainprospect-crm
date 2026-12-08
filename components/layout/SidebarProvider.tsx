@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { usePathname } from "next/navigation";
 
 interface SidebarContextValue {
     isCollapsed: boolean;
@@ -21,6 +22,10 @@ interface SidebarContextValue {
 const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 const SIDEBAR_COLLAPSED_KEY = "cp_sidebar_collapsed";
+// Captain AI has its own side panel, so the menu starts closed there. Its state is
+// remembered apart: opening the chat never folds the menu of the other pages.
+const ASSISTANT_PATH = "/manager/assistant";
+const ASSISTANT_COLLAPSED_KEY = "cp_sidebar_collapsed:assistant";
 
 interface SidebarProviderProps {
     children: React.ReactNode;
@@ -31,7 +36,11 @@ export function SidebarProvider({
     children,
     defaultCollapsed = false,
 }: SidebarProviderProps) {
-    const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
+    const onAssistant = usePathname() === ASSISTANT_PATH;
+    const [pagesCollapsed, setPagesCollapsed] = useState(defaultCollapsed);
+    const [assistantCollapsed, setAssistantCollapsed] = useState(true);
+    const isCollapsed = onAssistant ? assistantCollapsed : pagesCollapsed;
+    const setIsCollapsed = onAssistant ? setAssistantCollapsed : setPagesCollapsed;
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [isHovering, setIsHovering] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
@@ -43,16 +52,21 @@ export function SidebarProvider({
     useEffect(() => {
         const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
         if (stored !== null) {
-            setIsCollapsed(stored === "true");
+            setPagesCollapsed(stored === "true");
+        }
+        const storedAssistant = localStorage.getItem(ASSISTANT_COLLAPSED_KEY);
+        if (storedAssistant !== null) {
+            setAssistantCollapsed(storedAssistant === "true");
         }
         setIsHydrated(true);
     }, []);
 
     useEffect(() => {
         if (isHydrated) {
-            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(isCollapsed));
+            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(pagesCollapsed));
+            localStorage.setItem(ASSISTANT_COLLAPSED_KEY, String(assistantCollapsed));
         }
-    }, [isCollapsed, isHydrated]);
+    }, [pagesCollapsed, assistantCollapsed, isHydrated]);
 
     useEffect(() => {
         const handleResize = () => {
@@ -87,16 +101,16 @@ export function SidebarProvider({
         };
         document.addEventListener("keydown", handleKeyDown);
         return () => document.removeEventListener("keydown", handleKeyDown);
-    }, [isMobileOpen, searchOpen]);
+    }, [isMobileOpen, searchOpen, setIsCollapsed]);
 
     const toggleCollapsed = useCallback(() => {
         setIsCollapsed((prev) => !prev);
         setIsHovering(false);
-    }, []);
+    }, [setIsCollapsed]);
 
     const setCollapsed = useCallback((collapsed: boolean) => {
         setIsCollapsed(collapsed);
-    }, []);
+    }, [setIsCollapsed]);
 
     const openMobile = useCallback(() => {
         setIsMobileOpen(true);

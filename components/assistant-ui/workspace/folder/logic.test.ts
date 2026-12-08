@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import type { ConversationCard, FolderFile, MemoriesResponse, MemoryItem, PinItem } from "@/lib/assistant/api-contract";
+import type { ConversationCard, FolderFile, MemoriesResponse, MemoryItem, PinItem, VirtualClientFolder } from "@/lib/assistant/api-contract";
 import {
     ALL_MISSIONS,
     FILE_STATUS,
@@ -15,6 +15,7 @@ import {
     cleanTitle,
     countLabel,
     estimateTokens,
+    filterClients,
     fileStatusHint,
     filesNeedPolling,
     filesSummary,
@@ -30,6 +31,7 @@ import {
     memoryKindCounts,
     mergeFiles,
     missionIdFromSelect,
+    missionStatus,
     movePin,
     normalizePins,
     pinVisual,
@@ -64,8 +66,8 @@ const mem = (over: Partial<MemoryItem>): MemoryItem => ({
 });
 
 test("agency view hides files, board and agent tabs", () => {
-    assert.deepEqual(visibleTabs(true), ["conversations", "memoire"]);
-    assert.equal(visibleTabs(false).length, 5);
+    assert.deepEqual(visibleTabs(true), ["conversations", "memoire", "historique"]);
+    assert.equal(visibleTabs(false).length, 6);
     assert.equal(resolveTab("fichiers", true), "conversations");
     assert.equal(resolveTab("tableau", false), "tableau");
     assert.equal(resolveTab("nope", false), "conversations");
@@ -271,4 +273,33 @@ test("undoing a pin removal puts it back in place", () => {
     const list = [p("a", 0), p("c", 2)];
     assert.deepEqual(restorePin(list, p("b", 1)).map((x) => x.id), ["a", "b", "c"]);
     assert.deepEqual(restorePin([p("a", 0), p("b", 1)], p("b", 1)).map((x) => x.id), ["a", "b"]);
+});
+
+// ── Clients ─────────────────────────────────────────────────────────────
+
+const client = (name: string, missions: string[] = []): VirtualClientFolder => ({
+    clientId: name,
+    name,
+    folder: null,
+    missions: missions.map((m) => ({ id: m, name: m, status: "ACTIVE", startDate: null })),
+}) as unknown as VirtualClientFolder;
+
+test("filterClients: every word typed, accents ignored, mission names included", () => {
+    const all = [client("ERA Group", ["Prospection Île-de-France"]), client("Énergie Plus"), client("Groupe Martin")];
+    const names = (q: string) => filterClients(all, q).map((c) => c.name);
+    assert.deepEqual(names("  "), ["ERA Group", "Énergie Plus", "Groupe Martin"]);
+    assert.deepEqual(names("energie"), ["Énergie Plus"]);
+    assert.deepEqual(names("group era"), ["ERA Group"]);
+    assert.deepEqual(names("ile-de"), ["ERA Group"]);
+    assert.deepEqual(names("zzz"), []);
+});
+
+test("missionStatus: active first, oldest start, then paused, draft, none", () => {
+    const now = new Date("2026-12-08T10:00:00Z");
+    const m = (status: string, startDate: string | null = null) => ({ id: status + startDate, name: "M", status, startDate }) as Parameters<typeof missionStatus>[0][number];
+    assert.deepEqual(missionStatus([m("ACTIVE", "2026-09-01T08:00:00Z")], now), { label: "Mission active", since: "Depuis le 01/09/2026", live: true });
+    assert.deepEqual(missionStatus([m("ACTIVE", "2026-11-02T08:00:00Z"), m("ACTIVE", "2026-10-05T08:00:00Z")], now), { label: "2 missions actives", since: "Depuis le 05/10/2026", live: true });
+    assert.equal(missionStatus([m("ACTIVE", "2027-01-04T08:00:00Z")], now).since, "Démarre le 04/01/2027");
+    assert.deepEqual(missionStatus([m("COMPLETED"), m("PAUSED")], now), { label: "Mission en pause", since: null, live: false });
+    assert.equal(missionStatus([], now).label, "Aucune mission active");
 });

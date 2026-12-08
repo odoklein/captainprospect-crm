@@ -156,7 +156,7 @@ export function MemoryTab({ folderId, folderName, onOpenConversation }: { folder
                             Supprimés
                         </Label>
                     </div>
-                    <Button size="sm" onClick={() => setAdding(true)}>
+                    <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                         <Plus aria-hidden />
                         Ajouter un souvenir
                     </Button>

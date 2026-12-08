@@ -280,6 +280,25 @@ test("folder instructions are a stable section truncated to budget", async () =>
     assert.equal(blank.folderInstructions, null);
 });
 
+test("mission memory is a stable section, read only inside a folder, and never fails a turn", async () => {
+    const deps: ContextDeps = { ...depsWith([]), missionMemory: async () => "## Mémoire de la mission : ETI" };
+    const pack = await buildContextPack(input({ deps }));
+    assert.deepEqual(pack.systemSections.map((s) => [s.id, s.stable]), [["mission_memory", true]]);
+    const outside = await buildContextPack(input({ ctx: ctx({ folder: null }), deps }));
+    assert.equal(outside.systemSections.length, 0);
+    const failing = await buildContextPack(
+        input({
+            deps: {
+                ...deps,
+                missionMemory: async () => {
+                    throw new Error("db");
+                },
+            },
+        }),
+    );
+    assert.deepEqual(failing.debug.degraded, ["mission_memory"]);
+});
+
 test("default budgets match the plan", () => {
     assert.deepEqual(DEFAULT_BUDGETS, { instructions: 600, memories: 800, summary: 500, fileHits: 1500, fileIndex: 150, priorEvidence: 400 });
 });

@@ -12,6 +12,8 @@
  * lists with `degraded: true` instead of failing.
  */
 
+import type { MemoryChange, MemorySectionId } from "./mission-memory/logic";
+
 // ============================================
 // Paths
 // ============================================
@@ -24,6 +26,7 @@ export const ASSISTANT_API = {
     folderFile: (folderId: string, fileId: string) => `/api/manager/assistant/folders/${folderId}/files/${fileId}`,
     folderFileReindex: (folderId: string, fileId: string) => `/api/manager/assistant/folders/${folderId}/files/${fileId}/reindex`,
     folderIndexProject: (id: string) => `/api/manager/assistant/folders/${id}/files/index-project`,
+    folderChanges: (id: string) => `/api/manager/assistant/folders/${id}/changes`,
     folderPins: (id: string) => `/api/manager/assistant/folders/${id}/pins`,
     pin: (folderId: string, pinId: string) => `/api/manager/assistant/folders/${folderId}/pins/${pinId}`,
     pinRefresh: (folderId: string, pinId: string) => `/api/manager/assistant/folders/${folderId}/pins/${pinId}/refresh`,
@@ -86,6 +89,13 @@ export interface Page<T> {
 
 export type FolderKind = "CLIENT" | "GENERAL";
 
+export interface FolderMission {
+    id: string;
+    name: string;
+    status: string;
+    startDate: IsoDate | null;
+}
+
 export interface FolderCounts {
     conversations: number;
     memories: number;
@@ -112,7 +122,7 @@ export interface FolderCard {
 export interface VirtualClientFolder {
     clientId: string;
     name: string;
-    missions: Array<{ id: string; name: string; status: string }>;
+    missions: FolderMission[];
     folder: FolderCard | null;
 }
 
@@ -129,7 +139,7 @@ export interface FolderDetail extends FolderCard {
     instructionsTokens: number;
     instructionsMaxTokens: number;
     starterQuestions: string[];
-    missions: Array<{ id: string; name: string; status: string }>;
+    missions: FolderMission[];
     createdAt: IsoDate;
     archivedAt: IsoDate | null;
 }
@@ -297,6 +307,29 @@ export interface PatchMemoryBody {
     content?: string;
     kind?: MemoryKind;
     pinned?: boolean;
+}
+
+// ============================================
+// Versioned mission memory (CLIENT folders)
+// ============================================
+
+/** GET folders/[id]/changes: every version of every card, oldest first per card. */
+export interface FolderChangesResponse {
+    items: MemoryChange[];
+    /** What the mission and its campaign already say, to start an empty card from. */
+    suggestions: Partial<Record<MemorySectionId, string>>;
+    degraded?: boolean;
+}
+
+export interface CreateFolderChangeBody {
+    section: MemorySectionId;
+    /** The whole card as it reads from this version on. */
+    content: string;
+    note?: string | null;
+    /** "yyyy-MM-dd" */
+    effectiveOn: string;
+    /** Version the manager was reading (0 = none): refused when it is no longer the last one. */
+    baseVersion: number;
 }
 
 // ============================================

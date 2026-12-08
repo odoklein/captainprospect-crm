@@ -53,6 +53,8 @@ export interface ThreadHeaderProps {
     leading?: ReactNode;
     trailing?: ReactNode;
     compact?: boolean;
+    /** The folder is already named above: the title alone. */
+    hideFolder?: boolean;
     forking?: boolean;
     /** The PDF of the whole conversation is being made. */
     exportingPdf?: boolean;
@@ -74,6 +76,7 @@ export function ThreadHeader({
     leading,
     trailing,
     compact,
+    hideFolder,
     forking,
     exportingPdf,
     onOpenFolder,
@@ -125,10 +128,10 @@ export function ThreadHeader({
 
     return (
         <>
-            <header className={cn("flex shrink-0 items-center gap-1.5 border-b border-line-subtle bg-surface/90 backdrop-blur-sm", compact ? "h-11 px-2" : "h-14 px-3 sm:px-4")}>
+            <header className={cn("flex shrink-0 items-center gap-1.5 border-b border-line-subtle bg-surface/90 backdrop-blur-sm", compact ? "h-11 px-2" : hideFolder ? "h-11 px-2 sm:px-4" : "h-14 px-3 sm:px-4")}>
                 {leading}
                 <nav aria-label="Fil d’Ariane" className="flex min-w-0 flex-1 items-center gap-1 text-[13.5px]">
-                    {!compact && (
+                    {!compact && !hideFolder && (
                         <>
                             <Button
                                 type="button"

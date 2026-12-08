@@ -148,7 +148,7 @@ export function AgentHome() {
                             )}
                         </TabsTrigger>
                         <TabsTrigger value="rapports">Rapports</TabsTrigger>
-                        <TabsTrigger value="reglages">Réglages</TabsTrigger>
+                        <TabsTrigger value="reglages">Automatisations</TabsTrigger>
                     </TabsList>
                 </div>
 

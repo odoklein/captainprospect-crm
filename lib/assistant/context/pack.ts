@@ -33,6 +33,9 @@ export interface ContextBudgets {
     priorEvidence: number;
 }
 
+/** The versions in effect of the five mission cards. */
+export const MISSION_MEMORY_BUDGET = 1600;
+
 export const DEFAULT_BUDGETS: ContextBudgets = {
     instructions: 600,
     memories: 800,
@@ -65,6 +68,8 @@ export interface ContextDeps {
     memories: (q: { folderId: string | null; userId: string }) => Promise<MemoryCandidate[]>;
     /** Optional: the folder files reader (lib/assistant/files/search.ts via ./prisma.ts). */
     files?: (q: { folderId: string; question: string; limit: number; attachedFileIds?: string[] }) => Promise<FileHit[]>;
+    /** Optional: the client's versioned mission memory, already rendered; "" when there is none. */
+    missionMemory?: (q: { folderId: string }) => Promise<string>;
 }
 
 export interface ContextPackInput {
@@ -88,7 +93,7 @@ export interface ContextPackInput {
     deps?: ContextDeps;
 }
 
-export type ContextSectionId = "folder_instructions" | "memory" | "user_prefs" | "summary" | "attachments" | "files" | "prior_evidence";
+export type ContextSectionId = "folder_instructions" | "mission_memory" | "memory" | "user_prefs" | "summary" | "attachments" | "files" | "prior_evidence";
 
 /** One file attached to the message, after the chat route tried to make it readable. */
 export interface AttachmentView {
@@ -222,6 +227,20 @@ export async function buildContextPack(input: ContextPackInput): Promise<Context
         const s = section("folder_instructions", `Consignes du dossier « ${folderName} »`, renderFolderInstructionsBlock(folderName, text), true);
         systemSections.push(s);
         tokens.folder_instructions = s.tokens;
+    }
+
+    // Mission memory: the version of each card in effect today. Stable: it changes
+    // when a manager saves a version, or on the day a planned one starts.
+    if (deps.missionMemory && folderId) {
+        const reader = deps.missionMemory;
+        const raw = (await guarded("mission_memory", degraded, () => reader({ folderId }), "")).trim();
+        if (raw) {
+            const text = truncateToTokens(raw, MISSION_MEMORY_BUDGET);
+            dropped.mission_memory = text === raw ? 0 : 1;
+            const s = section("mission_memory", "Mémoire de la mission", text, true);
+            systemSections.push(s);
+            tokens.mission_memory = s.tokens;
+        }
     }
 
     // Memory: one stable block for the three layers, selected within budget

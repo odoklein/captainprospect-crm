@@ -10,7 +10,7 @@
  * secrets) never leaks from one thread to the next.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useDropzone } from "react-dropzone";
 import { useSession } from "next-auth/react";
 import { ArrowRight, MessageSquareOff, Upload } from "@/components/icons";
@@ -96,6 +96,13 @@ export interface ThreadProps {
     trailing?: ReactNode;
     compact?: boolean;
     isMac?: boolean;
+    /** Under a folder header: no breadcrumb, and no thread header before the first question. */
+    embedded?: boolean;
+    /** Replaces the default welcome of an empty thread; `ask` sends a question. */
+    renderEmpty?: (ask: (question: string) => void) => ReactNode;
+    placeholder?: string;
+    /** To put the cursor in the message box from outside. */
+    composerHandle?: RefObject<ComposerHandle | null>;
 }
 
 interface ExecuteResult {
@@ -124,6 +131,10 @@ export function Thread({
     trailing,
     compact,
     isMac,
+    embedded,
+    renderEmpty,
+    placeholder,
+    composerHandle,
 }: ThreadProps) {
     const toast = useToast();
     const actions = useThreadActions();
@@ -131,7 +142,8 @@ export function Thread({
     const firstName = session?.user?.name?.split(" ")[0] ?? null;
 
     const { data: thread, error, isLoading, hadCache } = useThread(conversationId);
-    const composerRef = useRef<ComposerHandle>(null);
+    const ownComposerRef = useRef<ComposerHandle>(null);
+    const composerRef = composerHandle ?? ownComposerRef;
 
     // Reopened from the cache: bring it up to date in the background.
     const sendingFor = stream.sendingFor;
@@ -465,7 +477,7 @@ export function Thread({
     };
 
     const starters = folderKind === "CLIENT" ? CLIENT_STARTERS : folderKind === "GENERAL" ? GENERAL_STARTERS : AGENCY_STARTERS;
-    const emptyState = (
+    const emptyState = renderEmpty && canWrite ? renderEmpty((question) => void handleSubmit({ text: question, deep: false })) : (
         <div className={cn("mx-auto w-full max-w-xl text-center", compact ? "mt-6" : "mt-[8vh] md:mt-[12vh]")}>
             <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-accent-soft-ink shadow-2xs motion-safe:animate-ds-pop">
                 <AiMark className="size-6" aria-hidden />
@@ -510,6 +522,7 @@ export function Thread({
                     leading={leading}
                     trailing={trailing}
                     compact={compact}
+                    hideFolder={embedded}
                     onRename={() => {}}
                     onTogglePin={() => {}}
                     onToggleVisibility={() => {}}
@@ -536,7 +549,7 @@ export function Thread({
     return (
         <div {...getRootProps({ className: "relative flex h-full min-h-0 w-full overflow-hidden outline-none" })}>
             <section className="flex min-w-0 flex-1 flex-col bg-surface" aria-label={conversation?.title || "Nouvelle conversation"}>
-                <ThreadHeader
+                {!(embedded && conversationId === null) && <ThreadHeader
                     conversation={conversation}
                     draftFolder={draft ? { id: draft.folderId, name: draft.folderName, kind: draft.folderKind } : null}
                     canWrite={canWrite}
@@ -544,6 +557,7 @@ export function Thread({
                     leading={leading}
                     trailing={trailing}
                     compact={compact}
+                    hideFolder={embedded}
                     forking={forking}
                     exportingPdf={conversationId !== null && pdf.busyKey === conversationId}
                     onExportPdf={conversationId && messages.length > 0 ? () => void pdf.exportPdf(conversationId) : undefined}
@@ -564,7 +578,7 @@ export function Thread({
                     }
                     onDelete={onDelete}
                     onFork={() => void onFork()}
-                />
+                />}
 
                 <MessageList
                     conversationId={conversationId}
@@ -605,10 +619,9 @@ export function Thread({
                         attachments={attachments}
                         attachDisabledReason={attachDisabledReason}
                         folderId={folderId && !folderId.startsWith("tmp-") ? folderId : null}
-                        placeholder={folderKind === "AGENCY" ? "Demandez à Captain AI…" : `Demandez à Captain AI sur ${folderName}…`}
+                        placeholder={placeholder ?? (folderKind === "AGENCY" ? "Demandez à Captain AI…" : `Demandez à Captain AI sur ${folderName}…`)}
                         compact={compact}
                         autoFocus={!compact}
-                        isMac={isMac}
                     />
                 )}
             </section>

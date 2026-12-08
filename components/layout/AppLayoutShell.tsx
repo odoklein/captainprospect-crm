@@ -247,7 +247,8 @@ function InnerLayout({
     // columns to the space it gets, so it must get all of it.
     const isPlanningBoard =
         pathname === "/manager/planning" || pathname === "/sdr/planning";
-    // The assistant is a chat app: history rail + thread + pinned composer.
+    // The assistant is a chat app: history rail + thread + pinned composer. It keeps the
+    // sidebar (closed by default, see SidebarProvider) but no top bar: the chat gets the height.
     const isAssistantChat = pathname === "/manager/assistant";
     // A list, its form and the import. « Numéros » and « Sourcing » are documents, they scroll with the page.
     const isListPage = /^\/manager\/lists\/(?!sourcing$)[^/]+(\/edit)?$/.test(pathname);
@@ -301,7 +302,7 @@ function InnerLayout({
                     }
                 />
             ) : (
-                !isAssistantChat && <GlobalSidebar navigation={navigation} />
+                <GlobalSidebar navigation={navigation} />
             )}
 
             <main
@@ -312,7 +313,7 @@ function InnerLayout({
                     // Hovering a collapsed sidebar only peeks it over the page
                     // (it has its own shadow for that): pushing the page aside
                     // on every pass of the pointer reflowed the whole screen.
-                    sdrShell ? (railOpen ? "cp-main-rail-open" : "cp-main-rail") : !isAssistantChat && (isCollapsed ? "cp-main-collapsed" : "cp-main-expanded"),
+                    sdrShell ? (railOpen ? "cp-main-rail-open" : "cp-main-rail") : isCollapsed ? "cp-main-collapsed" : "cp-main-expanded",
                     // Full-height SDR pages scroll inside their own panes, never the frame.
                     sdrShell && pathname === "/sdr/action" && "cp-main-fill"
                 )}
@@ -378,7 +379,7 @@ function InnerLayout({
                     // SDR shell: no fixed height. <main> is a fixed-height flex column, so flex-1 takes
                     // exactly what the call island spacer and the section tabs leave: a computed height
                     // here overflowed by the spacer's 56 px and let the page scroll into blank space.
-                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={sdrShell ? undefined : { height: isAssistantChat ? '100dvh' : 'calc(100dvh - var(--cp-topbar-h) - var(--softphone-dock-h, 0px))' }}>
+                    <div className="flex-1 overflow-hidden flex flex-col min-h-0" style={sdrShell ? undefined : { height: isAssistantChat ? 'calc(100dvh - var(--softphone-dock-h, 0px))' : 'calc(100dvh - var(--cp-topbar-h) - var(--softphone-dock-h, 0px))' }}>
 
                         {sdrChildren}
                     </div>

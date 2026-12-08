@@ -1,23 +1,21 @@
 "use client";
 
 /**
- * Conversations tab: the « Nouvelle conversation » composer (mission picker
- * for CLIENT folders), starter questions, and the folder's threads (search,
- * infinite scroll, row menu: Ouvrir, Renommer, Épingler, Exporter en PDF).
+ * Historique: the folder's conversations, latest first (search, infinite scroll,
+ * row menu: Ouvrir, Renommer, Épingler, Exporter en PDF).
  */
 
-import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUp, ArrowUpRight, Download, Lock, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, Search, SquarePen, Users, X } from "@/components/icons";
-import type { ConversationCard, FolderDetail } from "@/lib/assistant/api-contract";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Download, Lock, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, Search, SquarePen, Users, X } from "@/components/icons";
+import type { ConversationCard } from "@/lib/assistant/api-contract";
 import { useFolderConversations } from "@/lib/assistant/client/folder-hooks";
 import { useThreadActions } from "@/lib/assistant/client/thread-hooks";
 import { downloadConversationPdf } from "@/lib/assistant/client/export";
-import { ALL_MISSIONS, cleanTitle, initialsOf, missionIdFromSelect, starterQuestions } from "@/lib/assistant/client/folder-logic";
+import { cleanTitle, initialsOf } from "@/lib/assistant/client/folder-logic";
 import { relativeTime } from "@/components/accueil/AccueilUI";
 import { Avatar, AvatarFallback } from "@/components/ui/shadcn/avatar";
 import { Badge } from "@/components/ui/shadcn/badge";
 import { Button } from "@/components/ui/shadcn/button";
-import { Card } from "@/components/ui/shadcn/card";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -26,203 +24,23 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/shadcn/dropdown-menu";
 import { Input } from "@/components/ui/shadcn/input";
-import { Kbd } from "@/components/ui/shadcn/kbd";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/shadcn/select";
 import { Skeleton } from "@/components/ui/shadcn/skeleton";
-import { Textarea } from "@/components/ui/shadcn/textarea";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { useToast } from "@/components/ui/Toast";
 import { AiMark } from "@/components/ui/AiMark";
 import { cn } from "@/lib/utils";
-import { DegradedNotice, ENTER, EmptyState, ErrorState, InlineTitleInput, SectionTitle, Spinner, stagger } from "./parts";
+import { DegradedNotice, ENTER, EmptyState, ErrorState, InlineTitleInput, Spinner, stagger } from "./parts";
 
-type StartOpts = { folderId: string | null; clientId?: string | null; missionId?: string | null; firstMessage?: string };
-
-export function ConversationsTab({
-    folderId,
-    detail,
-    onOpenConversation,
-    onStartConversation,
-}: {
-    folderId: string | null;
-    detail: FolderDetail | null;
-    onOpenConversation(id: string): void;
-    onStartConversation(opts: StartOpts): void;
-}) {
-    const isClient = detail?.kind === "CLIENT";
-    const missions = isClient ? (detail?.missions ?? []) : [];
-    const [mission, setMission] = useState<string>(ALL_MISSIONS);
+export function HistoryTab({ folderId, onOpenConversation, onNewConversation }: { folderId: string | null; onOpenConversation(id: string): void; onNewConversation(): void }) {
     const [q, setQ] = useState("");
     const [debounced, setDebounced] = useState("");
-    const composerRef = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
         const id = setTimeout(() => setDebounced(q), 250);
         return () => clearTimeout(id);
     }, [q]);
 
-    const start = (firstMessage?: string) =>
-        onStartConversation({
-            folderId,
-            clientId: detail?.clientId ?? null,
-            missionId: isClient ? missionIdFromSelect(mission) : null,
-            firstMessage: firstMessage?.trim() || undefined,
-        });
-
-    const starters = starterQuestions(folderId === null ? "AGENCY" : (detail?.kind ?? "GENERAL"), detail?.starterQuestions);
-
-    return (
-        <div className="@container space-y-8">
-            <Composer
-                textareaRef={composerRef}
-                placeholder={
-                    folderId === null
-                        ? "Pose une question sur l'agence…"
-                        : isClient
-                          ? `Pose une question sur ${detail?.name ?? "ce client"}…`
-                          : `Pose une question dans « ${detail?.name ?? "ce dossier"} »…`
-                }
-                missions={missions}
-                mission={mission}
-                onMissionChange={setMission}
-                onSend={(text) => start(text)}
-            />
-
-            <section aria-labelledby="starters-title" className="space-y-3">
-                <SectionTitle id="starters-title">
-                    <AiMark className="size-3.5 text-accent-600" aria-hidden />
-                    Pour commencer
-                </SectionTitle>
-                <div className="grid gap-2.5 @lg:grid-cols-2 @4xl:grid-cols-4">
-                    {starters.map((s, i) => (
-                        <button
-                            key={s}
-                            type="button"
-                            onClick={() => start(s)}
-                            style={stagger(i)}
-                            className={cn(
-                                "group flex min-h-[76px] items-start gap-3 rounded-panel border border-line bg-surface p-3.5 text-left shadow-2xs",
-                                "transition-[border-color,box-shadow,transform] duration-200 ease-snappy hover:-translate-y-px hover:border-line-strong hover:shadow-raised active:translate-y-0",
-                                "motion-reduce:hover:translate-y-0",
-                                ENTER,
-                                FOCUS_RING,
-                            )}
-                        >
-                            <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg border border-accent-200 bg-accent-soft text-accent-soft-ink" aria-hidden>
-                                <MessageSquare className="size-3.5" />
-                            </span>
-                            <span className="flex-1 text-[13px] font-medium leading-snug text-ink-2 transition-colors group-hover:text-ink">{s}</span>
-                            <ArrowUpRight
-                                className="mt-0.5 size-3.5 shrink-0 text-ink-4 opacity-0 transition-[opacity,transform] duration-200 ease-snappy group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 group-focus-visible:opacity-100"
-                                aria-hidden
-                            />
-                        </button>
-                    ))}
-                </div>
-            </section>
-
-            <ConversationList
-                folderId={folderId}
-                q={debounced}
-                rawQ={q}
-                onQChange={setQ}
-                onOpen={onOpenConversation}
-                onStart={() => composerRef.current?.focus()}
-            />
-        </div>
-    );
-}
-
-// ============================================
-// Composer
-// ============================================
-
-function Composer({
-    textareaRef,
-    placeholder,
-    missions,
-    mission,
-    onMissionChange,
-    onSend,
-}: {
-    textareaRef: React.RefObject<HTMLTextAreaElement | null>;
-    placeholder: string;
-    missions: Array<{ id: string; name: string }>;
-    mission: string;
-    onMissionChange(id: string): void;
-    onSend(text: string): void;
-}) {
-    const [text, setText] = useState("");
-    const id = useId();
-
-    const send = () => {
-        const value = text.trim();
-        if (!value) {
-            textareaRef.current?.focus();
-            return;
-        }
-        onSend(value);
-        setText("");
-    };
-
-    return (
-        <Card
-            role="group"
-            aria-label="Nouvelle conversation"
-            className={cn(
-                "gap-0 p-2 transition-[border-color,box-shadow] duration-200 ease-snappy",
-                "focus-within:border-primary-400 focus-within:shadow-raised focus-within:ring-4 focus-within:ring-primary-500/10",
-            )}
-        >
-            <label htmlFor={id} className="sr-only">
-                Nouvelle conversation
-            </label>
-            <Textarea
-                id={id}
-                ref={textareaRef}
-                rows={2}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        send();
-                    }
-                }}
-                placeholder={placeholder}
-                className="max-h-[200px] min-h-[60px] border-0 bg-transparent px-3 py-2.5 text-[15px] shadow-none hover:border-0 focus-visible:ring-0"
-            />
-            <div className="flex flex-wrap items-center gap-2 px-1.5 pb-0.5 pt-1">
-                {missions.length > 0 ? (
-                    <Select value={mission} onValueChange={onMissionChange}>
-                        <SelectTrigger size="sm" aria-label="Mission" className="max-w-full min-w-0 sm:w-60">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={ALL_MISSIONS}>Toutes les missions</SelectItem>
-                            {missions.map((m) => (
-                                <SelectItem key={m.id} value={m.id}>
-                                    {m.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                ) : (
-                    <span className="inline-flex items-center gap-1.5 px-1.5 text-xs font-medium text-ink-3">
-                        <SquarePen className="size-3.5 text-ink-4" aria-hidden />
-                        Nouvelle conversation
-                    </span>
-                )}
-                <span className="ml-auto hidden items-center gap-1 text-xs text-ink-4 sm:inline-flex">
-                    <Kbd>Entrée</Kbd> envoyer · <Kbd>Maj</Kbd>
-                    <Kbd>Entrée</Kbd> ligne
-                </span>
-                <Button size="icon" onClick={send} disabled={!text.trim()} aria-label="Envoyer" className="ml-auto sm:ml-0">
-                    <ArrowUp aria-hidden />
-                </Button>
-            </div>
-        </Card>
-    );
+    return <ConversationList folderId={folderId} q={debounced} rawQ={q} onQChange={setQ} onOpen={onOpenConversation} onStart={onNewConversation} />;
 }
 
 // ============================================
@@ -282,7 +100,9 @@ function ConversationList({
     return (
         <section aria-labelledby="threads-title" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <SectionTitle id="threads-title">{folderId === null ? "Conversations de l'agence" : "Conversations du dossier"}</SectionTitle>
+                <h2 id="threads-title" className="text-base font-semibold tracking-tight text-ink">
+                    Conversations
+                </h2>
                 <div className="relative w-full sm:w-72">
                     {typing ? (
                         <Spinner className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-4" />
@@ -299,9 +119,9 @@ function ConversationList({
                                 onQChange("");
                             }
                         }}
-                        placeholder="Rechercher dans le dossier"
+                        placeholder="Rechercher une conversation…"
                         aria-label="Rechercher une conversation"
-                        className="h-8 rounded-[10px] pl-8 pr-8 text-[13px] [&::-webkit-search-cancel-button]:hidden"
+                        className="h-9 pl-8 pr-8 text-base sm:text-[13px] [&::-webkit-search-cancel-button]:hidden"
                     />
                     {rawQ && (
                         <Button
@@ -346,7 +166,7 @@ function ConversationList({
                         action={
                             <Button variant="outline" size="sm" onClick={onStart}>
                                 <SquarePen aria-hidden />
-                                Démarrer une conversation
+                                Poser une question
                             </Button>
                         }
                     />

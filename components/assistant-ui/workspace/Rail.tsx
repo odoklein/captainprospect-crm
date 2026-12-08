@@ -1,25 +1,22 @@
 "use client";
 
 /**
- * The workspace rail: brand + new chat, search (opens the command palette),
- * then Vue agence, Agent, and the « Épinglés », « Récentes », « Dossiers »
- * and « Clients » sections, with today's cost at the bottom.
+ * The workspace rail: new conversation, search (opens the command palette), the
+ * three spaces (Vue agence, Clients, Automatisations), then pinned and recent
+ * conversations and the folders, with the settings and today's cost at the bottom.
  *
  * Sections fold (Collapsible) and remember it; conversation rows carry a
  * hover menu (rename, pin, share, move, PDF, delete); one indicator slides
  * under the active entry. Folded on desktop, the rail is a strip of icons
- * with tooltips; on mobile it lives in a left Sheet (the workspace's).
+ * with tooltips; on mobile it lives in a left drawer (the workspace's).
  */
 
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import {
-    ArrowDownAZ,
     Bot,
-    Building2,
     ChevronRight,
-    Clock3,
     FileDown,
     Folder,
     FolderInput,
@@ -27,6 +24,7 @@ import {
     Globe2,
     Loader2,
     Lock,
+    Menu,
     MessageSquare,
     MoreHorizontal,
     PanelLeftClose,
@@ -36,15 +34,17 @@ import {
     PinOff,
     Plus,
     Search,
+    Settings,
     SquarePen,
     Trash2,
     Users,
 } from "@/components/icons";
-import { ASSISTANT_API, type ConversationCard, type ConversationsResponse, type FolderCard, type VirtualClientFolder } from "@/lib/assistant/api-contract";
+import { ASSISTANT_API, type ConversationCard, type ConversationsResponse, type FolderCard } from "@/lib/assistant/api-contract";
 import { apiGet } from "@/lib/assistant/client/fetcher";
 import { useAgentOverview, useFolders, useThreadActions, useUsage } from "@/lib/assistant/client/thread-hooks";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
+import { useSidebar } from "@/components/layout/SidebarProvider";
 import { AiMark } from "@/components/ui/AiMark";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/shadcn/button";
@@ -61,7 +61,7 @@ import { ScrollArea } from "@/components/ui/shadcn/scroll-area";
 import { Skeleton } from "@/components/ui/shadcn/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/shadcn/tooltip";
 import { DeleteConversationDialog, MoveConversationDialog } from "./thread/ConversationDialogs";
-import { formatEuros, sortClients, type ClientSort } from "./thread/model";
+import { formatEuros } from "./thread/model";
 import { usePdfExport } from "./thread/usePdfExport";
 
 // ============================================
@@ -122,9 +122,12 @@ export function useLocalStorageState<T>(key: string, fallback: T): [T, (next: T)
 // Pieces
 // ============================================
 
-type SectionId = "pinned" | "recent" | "folders" | "clients";
-const SECTIONS_DEFAULT: Record<SectionId, boolean> = { pinned: true, recent: true, folders: true, clients: true };
-const CLIENTS_PREVIEW = 8;
+/** The part of Captain AI on screen. */
+export type RailSpace = "agency" | "clients" | "automatisations" | `folder:${string}`;
+
+type SectionId = "pinned" | "recent" | "folders";
+const SECTIONS_DEFAULT: Record<SectionId, boolean> = { pinned: true, recent: true, folders: true };
+const SETTINGS_PATH = "/manager/settings";
 const RECENT_KEY = `${ASSISTANT_API.conversations}?limit=12`;
 
 const ROW = "group/item relative z-10 flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] transition-[background-color,color] duration-200 ease-snappy";
@@ -206,10 +209,10 @@ function Section({
                         <button
                             id={`rail-section-${id}`}
                             type="button"
-                            className={cn("flex min-w-0 flex-1 items-center gap-1 rounded-md text-[11px] font-semibold uppercase tracking-wider text-ink-4 transition-colors hover:text-ink-2", FOCUS_RING)}
+                            className={cn("flex min-w-0 flex-1 items-center gap-1 rounded-md text-xs font-medium text-ink-3 transition-colors hover:text-ink", FOCUS_RING)}
                         >
                             <span className="truncate">{label}</span>
-                            {count !== undefined && count > 0 && <span className="font-medium normal-case tracking-normal tabular-nums">{count}</span>}
+                            {count !== undefined && count > 0 && <span className="tabular-nums">{count}</span>}
                             <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-200 ease-snappy", open && "rotate-90")} aria-hidden />
                         </button>
                     </CollapsibleTrigger>
@@ -398,13 +401,19 @@ function ConversationRow({
 // Rail
 // ============================================
 
-export interface RailProps {
-    /** `agency`, `folder:<id>` or `conv:<id>`. */
-    activeKey: string;
+interface RailNavProps {
+    space: RailSpace;
     isMac: boolean;
     onNewChat: () => void;
     onOpenSearch: () => void;
     onOpenFolder: (folderId: string | null) => void;
+    onOpenClients: () => void;
+    onOpenAutomations: () => void;
+}
+
+export interface RailProps extends RailNavProps {
+    /** The thread on screen: its row is the active one when the rail lists it, its space otherwise. */
+    conversationId: string | null;
     onOpenConversation: (id: string) => void;
     onCollapse: () => void;
     /** A conversation was deleted from the rail (the host leaves it if it is open). */
@@ -413,7 +422,21 @@ export interface RailProps {
     mobile?: boolean;
 }
 
-export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSearch, onOpenFolder, onOpenConversation, onCollapse, onConversationDeleted, mobile }: RailProps) {
+export const Rail = memo(function Rail({
+    space,
+    conversationId,
+    isMac,
+    onNewChat,
+    onOpenSearch,
+    onOpenFolder,
+    onOpenClients,
+    onOpenAutomations,
+    onOpenConversation,
+    onCollapse,
+    onConversationDeleted,
+    mobile,
+}: RailProps) {
+    const { openMobile: openCrmMenu } = useSidebar();
     const toast = useToast();
     const actions = useThreadActions();
     const pdf = usePdfExport();
@@ -423,18 +446,14 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
     const { data: overview, error: overviewError } = useAgentOverview();
 
     const [sections, setSections] = useLocalStorageState<Record<SectionId, boolean>>("captain-ai:rail:sections", SECTIONS_DEFAULT);
-    const [clientSort, setClientSort] = useLocalStorageState<ClientSort>("captain-ai:rail:client-sort", "alpha");
-    const [showAllClients, setShowAllClients] = useState(false);
     const [creating, setCreating] = useState(false);
     const [newName, setNewName] = useState("");
-    const [ensuring, setEnsuring] = useState<string | null>(null);
     const [dialog, setDialog] = useState<RowDialog>(null);
 
     const toggleSection = useCallback((id: SectionId) => setSections({ ...SECTIONS_DEFAULT, ...sections, [id]: !(sections[id] ?? true) }), [sections, setSections]);
     const isOpen = (id: SectionId) => sections[id] ?? true;
 
-    const clients = useMemo(() => sortClients(data?.clients ?? [], clientSort), [data?.clients, clientSort]);
-    const visibleClients = showAllClients ? clients : clients.slice(0, CLIENTS_PREVIEW);
+    const clientCount = data?.clients.length ?? 0;
     const pinned = useMemo(() => data?.pinnedConversations ?? [], [data?.pinnedConversations]);
     const general = useMemo(() => data?.general ?? [], [data?.general]);
     const pinnedIds = useMemo(() => new Set(pinned.map((c) => c.id)), [pinned]);
@@ -442,7 +461,9 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
     const recent = useMemo(() => (recentPage?.items ?? []).filter((c) => !pinnedIds.has(c.id)).slice(0, 8), [recentPage, pinnedIds]);
     const clientFolderIds = useMemo(() => new Set((data?.clients ?? []).map((c) => c.folder?.id).filter((id): id is string => !!id)), [data?.clients]);
 
-    const agentCount = overview && !overviewError ? overview.counts.pendingProposals + overview.counts.critical : 0;
+    const agentCount = overview && !overviewError ? overview.counts.openFindings + overview.counts.pendingProposals : 0;
+    const listed = conversationId !== null && (pinnedIds.has(conversationId) || recent.some((c) => c.id === conversationId));
+    const activeKey = listed ? `conv:${conversationId}` : space;
 
     // ---- Sliding indicator ----------------------------------------------------------
     const contentRef = useRef<HTMLDivElement>(null);
@@ -477,25 +498,9 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
         const observer = new ResizeObserver(place);
         observer.observe(content);
         return () => observer.disconnect();
-    }, [activeKey, data, recentPage, sections, clientSort, showAllClients]);
+    }, [activeKey, data, recentPage, sections]);
 
     // ---- Actions ----------------------------------------------------------------------
-
-    const openClient = async (vc: VirtualClientFolder) => {
-        if (vc.folder) {
-            onOpenFolder(vc.folder.id);
-            return;
-        }
-        setEnsuring(vc.clientId);
-        try {
-            const folder = await actions.ensureClientFolder(vc.clientId);
-            onOpenFolder(folder.id);
-        } catch (e) {
-            toast.error(`Impossible d’ouvrir ${vc.name}`, e instanceof Error ? e.message : undefined);
-        } finally {
-            setEnsuring(null);
-        }
-    };
 
     // Enter, Échap and blur can all end one creation: only the first one counts.
     const createDoneRef = useRef(false);
@@ -557,27 +562,11 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
 
     return (
         <div className="flex h-full min-h-0 w-full flex-col bg-surface-2">
-            {/* Brand + new chat */}
             <div className="flex h-14 shrink-0 items-center gap-1 px-3">
                 <span className="mr-1 flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent-600 text-accent-fg shadow-2xs">
                     <AiMark className="size-4" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-display text-[15px] font-semibold tracking-tight text-ink">Captain AI</span>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon-sm" onClick={onNewChat} aria-label="Nouvelle conversation" aria-keyshortcuts={isMac ? "Meta+Shift+O" : "Control+Shift+O"}>
-                            <SquarePen aria-hidden />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="flex items-center gap-2">
-                        Nouvelle conversation
-                        <span className="flex gap-0.5">
-                            <Kbd>{mod}</Kbd>
-                            <Kbd>⇧</Kbd>
-                            <Kbd>O</Kbd>
-                        </span>
-                    </TooltipContent>
-                </Tooltip>
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Button type="button" variant="ghost" size="icon-sm" onClick={onCollapse} aria-label={mobile ? "Fermer le panneau" : "Replier le panneau"}>
@@ -588,20 +577,30 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
                 </Tooltip>
             </div>
 
-            {/* Search → palette */}
-            <div className="shrink-0 px-3 pb-2">
+            <div className="shrink-0 space-y-2 px-3 pb-3">
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={onNewChat}
+                    aria-keyshortcuts={isMac ? "Meta+Shift+O" : "Control+Shift+O"}
+                    title={`Nouvelle conversation (${isMac ? "⌘⇧O" : "Ctrl+Maj+O"})`}
+                    className="w-full"
+                >
+                    <Plus aria-hidden />
+                    Nouvelle conversation
+                </Button>
                 <button
                     type="button"
                     onClick={onOpenSearch}
                     aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
                     className={cn(
-                        "flex h-9 w-full items-center gap-2 rounded-xl border border-line bg-surface px-2.5 text-[13px] text-ink-4 shadow-2xs",
-                        "transition-[border-color,color] duration-200 ease-snappy hover:border-line-strong hover:text-ink-3",
+                        "flex h-9 w-full items-center gap-2 rounded-control bg-surface-3/70 px-2.5 text-[13px] text-ink-3",
+                        "transition-colors duration-200 ease-snappy hover:bg-surface-3 hover:text-ink-2",
                         FOCUS_RING,
                     )}
                 >
                     <Search className="size-4 shrink-0" aria-hidden />
-                    <span className="flex-1 text-left">Rechercher</span>
+                    <span className="flex-1 text-left">Rechercher…</span>
                     <span className="flex gap-0.5" aria-hidden>
                         <Kbd>{mod}</Kbd>
                         <Kbd>K</Kbd>
@@ -622,17 +621,23 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
                         <div className="space-y-0.5">
                             <RailItem icon={<Globe2 />} label="Vue agence" active={activeKey === "agency"} onClick={() => onOpenFolder(null)} />
                             <RailItem
+                                icon={<Users />}
+                                label="Clients"
+                                active={activeKey === "clients"}
+                                onClick={onOpenClients}
+                                trailing={clientCount > 0 ? <span className="text-xs tabular-nums text-ink-3">{clientCount}</span> : null}
+                            />
+                            <RailItem
                                 icon={<Bot />}
-                                label="Agent"
-                                href="/manager/assistant/agent"
-                                title={agentCount > 0 ? `Agent — ${agentCount} élément(s) à traiter` : "Agent"}
+                                label="Automatisations"
+                                active={activeKey === "automatisations"}
+                                onClick={onOpenAutomations}
+                                title={agentCount > 0 ? `Automatisations : ${agentCount} à traiter` : "Automatisations"}
                                 trailing={
                                     agentCount > 0 ? (
-                                        <span
-                                            className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-accent-600 px-1.5 text-[10.5px] font-bold tabular-nums text-accent-fg motion-safe:animate-ds-pop"
-                                            aria-label={`${agentCount} à traiter`}
-                                        >
+                                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-accent-soft px-1.5 text-[11px] font-semibold tabular-nums text-accent-soft-ink">
                                             {agentCount > 99 ? "99+" : agentCount}
+                                            <span className="sr-only"> à traiter</span>
                                         </span>
                                     ) : null
                                 }
@@ -646,7 +651,7 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
                         )}
 
                         {recent.length > 0 && (
-                            <Section id="recent" label="Récentes" open={isOpen("recent")} onToggle={toggleSection}>
+                            <Section id="recent" label="Conversations récentes" open={isOpen("recent")} onToggle={toggleSection}>
                                 {recent.map((c) => renderConversation(c, c.kind === "AGENT" ? <Bot /> : <MessageSquare />))}
                             </Section>
                         )}
@@ -713,51 +718,6 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
                             )}
                         </Section>
 
-                        <Section
-                            id="clients"
-                            label="Clients"
-                            count={clients.length}
-                            open={isOpen("clients")}
-                            onToggle={toggleSection}
-                            action={
-                                <SectionAction
-                                    label={clientSort === "alpha" ? "Ordre alphabétique — trier par activité récente" : "Plus récents d’abord — trier par ordre alphabétique"}
-                                    onClick={() => setClientSort(clientSort === "alpha" ? "recent" : "alpha")}
-                                >
-                                    {clientSort === "alpha" ? <ArrowDownAZ aria-hidden /> : <Clock3 aria-hidden />}
-                                </SectionAction>
-                            }
-                        >
-                            {isLoading && !data ? (
-                                <RailSkeleton rows={5} />
-                            ) : clients.length === 0 ? (
-                                <p className="px-2.5 py-2 text-[12px] text-ink-4">Aucun client pour l’instant.</p>
-                            ) : (
-                                <>
-                                    {visibleClients.map((vc) => (
-                                        <RailItem
-                                            key={vc.clientId}
-                                            icon={<Building2 />}
-                                            label={vc.name}
-                                            busy={ensuring === vc.clientId}
-                                            active={vc.folder ? activeKey === `folder:${vc.folder.id}` : false}
-                                            onClick={() => void openClient(vc)}
-                                            trailing={vc.folder?.hasAgentActivity ? <ActivityDot /> : null}
-                                        />
-                                    ))}
-                                    {clients.length > CLIENTS_PREVIEW && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowAllClients((v) => !v)}
-                                            className={cn("relative z-10 flex h-8 w-full items-center rounded-xl px-2.5 text-[12.5px] font-medium text-ink-3 transition-colors hover:bg-surface-3/70 hover:text-ink", FOCUS_RING)}
-                                        >
-                                            {showAllClients ? "Afficher moins" : `Afficher les ${clients.length - CLIENTS_PREVIEW} autres`}
-                                        </button>
-                                    )}
-                                </>
-                            )}
-                        </Section>
-
                         {data?.degraded && (
                             <p className="mx-2.5 mt-4 flex items-start gap-1.5 text-[11.5px] leading-relaxed text-ink-4">
                                 <MessageSquare className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -768,18 +728,33 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
                 </nav>
             </ScrollArea>
 
-            {usage && !usageError && (
-                <div className="shrink-0 border-t border-line-subtle px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[11.5px] text-ink-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <span>Coût aujourd’hui</span>
-                        <span className="font-semibold tabular-nums text-ink-2">{formatEuros(usage.today.costEur)}</span>
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-between gap-2 text-ink-4">
-                        <span>Requêtes</span>
-                        <span className="tabular-nums">{usage.today.requestCount.toLocaleString("fr-FR")}</span>
-                    </div>
+            <div className="shrink-0 space-y-0.5 border-t border-line-subtle px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+                {/* Below lg the CRM menu is hidden and this page has no top bar: it opens from here. */}
+                <div className="lg:hidden">
+                    <RailItem
+                        icon={<Menu />}
+                        label="Menu du CRM"
+                        onClick={() => {
+                            if (mobile) onCollapse();
+                            openCrmMenu();
+                        }}
+                    />
                 </div>
-            )}
+                <RailItem
+                    icon={<Settings />}
+                    label="Paramètres"
+                    href={SETTINGS_PATH}
+                    title="Paramètres du CRM"
+                    trailing={
+                        usage && !usageError ? (
+                            <span className="text-xs tabular-nums text-ink-3" title={`Coût de l’IA aujourd’hui, ${usage.today.requestCount.toLocaleString("fr-FR")} requêtes`}>
+                                <span className="sr-only">Coût de l’IA aujourd’hui : </span>
+                                {formatEuros(usage.today.costEur)}
+                            </span>
+                        ) : null
+                    }
+                />
+            </div>
 
             <MoveConversationDialog
                 open={dialog?.kind === "move"}
@@ -816,24 +791,13 @@ export const Rail = memo(function Rail({ activeKey, isMac, onNewChat, onOpenSear
 // Folded rail (desktop): icons with tooltips
 // ============================================
 
-export const RailStrip = memo(function RailStrip({
-    activeKey,
-    isMac,
-    onExpand,
-    onNewChat,
-    onOpenSearch,
-    onOpenFolder,
-}: {
-    activeKey: string;
-    isMac: boolean;
-    onExpand: () => void;
-    onNewChat: () => void;
-    onOpenSearch: () => void;
-    onOpenFolder: (folderId: string | null) => void;
-}) {
+export const RailStrip = memo(function RailStrip({ space, isMac, onExpand, onNewChat, onOpenSearch, onOpenFolder, onOpenClients, onOpenAutomations }: RailNavProps & { onExpand: () => void }) {
+    const { openMobile: openCrmMenu } = useSidebar();
     const { data: overview, error: overviewError } = useAgentOverview();
-    const agentCount = overview && !overviewError ? overview.counts.pendingProposals + overview.counts.critical : 0;
+    const agentCount = overview && !overviewError ? overview.counts.openFindings + overview.counts.pendingProposals : 0;
     const mod = isMac ? "⌘" : "Ctrl";
+
+    const automations = agentCount > 0 ? `Automatisations : ${agentCount} à traiter` : "Automatisations";
 
     const item = (label: ReactNode, aria: string, icon: ReactNode, props: { onClick?: () => void; href?: string; active?: boolean; badge?: boolean }) => (
         <Tooltip>
@@ -849,12 +813,12 @@ export const RailStrip = memo(function RailStrip({
                     className={cn("relative", props.active && "bg-surface text-ink shadow-2xs ring-1 ring-line")}
                 >
                     {props.href ? (
-                        <Link href={props.href}>
+                        <Link href={props.href}>{icon}</Link>
+                    ) : (
+                        <>
                             {icon}
                             {props.badge && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent-500 ring-2 ring-surface-2" aria-hidden />}
-                        </Link>
-                    ) : (
-                        icon
+                        </>
                     )}
                 </Button>
             </TooltipTrigger>
@@ -893,8 +857,13 @@ export const RailStrip = memo(function RailStrip({
                 { onClick: onOpenSearch },
             )}
             <div className="my-1 h-px w-6 bg-line" aria-hidden />
-            {item("Vue agence", "Vue agence", <Globe2 aria-hidden />, { onClick: () => onOpenFolder(null), active: activeKey === "agency" })}
-            {item(agentCount > 0 ? `Agent — ${agentCount} à traiter` : "Agent", "Agent", <Bot aria-hidden />, { href: "/manager/assistant/agent", badge: agentCount > 0 })}
+            {item("Vue agence", "Vue agence", <Globe2 aria-hidden />, { onClick: () => onOpenFolder(null), active: space === "agency" })}
+            {item("Clients", "Clients", <Users aria-hidden />, { onClick: onOpenClients, active: space === "clients" })}
+            {item(automations, automations, <Bot aria-hidden />, { onClick: onOpenAutomations, active: space === "automatisations", badge: agentCount > 0 })}
+            <div className="mt-auto flex flex-col items-center gap-1">
+                <span className="lg:hidden">{item("Menu du CRM", "Menu du CRM", <Menu aria-hidden />, { onClick: openCrmMenu })}</span>
+                {item("Paramètres", "Paramètres", <Settings aria-hidden />, { href: SETTINGS_PATH })}
+            </div>
         </div>
     );
 });

@@ -16,8 +16,10 @@ import {
     ASSISTANT_API,
     type ApiResponse,
     type ConversationsResponse,
+    type CreateFolderChangeBody,
     type CreateMemoryBody,
     type FolderCard,
+    type FolderChangesResponse,
     type FolderDetail,
     type FolderFilesResponse,
     type FolderListResponse,
@@ -30,6 +32,7 @@ import {
     type SearchResponse,
     type UploadFilesResponse,
 } from "../api-contract";
+import type { MemoryChange } from "../mission-memory/logic";
 import { ApiError, apiGet, apiSend, withQuery } from "./fetcher";
 import {
     filesNeedPolling,
@@ -104,6 +107,30 @@ export function useFolderMutations(folderId: string | null) {
         archive: () => patch({ archived: true }),
         unarchive: () => patch({ archived: false }),
     };
+}
+
+// ============================================
+// Versioned mission memory (client folders)
+// ============================================
+
+export function useFolderChanges(folderId: string | null) {
+    const { data, error, isLoading, mutate } = useSWR<FolderChangesResponse, ApiError>(folderId ? ASSISTANT_API.folderChanges(folderId) : null, apiGet, QUIET);
+    const add = useCallback(
+        async (body: CreateFolderChangeBody): Promise<MemoryChange> => {
+            if (!folderId) throw new Error("Dossier introuvable.");
+            try {
+                const change = await apiSend<MemoryChange>(ASSISTANT_API.folderChanges(folderId), "POST", body);
+                await mutate((current) => (current ? { ...current, items: [...current.items, change] } : current), { revalidate: false });
+                return change;
+            } catch (e) {
+                // Refused because another manager wrote first: show what is there now.
+                void mutate();
+                throw e;
+            }
+        },
+        [folderId, mutate],
+    );
+    return { data, error, isLoading, mutate, add };
 }
 
 // ============================================
