@@ -242,11 +242,13 @@ export function CallCard({ call, resultMeta, index, extra }: {
 }
 
 // ─── Day Block ────────────────────────────────────────────────────────────────
-export function DayBlock({ dateKey: dk, calls, statusOrder, resultMeta, defaultOpen = false, renderCallExtra }: {
+export function DayBlock({ dateKey: dk, calls, statusOrder, resultMeta, defaultOpen = false, renderCallExtra, showResultFilter = true }: {
     dateKey: string; calls: NormalizedCall[]; statusOrder: string[];
     resultMeta: Record<string, { label: string; color: string; bg: string; border: string }>;
     defaultOpen?: boolean;
     renderCallExtra?: (call: NormalizedCall) => ReactNode;
+    /** Hide the per-day result chips when a page-level filter already does that job. */
+    showResultFilter?: boolean;
 }) {
     const [open, setOpen] = useState(defaultOpen);
     const [resultFilter, setResultFilter] = useState<string | null>(null);
@@ -345,7 +347,7 @@ export function DayBlock({ dateKey: dk, calls, statusOrder, resultMeta, defaultO
 
             {open && (
                 <>
-                    {chipCodes.length > 0 && (
+                    {showResultFilter && chipCodes.length > 0 && (
                         <div className="border-t border-line-subtle bg-white px-4 py-2.5">
                             <p className="text-[9px] font-bold uppercase tracking-wider text-ink-4 mb-2">
                                 Filtrer par résultat

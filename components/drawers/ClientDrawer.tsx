@@ -16,11 +16,7 @@ import {
     SegmentedControl,
 } from "@/components/ui";
 import { CLIENTS_QUERY_KEY, clientDetailQueryKey } from "@/lib/query-keys";
-import {
-    DayBlock,
-    useActionStatusConfig,
-    type NormalizedCall,
-} from "@/components/activity/CallActivity";
+import { useActionStatusConfig } from "@/components/activity/CallActivity";
 import {
     InlineText,
     InlineSelect,
@@ -31,6 +27,7 @@ import { ClientCalCredentials } from "./_sections/ClientCalCredentials";
 import dynamic from "next/dynamic";
 import { MissionWorkspace } from "@/components/missions/MissionWorkspace";
 import { ClientAnalyticsPanel } from "./_sections/ClientAnalyticsPanel";
+import { ClientCallsPanel } from "./_sections/ClientCallsPanel";
 import { ReachInboxWorkspace } from "@/components/emailing/ReachInboxWorkspace";
 import { OnboardingChecklist, onboardingChecklistKey } from "@/components/onboarding/OnboardingChecklist";
 import { AccessLinksCard } from "@/components/onboarding/AccessLinksCard";
@@ -76,7 +73,6 @@ import {
     User as UserIcon,
     CheckCircle2,
     MessageSquare,
-    PhoneCall,
     CalendarDays,
     ChevronDown,
     Pause,
@@ -451,42 +447,6 @@ function SectionCard({
                 {action}
             </div>
             <div className="p-5">{children}</div>
-        </div>
-    );
-}
-
-// ============================================================================
-// STAT PILL (header stats row)
-// ============================================================================
-
-function StatPill({
-    icon,
-    value,
-    label,
-    tone = "indigo",
-}: {
-    icon: ReactNode;
-    value: ReactNode;
-    label: string;
-    tone?: "indigo" | "emerald" | "amber" | "slate";
-}) {
-    const tones: Record<string, string> = {
-        indigo: "bg-primary-50 text-primary-600 border-primary-100",
-        emerald: "bg-emerald-50 text-emerald-600 border-emerald-100",
-        amber: "bg-amber-50 text-amber-600 border-amber-100",
-        slate: "bg-slate-50 text-slate-600 border-slate-100",
-    };
-    return (
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-slate-200">
-            <div className={`w-9 h-9 rounded-lg border flex items-center justify-center ${tones[tone]}`}>
-                {icon}
-            </div>
-            <div>
-                <div className="text-base font-bold text-slate-900 leading-none">{value}</div>
-                <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mt-1">
-                    {label}
-                </div>
-            </div>
         </div>
     );
 }
@@ -1605,87 +1565,19 @@ export function ClientDrawer({
     // RENDER
     // ───────────────────────────────────────────────────────────────────────
 
-    const actionsByDay = recentActions.reduce<Record<string, ClientActionInsight[]>>((groups, action) => {
-        const day = new Date(action.createdAt).toLocaleDateString("fr-CA");
-        (groups[day] ||= []).push(action);
-        return groups;
-    }, {});
-
     /**
-     * The drawer's actions carry the SDR, which the client's own feed does not.
-     * Mapping them onto the portal's call shape lets the exact same components
-     * render here, with the SDR added through CallCard's extra slot rather than
-     * a forked card.
+     * Appels: one toolbar (period, mission, SDR, result chips, search) over the
+     * client's recent calls, with KPIs computed from what is listed. The day
+     * blocks and cards are the portal's own, so the manager sees what the client
+     * sees plus the SDR. The administrative timeline stays underneath.
      */
-    const sdrByCallId = new Map(recentActions.map((a) => [a.id, a.sdr?.name ?? null]));
-    const toNormalizedCalls = (actions: ClientActionInsight[]): NormalizedCall[] =>
-        actions.map((a) => ({
-            id: a.id,
-            createdAt: a.createdAt,
-            callbackDate: a.callbackDate ?? null,
-            result: a.result,
-            note: a.note ?? null,
-            duration: a.duration ?? null,
-            company: a.company ? { name: a.company.name } : null,
-            contact: {
-                firstName: a.contact?.firstName ?? null,
-                lastName: a.contact?.lastName ?? null,
-                title: a.contact?.title ?? null,
-                email: null,
-                phone: null,
-                company: { name: a.contact?.company?.name ?? a.company?.name ?? "\u2014" },
-            },
-            campaign: { name: a.campaign.name, mission: { name: a.campaign.mission.name } },
-        }));
-
     const ActivityTab = (
-        <div className="space-y-4">
-            <div>
-                <h3 className="text-base font-bold text-slate-900">Activité opérationnelle</h3>
-                <p className="text-sm text-slate-500 mt-0.5">
-                    Même lecture que le portail client, enrichie avec le SDR concerné.
-                </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-                <StatPill icon={<PhoneCall className="w-4 h-4" />} value={production?.totalCalls ?? 0} label="Appels ce mois" tone="indigo" />
-                <StatPill icon={<CheckCircle2 className="w-4 h-4" />} value={production?.totalMeetings ?? 0} label="RDV ce mois" tone="emerald" />
-                <StatPill icon={<CalendarDays className="w-4 h-4" />} value={production?.workedCallDays ?? production?.executedDays ?? 0} label="Jours avec appels" tone="amber" />
-            </div>
-
-            {recentActions.length === 0 ? (
-                <div className="space-y-4">
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center">
-                        <Activity className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                        <p className="text-sm font-medium text-slate-700">Aucune activité opérationnelle</p>
-                    </div>
-                    {AdministrativeActivityTimeline}
-                </div>
-            ) : (
-                <div className="space-y-3">
-                    {Object.entries(actionsByDay).map(([day, actions], index) => (
-                        <DayBlock
-                            key={day}
-                            dateKey={day}
-                            calls={toNormalizedCalls(actions)}
-                            statusOrder={statusOrder}
-                            resultMeta={resultMeta}
-                            defaultOpen={index === 0}
-                            renderCallExtra={(call) => {
-                                const sdr = sdrByCallId.get(call.id);
-                                return sdr ? (
-                                    <span className="flex items-center gap-1 text-[11px] font-semibold text-primary-600">
-                                        <UserIcon className="w-3 h-3" />
-                                        {sdr}
-                                    </span>
-                                ) : null;
-                            }}
-                        />
-                    ))}
-                    {AdministrativeActivityTimeline}
-                </div>
-            )}
-        </div>
+        <ClientCallsPanel
+            actions={recentActions}
+            statusOrder={statusOrder}
+            resultMeta={resultMeta}
+            footer={AdministrativeActivityTimeline}
+        />
     );
 
     const SdrFeedbackTab = (

@@ -1907,8 +1907,11 @@ export function MissionWorkspace({
 
     return (
         <div className="space-y-6">
-            {/* ── Context bar: identity, status, the controls you reach for most ── */}
-            <div className="sticky top-0 z-20 -mx-6 -mt-6 border-b border-slate-200 bg-white/95 px-6 py-3 backdrop-blur">
+            {/* ── Context bar: identity, status, the controls you reach for most.
+                Only this one row stays pinned; the property row below it scrolls
+                away with the page, so the pinned part costs one line of height
+                instead of three and nothing jumps when you scroll. ── */}
+            <div className="sticky -top-6 z-20 -mx-6 -mt-6 border-b border-slate-200 bg-white/95 px-6 py-2.5 backdrop-blur">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                         <button
@@ -2030,9 +2033,10 @@ export function MissionWorkspace({
                         )}
                     </div>
                 </div>
+            </div>
 
-                {/* Property row — click a value to edit it in place */}
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+            {/* Property row — click a value to edit it in place. Not pinned. */}
+            <div className="!mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
                     <PropertyField
                         label="Début"
                         type="date"
@@ -2118,9 +2122,6 @@ export function MissionWorkspace({
                         </span>
                     )}
                 </div>
-            </div>
-
-            <ClientMissionBrief playbook={mission.playbook} />
 
             {isPortalLaunching && mission.portalVisibleAt && (
                 <div className="flex flex-col gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
@@ -2149,12 +2150,8 @@ export function MissionWorkspace({
                 </div>
             )}
 
-
-            {/* READINESS — every gap links to the tab that fixes it */}
-            <ReadinessPanel readiness={mission.missionReadiness} onFix={onTabChange} />
-
             {/* TABS NAVIGATION */}
-            <div className="mt-6 border-b border-slate-200">
+            <div className="border-b border-slate-200">
                 <Tabs
                     // The two strategy editors share one tab; the switch inside it picks the editor.
                     activeTab={activeTab === "strategy" ? "strategies" : activeTab}
@@ -2195,6 +2192,12 @@ export function MissionWorkspace({
                                 onSaveTarget={(target) => saveMissionField({ targetMeetings: target }, "Objectif de RDV")}
                             />
                         )}
+
+                        {/* READINESS — every gap links to the tab that fixes it. Pilotage only:
+                            on the other tabs it pushed the work 300px down the page. */}
+                        <ReadinessPanel readiness={mission.missionReadiness} onFix={onTabChange} />
+
+                        <ClientMissionBrief playbook={mission.playbook} />
 
                         {/* KPI tiles: lifetime value, 30-day trend, change vs the 30 days before */}
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

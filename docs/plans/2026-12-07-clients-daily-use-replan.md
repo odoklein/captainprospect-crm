@@ -202,3 +202,16 @@ Each phase is its own commit, can be reverted alone, and leaves `/manager/client
 **Found, not part of this change**
 
 - Fiche → "Email de contact": a copy `<button>` sits inside the `InlineText` button (React hydration warning "button cannot be a descendant of button"). Same at HEAD.
+
+## 11. Follow-up (2026-12-08): mission header and Appels
+
+**Mission header.** The pinned bar was three rows (title, subtitle, property row) plus a 24 px strip of scrolling content showing above it, on top of the brief and readiness panels that sat above the tabs on every tab. Now:
+
+- Only the title row stays pinned (`sticky -top-6`, flush under the drawer header). The property row (Début, Fin, RDV visés, Commercial, Canal) scrolls away with the page and comes back when you scroll up. No JS, no layout shift.
+- The readiness panel and the client brief moved into the Pilotage tab. The other tabs start right under the tab bar (Stratégie & scripts gained about 300 px).
+
+**Suivi → Appels** (`components/drawers/_sections/ClientCallsPanel.tsx`). One toolbar drives the whole view: period (7 jours / 30 jours / Tout), Mission and SDR dropdowns, result chips with counts, contact or company search, "Réinitialiser". The four KPI tiles (Appels, RDV pris, Taux de RDV, Jours avec appels) are computed from what is listed. Result chips count under the other filters. Days are newest first. `DayBlock` got `showResultFilter` (default true, so the client portal is unchanged) to drop its per-day chips here.
+
+Limit: the API returns the 80 latest calls; the panel says so when it hits that number.
+
+Checked on screen (Kestrel demo client, 80 calls): chip + SDR filters combine, counts follow, removable chips, the pace banner on an active mission (12 / 20 RDV, ahead of pace), scrolled header. Not checked: narrow screens, the Mission dropdown with several missions.
