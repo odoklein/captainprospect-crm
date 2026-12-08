@@ -10,6 +10,8 @@ import {
     getPaginationParams,
 } from '@/lib/api-utils';
 import { z } from 'zod';
+import { fetchListReach } from '@/lib/lists/stock-sql';
+import { EMPTY_REACH } from '@/lib/lists/stock';
 
 // ============================================
 // SCHEMAS
@@ -54,7 +56,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
     // Completeness stats, counted in SQL — never load every company of the page.
     const listIds = lists.map((l) => l.id);
-    const [statusRows, contactRows] = listIds.length === 0 ? [[], []] : await Promise.all([
+    const [statusRows, contactRows, reach] = listIds.length === 0 ? [[], [], null] : await Promise.all([
         prisma.company.groupBy({
             by: ['listId', 'status'],
             where: { listId: { in: listIds } },
@@ -67,6 +69,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
             WHERE co."listId" IN (${Prisma.join(listIds)})
             GROUP BY co."listId"
         `,
+        fetchListReach(listIds),
     ]);
     const contactsByList = new Map(contactRows.map((r) => [r.list_id, Number(r.contacts)]));
 
@@ -82,6 +85,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                 companyCount: list._count.companies,
                 contactCount: contactsByList.get(list.id) ?? 0,
                 completeness: statusCounts,
+                // What is left to call, counted from real numbers (lib/lists/stock-sql).
+                reach: reach?.get(list.id) ?? EMPTY_REACH,
             },
         };
     });

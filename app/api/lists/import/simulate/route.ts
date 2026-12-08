@@ -6,19 +6,21 @@ import {
     normalizeCompanyName,
     resolveCompanyMatches,
     findClientBookedCompanyNames,
+    type CompanyHint,
     type DuplicateScope,
 } from "@/lib/import/dedup";
 
 // ============================================
-// Pre-import simulation: given the (deduped) company names found in a CSV, reports
-// how many are new vs. already-existing vs. already-worked, against the real DB —
-// using the exact same matching function the real import route uses, so the numbers
-// shown before import can never disagree with what actually happens during import.
-// Lightweight by design: takes normalized names only, not the whole file.
+// Before an import: which companies of the file does the CRM already have?
+// Uses the same matching as the import itself (lib/import/dedup.ts), so the
+// numbers shown before cannot disagree with what happens after.
+//
+// Takes companies (name, website, phone), never the whole file. The screen sends
+// big files in several calls and needs to know WHICH companies match, so each
+// match carries the position of the company in the request.
 // ============================================
 
-const MAX_NAMES = 20000;
-const SAMPLE_SIZE = 50;
+const MAX_COMPANIES = 5000;
 
 export async function POST(req: NextRequest) {
     try {
@@ -28,27 +30,28 @@ export async function POST(req: NextRequest) {
         }
 
         const body = await req.json().catch(() => null);
-        if (!body || !Array.isArray(body.companyNames)) {
+        if (!body || !Array.isArray(body.companies) || body.companies.length > MAX_COMPANIES) {
             return NextResponse.json(
-                { success: false, error: "companyNames (string[]) requis" },
+                { success: false, error: `companies requis (${MAX_COMPANIES} au plus par appel)` },
                 { status: 400 }
             );
         }
 
         const listIdParam = typeof body.listId === "string" ? body.listId.trim() : "";
         const missionIdParam = typeof body.missionId === "string" ? body.missionId.trim() : "";
-        const scope: DuplicateScope = body.duplicateScope === "mission" ? "mission" : "list";
+        const scope: DuplicateScope = body.duplicateScope === "list" ? "list" : "mission";
 
-        const companyNames: string[] = body.companyNames
-            .filter((n: unknown): n is string => typeof n === "string" && n.trim().length > 0)
-            .slice(0, MAX_NAMES);
-
-        if (companyNames.length === 0) {
-            return NextResponse.json({
-                success: true,
-                data: { newCompanies: 0, existingCompanies: 0, alreadyWorked: 0, alreadyBooked: 0, sampleMatches: [] },
-            });
-        }
+        const text = (v: unknown) => (typeof v === "string" ? v : "");
+        const indexByName = new Map<string, number>();
+        const hints = new Map<string, CompanyHint>();
+        (body.companies as { name?: unknown; website?: unknown; phone?: unknown }[]).forEach((c, i) => {
+            const key = normalizeCompanyName(text(c?.name));
+            if (!key || indexByName.has(key)) return;
+            indexByName.set(key, i);
+            hints.set(key, { website: text(c.website), phone: text(c.phone) });
+        });
+        const names = [...indexByName.keys()];
+        if (names.length === 0) return NextResponse.json({ success: true, data: { existing: [], booked: [] } });
 
         let listId = listIdParam;
         let missionId = missionIdParam || null;
@@ -74,60 +77,28 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const uniqueNormalized = [...new Set(companyNames.map((n) => normalizeCompanyName(n)))];
-        const originalByNormalized = new Map<string, string>();
-        for (const n of companyNames) {
-            const key = normalizeCompanyName(n);
-            if (!originalByNormalized.has(key)) originalByNormalized.set(key, n);
-        }
-
-        const matches = await resolveCompanyMatches({
-            listId,
-            missionId,
-            scope,
-            normalizedNames: uniqueNormalized,
-        });
-
+        const matches = await resolveCompanyMatches({ listId, missionId, scope, normalizedNames: names, hints });
         const booked = await findClientBookedCompanyNames({
             missionId,
-            normalizedNames: uniqueNormalized.filter((n) => {
-                const m = matches.get(n);
-                return !m || m.crossList;
-            }),
+            normalizedNames: names.filter((n) => !matches.get(n) || matches.get(n)!.crossList),
         });
 
-        let alreadyWorked = 0;
-        for (const match of matches.values()) {
-            if (match.hasActions) alreadyWorked++;
-        }
-
-        const matchedListIds = [...new Set([...matches.values()].map((m) => m.listId))];
-        const listNames = matchedListIds.length
-            ? await prisma.list.findMany({
-                  where: { id: { in: matchedListIds } },
-                  select: { id: true, name: true },
-              })
-            : [];
-        const listNameById = new Map(listNames.map((l) => [l.id, l.name]));
-
-        const sampleMatches = [...matches.entries()]
-            .slice(0, SAMPLE_SIZE)
-            .map(([key, match]) => ({
-                csvName: originalByNormalized.get(key) ?? match.name,
-                matchedCompanyId: match.id,
-                listName: listNameById.get(match.listId) ?? null,
-                crossList: match.crossList,
-                alreadyWorked: match.hasActions,
-            }));
+        const lists = await prisma.list.findMany({
+            where: { id: { in: [...new Set([...matches.values()].map((m) => m.listId))] } },
+            select: { id: true, name: true },
+        });
+        const listName = new Map(lists.map((l) => [l.id, l.name]));
 
         return NextResponse.json({
             success: true,
             data: {
-                newCompanies: uniqueNormalized.length - matches.size - [...booked].filter((n) => !matches.has(n)).length,
-                existingCompanies: matches.size,
-                alreadyWorked,
-                alreadyBooked: booked.size,
-                sampleMatches,
+                existing: [...matches.entries()].map(([name, m]) => ({
+                    index: indexByName.get(name)!,
+                    listName: listName.get(m.listId) ?? null,
+                    sameList: !m.crossList,
+                    worked: m.hasActions,
+                })),
+                booked: [...booked].map((name) => indexByName.get(name)!),
             },
         });
     } catch (error: unknown) {

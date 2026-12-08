@@ -2830,7 +2830,7 @@ export function MissionWorkspace({
                                     <h2 className="text-lg font-semibold text-slate-900">Listes de contacts</h2>
                                 </div>
                                 <Link
-                                    href={`/manager/lists/new?missionId=${mission.id}`}
+                                    href={`/manager/lists/import?missionId=${mission.id}`}
                                     className="flex items-center gap-2 h-9 px-4 text-sm font-medium text-amber-600 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors"
                                 >
                                     <ListIcon className="w-4 h-4" />

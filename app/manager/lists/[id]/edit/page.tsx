@@ -1,256 +1,91 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { Card, Button, Select, useToast } from "@/components/ui";
-import {
-    ArrowLeft,
-    List,
-    Save,
-} from "@/components/icons";
+import { use } from "react";
 import Link from "next/link";
-import { useBrand } from "@/lib/brand/client";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, useToast } from "@/components/ui";
+import { api } from "@/components/lists/import/api";
+import { ListForm, ListFormPage, type ListFormValues } from "@/components/lists/ListForm";
+import { EmptyBlock, PRIMARY_CONTROL } from "@/components/workspace/Workspace";
 
-// ============================================
-// TYPES
-// ============================================
+// /manager/lists/[id]/edit — name, mission, origin, and whether the SDRs see it.
 
-interface ListData {
-    id: string;
-    name: string;
-    type: string;
+interface EditableList extends Omit<ListFormValues, "source"> {
     source: string | null;
-    missionId: string;
+    isActive: boolean;
+    queueCooldownEnabled: boolean;
+    mission: { id: string; name: string };
 }
-
-interface Mission {
-    id: string;
-    name: string;
-}
-
-// ============================================
-// EDIT LIST PAGE
-// ============================================
 
 export default function EditListPage({ params }: { params: Promise<{ id: string }> }) {
+    const { id } = use(params);
     const router = useRouter();
-    const brand = useBrand();
-    const { success, error: showError } = useToast();
+    const queries = useQueryClient();
+    const { success } = useToast();
+    const { data: list, isError, error, refetch } = useQuery({
+        queryKey: ["list", id, "edit"],
+        queryFn: () => api<EditableList>(`/api/lists/${id}`),
+        // Never under the manager's hands: a refresh would not reach the open form anyway.
+        staleTime: Infinity,
+        gcTime: 0,
+        refetchOnWindowFocus: false,
+    });
+    const back = { href: `/manager/lists/${id}`, label: "Retour à la liste" };
 
-    const [listId, setListId] = useState<string>("");
-    const [isLoading, setIsLoading] = useState(true);
-    const [isSaving, setIsSaving] = useState(false);
-    const [missions, setMissions] = useState<Mission[]>([]);
-
-    // Form state
-    const [name, setName] = useState("");
-    const [type, setType] = useState("SUZALI");
-    const [source, setSource] = useState("");
-    const [missionId, setMissionId] = useState("");
-
-    // Resolve params
-    useEffect(() => {
-        params.then((p) => setListId(p.id));
-    }, [params]);
-
-    // ============================================
-    // FETCH DATA
-    // ============================================
-
-    useEffect(() => {
-        if (!listId) return;
-
-        const fetchData = async () => {
-            setIsLoading(true);
-            try {
-                const [listRes, missionsRes] = await Promise.all([
-                    fetch(`/api/lists/${listId}`),
-                    fetch("/api/missions?isActive=true"),
-                ]);
-
-                const listJson = await listRes.json();
-                const missionsJson = await missionsRes.json();
-
-                if (listJson.success) {
-                    const list: ListData = listJson.data;
-                    setName(list.name);
-                    setType(list.type);
-                    setSource(list.source || "");
-                    setMissionId(list.missionId);
-                } else {
-                    showError("Erreur", "Liste non trouvée");
-                    router.push("/manager/lists");
-                }
-
-                if (missionsJson.success) {
-                    setMissions(missionsJson.data);
-                }
-            } catch (err) {
-                showError("Erreur", "Impossible de charger les données");
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        fetchData();
-    }, [listId]);
-
-    // ============================================
-    // SAVE
-    // ============================================
-
-    const handleSave = async () => {
-        if (!name.trim()) {
-            showError("Erreur", "Le nom est requis");
-            return;
+    const save = async (values: ListFormValues) => {
+        // Only what changed: the other settings may have moved elsewhere meanwhile.
+        const before: ListFormValues = { ...list!, source: list!.source ?? "" };
+        const patch: Record<string, unknown> = {};
+        for (const key of ["name", "missionId", "type", "source", "isActive", "queueCooldownEnabled"] as const) {
+            if (values[key] !== before[key]) patch[key] = key === "source" ? values.source || null : values[key];
         }
-
-        setIsSaving(true);
-        try {
-            const res = await fetch(`/api/lists/${listId}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    name,
-                    type,
-                    source: source || null,
-                    missionId,
-                }),
-            });
-
-            const json = await res.json();
-
-            if (json.success) {
-                success("Modifications enregistrées", "La liste a été mise à jour");
-                router.push(`/manager/lists/${listId}`);
-            } else {
-                showError("Erreur", json.error || "Impossible de sauvegarder");
-            }
-        } catch (err) {
-            showError("Erreur", "Impossible de sauvegarder");
-        } finally {
-            setIsSaving(false);
+        if (Object.keys(patch).length > 0) {
+            await api(`/api/lists/${id}`, { method: "PATCH", json: patch });
+            void queries.invalidateQueries({ queryKey: ["list", id] });
+            void queries.invalidateQueries({ queryKey: ["manager", "lists"] });
+            success("Liste enregistrée", values.name);
         }
+        router.push(back.href);
     };
 
-    // ============================================
-    // LOADING
-    // ============================================
-
-    if (isLoading) {
-        return (
-            <div className="space-y-6">
-                <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-slate-200 rounded-xl animate-pulse" />
-                    <div className="h-6 w-48 bg-slate-200 rounded animate-pulse" />
-                </div>
-                <Card>
-                    <div className="space-y-4">
-                        <div className="h-10 bg-slate-200 rounded animate-pulse" />
-                        <div className="h-10 bg-slate-200 rounded animate-pulse" />
-                        <div className="h-10 bg-slate-200 rounded animate-pulse" />
-                    </div>
-                </Card>
-            </div>
-        );
-    }
-
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <Link href={`/manager/lists/${listId}`}>
-                        <Button variant="ghost" size="sm">
-                            <ArrowLeft className="w-4 h-4" />
-                        </Button>
-                    </Link>
-                    <div className="w-12 h-12 rounded-xl bg-primary-50 flex items-center justify-center">
-                        <List className="w-6 h-6 text-primary-600" />
-                    </div>
-                    <div>
-                        <h1 className="text-3xl font-extrabold text-slate-900">Modifier la liste</h1>
-                        <p className="text-slate-500 mt-1">{name}</p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Form */}
-            <Card>
-                <div className="space-y-6">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">
-                            Nom de la liste *
-                        </label>
-                        <input
-                            type="text"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            placeholder="Ex: Prospects Tech Q1"
-                            className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-6">
-                        <Select
-                            label="Mission *"
-                            options={missions.map((m) => ({ value: m.id, label: m.name }))}
-                            value={missionId}
-                            onChange={setMissionId}
-                            searchable
-                        />
-
-                        <Select
-                            label="Type *"
-                            options={[
-                                { value: "SUZALI", label: brand.companyShortName },
-                                { value: "CLIENT", label: "Client" },
-                                { value: "MIXED", label: "Mixte" },
-                            ]}
-                            value={type}
-                            onChange={setType}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">
-                            Source
-                        </label>
-                        <input
-                            type="text"
-                            value={source}
-                            onChange={(e) => setSource(e.target.value)}
-                            placeholder="Ex: Apollo, Clay, CSV..."
-                            className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"
-                        />
-                    </div>
-                </div>
-            </Card>
-
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-3">
-                <Link href={`/manager/lists/${listId}`}>
-                    <Button variant="ghost">Annuler</Button>
-                </Link>
-                <Button
-                    variant="primary"
-                    onClick={handleSave}
-                    disabled={isSaving || !name.trim()}
-                    className="gap-2"
-                >
-                    {isSaving ? (
+        <ListFormPage title="Modifier la liste" subtitle={list?.name} back={back}>
+            {list ? (
+                <ListForm
+                    initial={{
+                        name: list.name,
+                        missionId: list.missionId,
+                        type: list.type,
+                        source: list.source ?? "",
+                        isActive: list.isActive,
+                        queueCooldownEnabled: list.queueCooldownEnabled,
+                    }}
+                    mission={list.mission}
+                    submitLabel="Enregistrer"
+                    cancelHref={back.href}
+                    onSubmit={save}
+                />
+            ) : isError ? (
+                <EmptyBlock
+                    title="Cette liste n'a pas pu être ouverte"
+                    body={error.message}
+                    action={
                         <>
-                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            Enregistrement...
+                            <Button size="sm" variant="secondary" onClick={() => refetch()}>
+                                Réessayer
+                            </Button>
+                            <Link href="/manager/lists" className={PRIMARY_CONTROL}>
+                                Voir toutes les listes
+                            </Link>
                         </>
-                    ) : (
-                        <>
-                            <Save className="w-4 h-4" />
-                            Enregistrer
-                        </>
-                    )}
-                </Button>
-            </div>
-        </div>
+                    }
+                />
+            ) : (
+                <div className="mx-auto w-full max-w-[680px] px-4 py-5 sm:px-6 sm:py-8" role="status" aria-label="Chargement de la liste">
+                    <div className="h-[420px] animate-pulse rounded-2xl bg-surface motion-reduce:animate-none" />
+                </div>
+            )}
+        </ListFormPage>
     );
 }

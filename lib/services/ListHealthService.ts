@@ -330,7 +330,7 @@ export function generateHints(params: {
     if (params.isNewList) {
         hints.push({
             type: 'INFO',
-            message: 'Liste récente — les prédictions seront fiables après quelques jours d\'activité.',
+            message: 'Liste récente. Les estimations seront fiables après quelques jours d\'appels.',
         });
         return hints;
     }
@@ -338,7 +338,7 @@ export function generateHints(params: {
     if (params.hasSparseData) {
         hints.push({
             type: 'INFO',
-            message: 'Données insuffisantes pour des métriques fiables. Commencez à prospecter pour débloquer les indicateurs.',
+            message: 'Pas encore assez d\'appels pour donner des chiffres fiables.',
         });
         return hints;
     }
@@ -347,8 +347,8 @@ export function generateHints(params: {
     if (params.status === 'STALLED' && params.daysSinceLastAction !== null) {
         hints.push({
             type: 'CRITICAL',
-            message: `Aucune activité depuis ${params.daysSinceLastAction} jours.`,
-            detail: 'Réassignez cette liste à un SDR ou archivez-la si elle est épuisée.',
+            message: `Personne n'a appelé depuis ${params.daysSinceLastAction} jours.`,
+            detail: 'Confiez cette liste à un SDR, ou archivez-la si elle est terminée.',
         });
     }
 
@@ -356,8 +356,8 @@ export function generateHints(params: {
     if (params.status === 'AT_RISK') {
         hints.push({
             type: 'WARNING',
-            message: `Seulement ${(params.coverageRate ?? 0).toFixed(0)}% de couverture et inactivité depuis ${params.daysSinceLastAction} jours.`,
-            detail: 'Augmentez la cadence ou affectez un SDR supplémentaire.',
+            message: `${(params.coverageRate ?? 0).toFixed(0)} % de la liste traitée, et aucun appel depuis ${params.daysSinceLastAction} jours.`,
+            detail: 'Relancez les appels ou affectez un SDR de plus.',
         });
     }
 
@@ -365,8 +365,8 @@ export function generateHints(params: {
     if (params.badContactRate !== null && params.badContactRate > HEALTH_THRESHOLDS.BAD_CONTACT_HINT_THRESHOLD * 100) {
         hints.push({
             type: 'WARNING',
-            message: `${params.badContactRate.toFixed(0)}% de contacts invalides (numéros KO, mauvais interlocuteurs…).`,
-            detail: 'Vérifiez la qualité des données de la liste. Un taux élevé réduit le ROI de la prospection.',
+            message: `${params.badContactRate.toFixed(0)} % des actions tombent sur un mauvais numéro ou une mauvaise personne.`,
+            detail: 'Vérifiez les numéros de la liste avant de continuer.',
         });
     }
 
@@ -377,8 +377,8 @@ export function generateHints(params: {
             : 0;
         hints.push({
             type: 'WARNING',
-            message: `Cadence en baisse de ${drop}% cette semaine vs la moyenne mensuelle.`,
-            detail: `${params.actionsPerDay7d.toFixed(1)} action(s)/jour (7j) vs ${params.actionsPerDay30d.toFixed(1)} action(s)/jour (30j).`,
+            message: `Rythme en baisse de ${drop} % cette semaine.`,
+            detail: `${params.actionsPerDay7d.toFixed(1).replace('.', ',')} actions par jour, contre ${params.actionsPerDay30d.toFixed(1).replace('.', ',')} sur les 30 derniers jours.`,
         });
     }
 
@@ -386,7 +386,7 @@ export function generateHints(params: {
     if (params.trend === 'RISING' && params.actionsPerDay7d > 2) {
         hints.push({
             type: 'POSITIVE',
-            message: 'Cadence en hausse cette semaine — bonne dynamique !',
+            message: 'Rythme en hausse cette semaine.',
         });
     }
 
@@ -402,7 +402,7 @@ export function generateHints(params: {
     if (params.coverageRate !== null && params.coverageRate >= 60 && params.coverageRate < 80) {
         hints.push({
             type: 'INFO',
-            message: `${params.coverageRate.toFixed(0)}% des contacts ont été traités — presque terminé !`,
+            message: `${params.coverageRate.toFixed(0)} % des contacts ont été traités, la fin approche.`,
             detail: `Il reste ${params.totalContacts - params.contactedContacts} contact(s) à prospecter.`,
         });
     }
@@ -420,7 +420,7 @@ export function generateHints(params: {
     if (params.coverageRate !== null && params.coverageRate < 5 && params.daysSinceLastAction !== null && params.daysSinceLastAction <= 3) {
         hints.push({
             type: 'INFO',
-            message: 'Liste tout juste démarrée — continuez sur cette lancée.',
+            message: 'Les appels viennent de commencer sur cette liste.',
         });
     }
 

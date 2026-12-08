@@ -86,8 +86,8 @@ describe("ListHealthService pure computations", () => {
       isNewList: false,
     });
 
-    assert.ok(hints.some((h) => h.type === "WARNING" && h.message.includes("invalides")));
-    assert.ok(hints.some((h) => h.type === "WARNING" && h.message.includes("Cadence en baisse")));
+    assert.ok(hints.some((h) => h.type === "WARNING" && h.message.includes("mauvais numéro")));
+    assert.ok(hints.some((h) => h.type === "WARNING" && h.message.includes("Rythme en baisse")));
   });
 });
 

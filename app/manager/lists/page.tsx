@@ -4,12 +4,14 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Download, Edit, Eye, MoreHorizontal, RefreshCw, ScanSearch, Trash2, Upload, X } from "@/components/icons";
+import { Archive, ArchiveRestore, Download, Edit, Eye, MoreHorizontal, RefreshCw, Trash2, Upload, X } from "@/components/icons";
+import { AddProspectsButton } from "@/components/lists/AddProspectsButton";
+import { LIST_STATES, listState, needsWatch, StateLabel, type ListState } from "@/components/lists/ListState";
 import { ConfirmModal, ContextMenu, useContextMenu, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { fetchBulkHealth, listsHealthBulkKey } from "@/components/lists/ListHealthDashboard";
-import type { HealthStatus, ListHealthSummary } from "@/lib/types/health";
-import { listStock, stockLabel, type ListStock } from "@/lib/lists/stock";
+import type { ListHealthSummary } from "@/lib/types/health";
+import { EMPTY_REACH, listStock, paceLabel, type ListReach, type ListStock } from "@/lib/lists/stock";
 import { HealthBar } from "@/components/workspace/HealthBar";
 import { useWorkspaceKeys } from "@/components/workspace/useWorkspaceKeys";
 import {
@@ -27,7 +29,7 @@ import {
 // its trend, its estimate, the hints — opens beside the table (Entrée), so
 // reading it never leaves the library. The numbers on top are the ones a
 // manager acts on: what is left to call, and for how many days.
-// Lead finding lives on /manager/lists/sourcing, CSV on /manager/lists/import.
+// New prospects come in through one button: a file, a search, or an empty list.
 // ============================================
 
 interface ListData {
@@ -38,34 +40,26 @@ interface ListData {
     createdAt: string;
     isArchived?: boolean;
     archivedAt?: string | null;
-    mission?: { id: string; name: string };
+    mission?: { id: string; name: string; client?: { name: string } | null };
     _count: { companies: number };
     stats?: {
         companyCount: number;
         contactCount: number;
-        completeness: { INCOMPLETE: number; PARTIAL: number; ACTIONABLE: number };
+        reach?: ListReach;
     };
 }
 
 type View = "active" | "watch" | "archived";
-type Sort = "recent" | "attention" | "stock" | "size" | "name";
+type Sort = "recent" | "attention" | "stock" | "left" | "size" | "name";
 
 const TYPE_LABEL: Record<ListData["type"], string> = { SUZALI: "Interne", CLIENT: "Client", MIXED: "Mixte" };
 
-// Only what needs the manager is coloured: « En cours » is the normal state.
-const HEALTH: Record<HealthStatus, { label: string; dot: string; text: string; rank: number }> = {
-    STALLED: { label: "À l'arrêt", dot: "bg-danger", text: "text-danger-ink", rank: 0 },
-    AT_RISK: { label: "À risque", dot: "bg-warning", text: "text-warning-ink", rank: 1 },
-    IN_PROGRESS: { label: "En cours", dot: "bg-ink-4", text: "text-ink-2", rank: 2 },
-    FULLY_PROSPECTED: { label: "Épuisée", dot: "bg-ink-4", text: "text-ink-2", rank: 3 },
-    INSUFFICIENT_DATA: { label: "Trop petite", dot: "bg-line-strong", text: "text-ink-3", rank: 4 },
-};
-
 const SORTS: { id: Sort; label: string }[] = [
     { id: "attention", label: "À traiter d'abord" },
-    { id: "stock", label: "Stock le plus court" },
-    { id: "size", label: "Plus de contacts" },
-    { id: "name", label: "Nom A→Z" },
+    { id: "stock", label: "Bientôt à court" },
+    { id: "left", label: "Reste le plus à appeler" },
+    { id: "size", label: "Les plus grandes" },
+    { id: "name", label: "Nom, de A à Z" },
 ];
 
 const LISTS_QUERY_KEY = ["manager", "lists"] as const;
@@ -88,7 +82,7 @@ async function fetchListsApi(): Promise<ListData[]> {
     return all;
 }
 
-const needsWatch = (h?: ListHealthSummary) => h?.status === "AT_RISK" || h?.status === "STALLED";
+const num = (n: number) => n.toLocaleString("fr-FR");
 
 const relDate = (iso: string) => {
     const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
@@ -98,22 +92,11 @@ const relDate = (iso: string) => {
     return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" });
 };
 
-function stockOf(list: ListData, health?: ListHealthSummary): ListStock {
-    return listStock({
-        contacts: list.stats?.contactCount ?? 0,
-        actionable: list.stats?.completeness?.ACTIONABLE ?? 0,
-        treated: health?.contactedContacts ?? 0,
-        actions7d: health?.actions7d ?? 0,
-    });
-}
-
-/** Worked through: archive it in one click (undo in the toast). */
-const isExhausted = (list: ListData, health: ListHealthSummary | undefined, stock: ListStock) =>
-    !list.isArchived && (health?.status === "FULLY_PROSPECTED" || (stock.reachable === 0 && stock.treated > 0));
+const stockOf = (list: ListData, health?: ListHealthSummary): ListStock => listStock(list.stats?.reach ?? EMPTY_REACH, health?.actions7d ?? 0);
 
 const SHORTCUTS: ShortcutGroup[] = [
     { title: "Se déplacer", keys: [[["j"], "Liste suivante"], [["k"], "Liste précédente"], [["1", "2", "3"], "Actives, À surveiller, Archivées"], [["/"], "Rechercher"]] },
-    { title: "Agir", keys: [[["Entrée"], "Voir la santé de la liste"], [["o"], "Ouvrir la liste"], [["Échap"], "Fermer le volet"], [["?"], "Cette aide"]] },
+    { title: "Agir", keys: [[["Entrée"], "Voir le suivi de la liste"], [["o"], "Ouvrir la liste"], [["Échap"], "Fermer le volet"], [["?"], "Cette aide"]] },
 ];
 
 export default function ListsPage() {
@@ -196,7 +179,8 @@ export default function ListsPage() {
     const menuItems = (list: ListData) => [
         { label: "Ouvrir", icon: <Eye className="size-4" />, onClick: () => router.push(`/manager/lists/${list.id}`) },
         { label: "Modifier", icon: <Edit className="size-4" />, onClick: () => router.push(`/manager/lists/${list.id}/edit`) },
-        { label: "Exporter CSV", icon: <Download className="size-4" />, onClick: () => window.open(`/api/lists/${list.id}/export`, "_blank") },
+        { label: "Importer un fichier dedans", icon: <Upload className="size-4" />, onClick: () => router.push(`/manager/lists/import?listId=${list.id}`) },
+        { label: "Exporter en CSV", icon: <Download className="size-4" />, onClick: () => window.open(`/api/lists/${list.id}/export`, "_blank") },
         {
             label: list.isArchived ? "Désarchiver" : "Archiver",
             icon: list.isArchived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />,
@@ -211,34 +195,23 @@ export default function ListsPage() {
 
     const stocks = useMemo(() => new Map(lists.map((l) => [l.id, stockOf(l, health.get(l.id))])), [lists, health]);
 
+    const states = useMemo(() => new Map(lists.map((l) => [l.id, listState(l, stocks.get(l.id)!, health.get(l.id))])), [lists, stocks, health]);
+
     const kpis = useMemo(() => {
         const active = lists.filter((l) => !l.isArchived);
-        let atRisk = 0;
-        let stalled = 0;
-        let reachable = 0;
+        const total = { ...EMPTY_REACH };
         let actions7d = 0;
+        let stalled = 0;
+        let atRisk = 0;
         for (const l of active) {
-            const h = health.get(l.id);
-            if (h?.status === "AT_RISK") atRisk++;
-            else if (h?.status === "STALLED") stalled++;
-            reachable += stocks.get(l.id)?.reachable ?? 0;
-            actions7d += h?.actions7d ?? 0;
+            const reach = l.stats?.reach ?? EMPTY_REACH;
+            for (const k of Object.keys(total) as (keyof ListReach)[]) total[k] += reach[k];
+            actions7d += health.get(l.id)?.actions7d ?? 0;
+            if (states.get(l.id) === LIST_STATES.stalled) stalled++;
+            else if (states.get(l.id) === LIST_STATES.risk) atRisk++;
         }
-        const contacts = active.reduce((n, l) => n + (l.stats?.contactCount || 0), 0);
-        const actionable = active.reduce((n, l) => n + (l.stats?.completeness?.ACTIONABLE || 0), 0);
-        const perDay = actions7d / 7;
-        return {
-            active: active.length,
-            archived: lists.length - active.length,
-            contacts,
-            actionable,
-            reachable,
-            daysLeft: reachable === 0 ? (contacts > 0 ? 0 : null) : perDay > 0 ? Math.ceil(reachable / perDay) : null,
-            atRisk,
-            stalled,
-            watch: atRisk + stalled,
-        };
-    }, [lists, health, stocks]);
+        return { active: active.length, archived: lists.length - active.length, stock: listStock(total, actions7d), actions7d, stalled, atRisk, watch: stalled + atRisk };
+    }, [lists, health, states]);
 
     const missionOptions = useMemo(() => {
         const m = new Map<string, { label: string; count: number }>();
@@ -255,29 +228,30 @@ export default function ListsPage() {
         const q = search.trim().toLowerCase();
         const out = lists.filter((l) => {
             if (view === "archived" ? !l.isArchived : l.isArchived) return false;
-            if (view === "watch" && !needsWatch(health.get(l.id))) return false;
+            if (view === "watch" && !needsWatch(states.get(l.id)!)) return false;
             if (missionId && l.mission?.id !== missionId) return false;
-            if (q && !`${l.name} ${l.mission?.name ?? ""} ${l.source ?? ""}`.toLowerCase().includes(q)) return false;
+            if (q && !`${l.name} ${l.mission?.name ?? ""} ${l.mission?.client?.name ?? ""} ${l.source ?? ""}`.toLowerCase().includes(q)) return false;
             return true;
         });
-        const rank = (l: ListData) => {
-            const h = health.get(l.id);
-            return h ? HEALTH[h.status].rank : 9;
-        };
-        const days = (l: ListData) => stocks.get(l.id)?.daysLeft ?? Number.POSITIVE_INFINITY;
+        const rank = (l: ListData) => states.get(l.id)!.rank;
+        const left = (l: ListData) => stocks.get(l.id)?.toCall ?? 0;
+        const size = (l: ListData) => stocks.get(l.id)?.prospects ?? 0;
+        // A finished list is not « bientôt à court »: it already is.
+        const days = (l: ListData) => stocks.get(l.id)?.daysLeft || Number.MAX_SAFE_INTEGER;
         out.sort((a, b) => {
             if (effectiveSort === "name") return a.name.localeCompare(b.name, "fr");
-            if (effectiveSort === "size") return (b.stats?.contactCount || 0) - (a.stats?.contactCount || 0);
+            if (effectiveSort === "size") return size(b) - size(a);
+            if (effectiveSort === "left") return left(b) - left(a);
             if (effectiveSort === "stock") return days(a) - days(b);
             if (effectiveSort === "attention")
                 return rank(a) - rank(b) || (health.get(b.id)?.daysSinceLastAction ?? 0) - (health.get(a.id)?.daysSinceLastAction ?? 0);
             return +new Date(b.createdAt) - +new Date(a.createdAt);
         });
         return out;
-    }, [lists, health, stocks, view, missionId, search, effectiveSort]);
+    }, [lists, health, stocks, states, view, missionId, search, effectiveSort]);
 
     const filtered = !!search || !!missionId;
-    const rowButtons = view === "archived" || rows.some((l) => isExhausted(l, health.get(l.id), stocks.get(l.id)!));
+    const rowButtons = view === "archived" || rows.some((l) => states.get(l.id) === LIST_STATES.finished);
     const safeCursor = Math.min(cursor, Math.max(0, rows.length - 1));
     const openList = openId ? lists.find((l) => l.id === openId) ?? null : null;
     const showPane = Boolean(openList) && wide === true;
@@ -323,18 +297,13 @@ export default function ListsPage() {
             <WorkspaceMain>
                 <WorkspaceHeader
                     title="Listes"
-                    subtitle="Les fichiers de prospection : ce qu'il reste à appeler, et qui les travaille"
+                    subtitle="Ce qu'il reste à appeler, liste par liste"
                     actions={
                         <>
                             <button type="button" onClick={() => refetch()} disabled={isFetching} aria-label="Actualiser les listes" title="Actualiser" className={ICON_CONTROL}>
                                 <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin motion-reduce:animate-none")} />
                             </button>
-                            <Link href="/manager/lists/import" className={CONTROL}>
-                                <Upload className="h-3.5 w-3.5" /> Importer un CSV
-                            </Link>
-                            <Link href="/manager/lists/sourcing" className={PRIMARY_CONTROL}>
-                                <ScanSearch className="h-3.5 w-3.5" /> Sourcer des leads
-                            </Link>
+                            <AddProspectsButton />
                         </>
                     }
                     tabs={
@@ -352,7 +321,7 @@ export default function ListsPage() {
                 />
 
                 <WorkspaceToolbar>
-                    <SearchField value={search} onChange={(v) => { setSearch(v); setCursor(0); }} placeholder="Liste, mission, source…" inputRef={searchRef} />
+                    <SearchField value={search} onChange={(v) => { setSearch(v); setCursor(0); }} placeholder="Liste, mission, client ou source" inputRef={searchRef} />
                     <FacetSelect label="Mission" value={missionId} options={missionOptions} onChange={(v) => { setMissionId(v); setCursor(0); }} allLabel="Toutes" />
                     <FacetSelect
                         label="Tri"
@@ -361,7 +330,7 @@ export default function ListsPage() {
                         onChange={(v) => setSort(v as Sort | "")}
                         allLabel={view === "watch" ? "À traiter d'abord" : "Plus récentes"}
                     />
-                    <span className="ml-auto text-[12px] text-ink-3 tabular-nums">
+                    <span className="ml-auto text-[12px] text-ink-3 tabular-nums" role="status">
                         {rows.length} liste{rows.length > 1 ? "s" : ""}
                     </span>
                 </WorkspaceToolbar>
@@ -371,28 +340,29 @@ export default function ListsPage() {
                     {view !== "archived" && (
                         <MetricStrip loading={isLoading}>
                             <Metric
-                                label="Contacts joignables"
-                                value={kpis.actionable.toLocaleString("fr-FR")}
-                                hint={kpis.contacts ? `sur ${kpis.contacts.toLocaleString("fr-FR")} · ${Math.round((kpis.actionable / kpis.contacts) * 100)} %` : undefined}
-                                title="Avec un téléphone ou un email exploitable, dans les listes actives"
-                            />
-                            <Metric
                                 label="Reste à appeler"
-                                value={healthLoading ? "…" : kpis.reachable.toLocaleString("fr-FR")}
-                                hint="joignables jamais traités"
+                                value={num(kpis.stock.toCall)}
+                                hint={kpis.stock.prospects ? `sur ${num(kpis.stock.prospects)} prospects` : undefined}
+                                title="Jamais appelés, avec un numéro de téléphone, dans les listes actives"
                             />
                             <Metric
-                                label="Stock d'appels"
-                                value={healthLoading ? "…" : stockLabel(kpis.daysLeft)}
-                                tone={kpis.daysLeft !== null && kpis.daysLeft > 0 && kpis.daysLeft < 5 ? "warning" : undefined}
-                                hint={kpis.daysLeft === null ? "personne n'appelle" : "au rythme des 7 derniers jours"}
-                                title="Contacts joignables restants divisés par le nombre d'actions par jour des 7 derniers jours (un appel par contact)."
+                                label="De quoi tenir"
+                                value={healthLoading ? "…" : paceLabel(kpis.stock.daysLeft) || "Aucune estimation"}
+                                tone={kpis.stock.daysLeft && kpis.stock.daysLeft < 5 ? "warning" : undefined}
+                                hint={healthLoading ? undefined : kpis.actions7d > 0 ? `avec ${num(Math.round(kpis.actions7d / 7))} actions par jour` : "aucune action depuis 7 jours"}
+                                title="Prospects encore joignables, divisés par le nombre d'actions par jour des 7 derniers jours"
+                            />
+                            <Metric
+                                label="Email seulement"
+                                value={num(kpis.stock.emailOnly)}
+                                hint="sans numéro"
+                                title="Jamais contactés, avec un email mais aucun numéro"
                             />
                             <Metric
                                 label="À surveiller"
                                 value={healthLoading ? "…" : kpis.watch}
                                 tone={kpis.watch > 0 ? "danger" : undefined}
-                                hint={kpis.watch > 0 ? `${kpis.stalled} à l'arrêt · ${kpis.atRisk} à risque` : "rien à signaler"}
+                                hint={kpis.watch > 0 ? [kpis.stalled && `${kpis.stalled} à l'arrêt`, kpis.atRisk && `${kpis.atRisk} à risque`].filter(Boolean).join(", ") : "rien à signaler"}
                                 onClick={kpis.watch > 0 ? () => changeView("watch") : undefined}
                             />
                         </MetricStrip>
@@ -406,14 +376,15 @@ export default function ListsPage() {
                         <table className="bui-table bui-table-dense w-full table-fixed border-collapse bg-surface text-[13px]">
                             <thead className="sticky top-0 z-[1]">
                                 <tr className="bg-surface-2/95 shadow-[inset_0_-1px_0_var(--ds-line)] backdrop-blur">
-                                    <th className={cn(TH, FIRST_CELL)}>Liste</th>
-                                    <th className={cn(TH, "hidden w-[18%] @min-[960px]:table-cell")}>Mission</th>
-                                    <th className={cn(TH, "w-[132px] @min-[480px]:w-[220px]")}>Santé</th>
-                                    <th className={cn(TH, "hidden w-[140px] @min-[720px]:table-cell")}>Activité</th>
-                                    <th className={cn(TH, "hidden w-[104px] text-right @min-[720px]:table-cell")}>Contacts</th>
-                                    <th className={cn(TH, "hidden w-[96px] text-right @min-[960px]:table-cell")}>Stock</th>
+                                    <th scope="col" className={cn(TH, FIRST_CELL)}>Liste</th>
+                                    <th scope="col" className={cn(TH, "w-[112px] text-right @min-[720px]:w-[136px]")}>Reste à appeler</th>
+                                    <th scope="col" className={cn(TH, "hidden w-[200px] pl-8 @min-[720px]:table-cell")}>Avancement</th>
+                                    <th scope="col" className={cn(TH, "hidden w-[136px] @min-[480px]:table-cell")}>État</th>
+                                    <th scope="col" className={cn(TH, "hidden w-[150px] @min-[960px]:table-cell")}>Dernier appel</th>
                                     {/* Room for « Archiver » when a row offers it, so it never covers the numbers. */}
-                                    <th className={cn(TH, LAST_CELL, rowButtons ? "w-[52px] @min-[480px]:w-[148px]" : "w-[52px]")} aria-label="Actions" />
+                                    <th scope="col" className={cn(TH, LAST_CELL, rowButtons ? "w-[52px] @min-[720px]:w-[148px]" : "w-[52px]")}>
+                                        <span className="sr-only">Actions</span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -424,6 +395,7 @@ export default function ListsPage() {
                                         list={list}
                                         health={health.get(list.id)}
                                         stock={stocks.get(list.id)!}
+                                        state={states.get(list.id)!}
                                         healthLoading={healthLoading}
                                         active={i === safeCursor}
                                         opened={openId === list.id}
@@ -439,7 +411,7 @@ export default function ListsPage() {
 
                 {rows.length > 0 && (
                     <WorkspaceFooter>
-                        <KeyHints hints={[[["j", "k"], "se déplacer"], [["Entrée"], "santé"], [["o"], "ouvrir"]]} onHelp={() => setHelp(true)} />
+                        <KeyHints hints={[[["j", "k"], "se déplacer"], [["Entrée"], "suivi"], [["o"], "ouvrir"]]} onHelp={() => setHelp(true)} />
                         <span className="tabular-nums">
                             {rows.length} liste{rows.length > 1 ? "s" : ""}
                         </span>
@@ -451,7 +423,8 @@ export default function ListsPage() {
                 <ListPane
                     list={openList}
                     health={health.get(openList.id)}
-                    stock={stocks.get(openList.id) ?? stockOf(openList)}
+                    stock={stocks.get(openList.id)!}
+                    state={states.get(openList.id)!}
                     onClose={() => setOpenId(null)}
                     onArchive={(v) => void setArchived(openList, v)}
                 />
@@ -477,27 +450,20 @@ export default function ListsPage() {
 // ROW
 // ============================================
 
-function HealthState({ health }: { health: ListHealthSummary }) {
-    const h = HEALTH[health.status];
-    return (
-        <span className={cn("inline-flex items-center gap-1.5 text-[12px] font-medium", h.text)} title={health.statusLabel}>
-            <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", h.dot)} aria-hidden />
-            {h.label}
-        </span>
-    );
+function lastCall(health: ListHealthSummary): string {
+    const days = health.daysSinceLastAction;
+    return days === null ? "Jamais appelée" : days === 0 ? "Aujourd'hui" : days === 1 ? "Hier" : `Il y a ${num(days)} j`;
 }
 
-function activityText(health: ListHealthSummary): { text: string; late: boolean } {
-    if (health.daysSinceLastAction === null) return { text: "Jamais appelée", late: false };
-    const when = health.daysSinceLastAction === 0 ? "Aujourd'hui" : `Il y a ${health.daysSinceLastAction} j`;
-    return { text: `${when} · ${health.actions7d} / 7 j`, late: health.daysSinceLastAction >= 7 };
-}
+const ROW_BUTTON =
+    "hidden h-8 items-center whitespace-nowrap rounded-control border border-line bg-surface px-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink @min-[720px]:inline-flex";
 
 function ListRow({
     index,
     list,
     health,
     stock,
+    state,
     healthLoading,
     active,
     opened,
@@ -509,6 +475,7 @@ function ListRow({
     list: ListData;
     health?: ListHealthSummary;
     stock: ListStock;
+    state: ListState;
     healthLoading: boolean;
     active: boolean;
     opened: boolean;
@@ -516,105 +483,94 @@ function ListRow({
     onMenu: (e: React.MouseEvent) => void;
     onArchive: (archived: boolean) => void;
 }) {
-    const contacts = list.stats?.contactCount || 0;
-    const activity = health ? activityText(health) : null;
-    const exhausted = isExhausted(list, health, stock);
     const low = stock.daysLeft !== null && stock.daysLeft > 0 && stock.daysLeft < 5;
+    const waiting = healthLoading && !list.isArchived && !health;
+    const pace = list.isArchived ? "" : paceLabel(stock.daysLeft);
 
     return (
         <tr
             data-list-row={index}
+            aria-current={opened || undefined}
             onClick={onOpen}
             onContextMenu={onMenu}
             className={cn(
-                "group cursor-pointer scroll-mt-9 border-b border-line-subtle transition-colors duration-150",
+                "group h-14 cursor-pointer scroll-mt-9 transition-colors duration-150",
                 opened ? "bg-primary-soft" : active ? "bg-primary-soft/50" : "hover:bg-surface-2",
-                list.isArchived && "text-ink-3",
             )}
         >
             <td className={cn(TD, FIRST_CELL, "min-w-0", (active || opened) && "shadow-[inset_2px_0_0_var(--ds-primary)]")}>
                 <Link
                     href={`/manager/lists/${list.id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="block truncate font-medium text-ink outline-none hover:underline focus-visible:underline"
+                    title={list.name}
+                    className={cn("block w-fit max-w-full truncate rounded-sm font-medium hover:underline", list.isArchived ? "text-ink-2" : "text-ink")}
                 >
                     {list.name}
                 </Link>
-                <div className="mt-0.5 truncate text-[12px] text-ink-3">
-                    {[
-                        TYPE_LABEL[list.type],
-                        list.source,
-                        relDate(list.createdAt),
-                    ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    {list.mission && <span className="@min-[960px]:hidden"> · {list.mission.name}</span>}
-                </div>
+                <p className="mt-0.5 truncate text-[12px] text-ink-3">
+                    {list.mission ? [list.mission.client?.name, list.mission.name].filter(Boolean).join(", ") : "Sans mission"}
+                    <span className="hidden @min-[960px]:inline">, ajoutée {relDate(list.createdAt)}</span>
+                </p>
+                <p className="mt-1 @min-[480px]:hidden">
+                    <StateLabel state={state} />
+                </p>
             </td>
-            <td className={cn(TD, "hidden truncate text-ink-2 @min-[960px]:table-cell")}>{list.mission?.name ?? "—"}</td>
-            <td className={TD}>
-                {health ? (
-                    <div className="min-w-0 space-y-1">
-                        <HealthState health={health} />
-                        <HealthBar stock={stock} showLabel={false} className="@min-[480px]:hidden" />
-                        <HealthBar stock={stock} className="hidden @min-[480px]:flex" />
-                    </div>
-                ) : healthLoading && !list.isArchived ? (
-                    <div className="h-3 w-24 animate-pulse rounded bg-surface-3" />
+            <td className={cn(TD, "text-right tabular-nums")}>
+                <p className={cn("text-[14px] font-semibold", stock.toCall > 0 ? "text-ink" : "font-medium text-ink-3")}>{num(stock.toCall)}</p>
+                <p className={cn("text-[12px]", low ? "font-medium text-warning-ink" : "text-ink-3")} title={pace ? "Temps restant au rythme des 7 derniers jours" : undefined}>
+                    {pace || (stock.toCall === 0 && stock.emailOnly > 0 ? `${num(stock.emailOnly)} par email` : "\u00a0")}
+                </p>
+            </td>
+            <td className={cn(TD, "hidden pl-8 @min-[720px]:table-cell")}>
+                {stock.prospects > 0 ? (
+                    <>
+                        <HealthBar stock={stock} showLabel={false} />
+                        <p className="mt-1.5 text-[12px] tabular-nums text-ink-3">
+                            {num(stock.treated)} sur {num(stock.prospects)}
+                        </p>
+                    </>
                 ) : (
-                    <span className="text-[12px] text-ink-4">—</span>
+                    <span className="text-[12px] text-ink-3">Aucun prospect</span>
                 )}
             </td>
-            <td className={cn(TD, "hidden text-[12px] tabular-nums @min-[720px]:table-cell")}>
-                {activity ? <span className={activity.late ? "font-medium text-warning-ink" : "text-ink-2"}>{activity.text}</span> : <span className="text-ink-4">—</span>}
+            <td className={cn(TD, "hidden @min-[480px]:table-cell")}>{waiting ? <Pending /> : <StateLabel state={state} title={health?.statusLabel} />}</td>
+            <td className={cn(TD, "hidden text-[12px] tabular-nums @min-[960px]:table-cell")}>
+                {health ? (
+                    <>
+                        <p className={needsWatch(state) ? "font-medium text-warning-ink" : "text-ink-2"}>{lastCall(health)}</p>
+                        {health.actions7d > 0 && <p className="mt-0.5 text-ink-3">{num(health.actions7d)} en 7 jours</p>}
+                    </>
+                ) : waiting ? (
+                    <Pending />
+                ) : null}
             </td>
-            <td className={cn(TD, "hidden text-right tabular-nums @min-[720px]:table-cell")}>
-                <div className="font-medium text-ink">{contacts.toLocaleString("fr-FR")}</div>
-                <div className="text-[12px] text-ink-3">{(list._count?.companies || 0).toLocaleString("fr-FR")} soc.</div>
-            </td>
-            <td
-                className={cn(TD, "hidden text-right text-[12px] tabular-nums @min-[960px]:table-cell", low ? "font-medium text-warning-ink" : "text-ink-2")}
-                title={stock.reachable ? `${stock.reachable.toLocaleString("fr-FR")} contacts joignables à appeler` : undefined}
-            >
-                {health ? stockLabel(stock.daysLeft) : "—"}
-            </td>
-            <td className={cn(TD, LAST_CELL, "relative text-right")}>
-                <span className="absolute inset-y-0 right-0 flex items-center gap-1 pr-4 sm:pr-6">
-                    {exhausted && (
+            <td className={cn(TD, LAST_CELL)}>
+                <span className="flex items-center justify-end gap-1">
+                    {(state === LIST_STATES.finished || list.isArchived) && (
                         <button
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                onArchive(true);
+                                onArchive(!list.isArchived);
                             }}
-                            className="hidden h-7 items-center whitespace-nowrap rounded-control border border-line bg-surface px-2 text-[12px] font-medium text-ink-2 hover:text-ink @min-[480px]:inline-flex"
-                            title="Liste traitée jusqu'au bout : la retirer des listes actives"
+                            aria-label={`${list.isArchived ? "Désarchiver" : "Archiver"} ${list.name}`}
+                            className={ROW_BUTTON}
+                            title={list.isArchived ? undefined : "Plus personne à joindre : la retirer des listes actives"}
                         >
-                            Archiver
-                        </button>
-                    )}
-                    {list.isArchived && (
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onArchive(false);
-                            }}
-                            className="hidden h-7 whitespace-nowrap rounded-control border border-line bg-surface px-2 text-[12px] font-medium text-ink-2 hover:text-ink @min-[480px]:group-hover:inline-flex @min-[480px]:group-hover:items-center"
-                        >
-                            Désarchiver
+                            {list.isArchived ? "Désarchiver" : "Archiver"}
                         </button>
                     )}
                     <button
                         type="button"
                         aria-label={`Actions pour ${list.name}`}
+                        aria-haspopup="menu"
                         onClick={(e) => {
                             e.stopPropagation();
                             onMenu(e);
                         }}
-                        className="inline-flex size-7 items-center justify-center rounded-control text-ink-3 opacity-0 transition hover:bg-surface-3 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                        className="-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink"
                     >
-                        <MoreHorizontal className="size-4" />
+                        <MoreHorizontal className="size-4" aria-hidden />
                     </button>
                 </span>
             </td>
@@ -622,8 +578,10 @@ function ListRow({
     );
 }
 
+const Pending = () => <span className="block h-3 w-20 animate-pulse rounded bg-surface-3 motion-reduce:animate-none" />;
+
 // ============================================
-// PANE — a list's health beside the table
+// PANE — how a list is doing, beside the table
 // ============================================
 
 const CONFIDENCE: Record<string, string> = { HIGH: "élevée", MEDIUM: "moyenne", LOW: "faible" };
@@ -639,35 +597,37 @@ function ListPane({
     list,
     health,
     stock,
+    state,
     onClose,
     onArchive,
 }: {
     list: ListData;
     health?: ListHealthSummary;
     stock: ListStock;
+    state: ListState;
     onClose: () => void;
     onArchive: (archived: boolean) => void;
 }) {
-    const contacts = list.stats?.contactCount || 0;
-    const actionable = list.stats?.completeness?.ACTIONABLE || 0;
     const facts: [string, string][] = [
-        ["Contacts", contacts.toLocaleString("fr-FR")],
-        ["Joignables", `${actionable.toLocaleString("fr-FR")}${contacts ? ` · ${Math.round((actionable / contacts) * 100)} %` : ""}`],
-        ["Traités", stock.treated.toLocaleString("fr-FR")],
-        ["Reste à appeler", stock.reachable.toLocaleString("fr-FR")],
-        ["Stock d'appels", stockLabel(stock.daysLeft)],
-        ["Sociétés", (list._count?.companies || 0).toLocaleString("fr-FR")],
+        ["Reste à appeler", num(stock.toCall)],
+        ["De quoi tenir", paceLabel(stock.daysLeft) || "Pas d'estimation"],
+        ["Email seulement", num(stock.emailOnly)],
+        ["Déjà traités", num(stock.treated)],
+        ["Injoignables", num(stock.dead)],
+        ["Prospects", num(stock.prospects)],
+        ["Sociétés", num(list._count?.companies || 0)],
+        ["Origine", [TYPE_LABEL[list.type], list.source].filter(Boolean).join(", ")],
     ];
     return (
         <aside
             className="flex w-[400px] shrink-0 flex-col border-l border-line bg-surface 2xl:w-[480px]"
-            aria-label={`Santé de la liste ${list.name}`}
+            aria-label={`Suivi de la liste ${list.name}`}
         >
             <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
                 <div className="min-w-0">
-                    <h2 className="truncate text-[15px] font-semibold text-ink">{list.name}</h2>
+                    <h2 className="text-balance break-words text-[15px] font-semibold text-ink">{list.name}</h2>
                     <p className="mt-0.5 truncate text-[12px] text-ink-3">
-                        {[list.mission?.name, health?.clientName, TYPE_LABEL[list.type]].filter(Boolean).join(" · ")}
+                        {[list.mission?.client?.name ?? health?.clientName, list.mission?.name].filter(Boolean).join(", ")}
                     </p>
                 </div>
                 <button type="button" onClick={onClose} className={ICON_CONTROL} aria-label="Fermer le volet (Échap)">
@@ -675,28 +635,28 @@ function ListPane({
                 </button>
             </header>
             <div className="min-h-0 flex-1 space-y-5 overflow-auto px-5 py-4">
+                <section>
+                    <div className="flex items-center justify-between gap-3">
+                        <StateLabel state={state} />
+                        {stock.treatedPct !== null && <span className="text-[12px] tabular-nums text-ink-3">{stock.treatedPct} % traités</span>}
+                    </div>
+                    <HealthBar stock={stock} showLabel={false} className="mt-2 [&>div]:max-w-none" />
+                </section>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                    {facts.map(([label, value]) => (
+                        <div key={label} className="min-w-0">
+                            <dt className="text-[12px] text-ink-3">{label}</dt>
+                            <dd className="mt-0.5 break-words text-[15px] font-semibold tabular-nums text-ink">{value}</dd>
+                        </div>
+                    ))}
+                </dl>
                 {health ? (
                     <>
-                        <section>
-                            <div className="flex items-center justify-between gap-3">
-                                <HealthState health={health} />
-                                <span className="text-[12px] text-ink-3">{health.statusLabel}</span>
-                            </div>
-                            <HealthBar stock={stock} className="mt-2 [&>div]:max-w-none" />
-                        </section>
-                        <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-                            {facts.map(([label, value]) => (
-                                <div key={label}>
-                                    <dt className="text-[12px] text-ink-3">{label}</dt>
-                                    <dd className="mt-0.5 text-[15px] font-semibold tabular-nums text-ink">{value}</dd>
-                                </div>
-                            ))}
-                        </dl>
                         <section className="space-y-1 text-[13px] text-ink-2">
                             <p>
                                 {health.daysSinceLastAction === null
                                     ? "Personne n'a encore appelé cette liste."
-                                    : `Dernière action ${health.daysSinceLastAction === 0 ? "aujourd'hui" : `il y a ${health.daysSinceLastAction} j`} · ${health.actions7d} action${health.actions7d > 1 ? "s" : ""} sur 7 jours.`}
+                                    : `Dernière action ${health.daysSinceLastAction === 0 ? "aujourd'hui" : `il y a ${health.daysSinceLastAction} j`}, ${num(health.actions7d)} en 7 jours.`}
                             </p>
                             {health.velocity?.trendExplanation && <p className="text-ink-3">{health.velocity.trendExplanation}</p>}
                             {health.eta?.etaDate && health.eta.confidence !== "INSUFFICIENT" && (
@@ -718,7 +678,7 @@ function ListPane({
                         )}
                     </>
                 ) : (
-                    <p className="text-[13px] text-ink-3">{list.isArchived ? "Liste archivée : sa santé n'est plus suivie." : "Santé en cours de calcul…"}</p>
+                    <p className="text-[13px] text-ink-3">{list.isArchived ? "Liste archivée : son activité n'est plus suivie." : "Activité en cours de calcul"}</p>
                 )}
             </div>
             <footer className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">
@@ -729,7 +689,7 @@ function ListPane({
                     Modifier
                 </Link>
                 <a href={`/api/lists/${list.id}/export`} target="_blank" rel="noreferrer" className={CONTROL}>
-                    <Download className="h-3.5 w-3.5" /> CSV
+                    <Download className="h-3.5 w-3.5" /> Exporter
                 </a>
                 <button type="button" onClick={() => onArchive(!list.isArchived)} className={cn(CONTROL, "ml-auto")}>
                     {list.isArchived ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
@@ -753,22 +713,13 @@ function EmptyLists({ view, filtered, onReset }: { view: View; filtered: boolean
             />
         );
     }
-    if (view === "watch") return <EmptyBlock title="Aucune liste à surveiller" body="Toutes les listes actives sont travaillées régulièrement." />;
-    if (view === "archived") return <EmptyBlock title="Aucune liste archivée" body="Une liste traitée jusqu'au bout propose « Archiver » dans sa ligne." />;
+    if (view === "watch") return <EmptyBlock title="Aucune liste à surveiller" body="Toutes les listes avec des prospects à appeler avancent." />;
+    if (view === "archived") return <EmptyBlock title="Aucune liste archivée" body="Quand une liste est terminée, sa ligne propose « Archiver »." />;
     return (
         <EmptyBlock
             title="Aucune liste pour l'instant"
-            body="Trouvez des sociétés sur Google Maps et le registre officiel, ou importez un fichier existant."
-            action={
-                <>
-                    <Link href="/manager/lists/import" className={CONTROL}>
-                        <Upload className="h-3.5 w-3.5" /> Importer un CSV
-                    </Link>
-                    <Link href="/manager/lists/sourcing" className={PRIMARY_CONTROL}>
-                        <ScanSearch className="h-3.5 w-3.5" /> Sourcer des leads
-                    </Link>
-                </>
-            }
+            body="Importez un fichier de prospects, ou trouvez des sociétés sur Google Maps et le registre officiel."
+            action={<AddProspectsButton />}
         />
     );
 }

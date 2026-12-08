@@ -1,79 +1,48 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { Card, Badge, Button, DataTable, ConfirmModal, useToast } from "@/components/ui";
-import type { Column } from "@/components/ui/DataTable";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import {
-    ArrowLeft,
-    List,
-    Building2,
-    Users,
-    Edit,
-    Trash2,
-    Download,
-    Mail,
-    CheckCircle,
-    AlertCircle,
-    Clock,
-    RefreshCw,
-    Plus,
-    Phone,
-} from "@/components/icons";
 import Link from "next/link";
-import { ProspectionHealthPanel } from "@/components/lists/ProspectionHealthPanel";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+    Archive, ArchiveRestore, ArrowLeft, Building2, ChevronDown, Download, Edit, MoreHorizontal, Phone, Plus, RefreshCw, Trash2, Upload, UserPlus,
+} from "@/components/icons";
+import { Button, ConfirmModal, ContextMenu, DataTable, useContextMenu, useToast } from "@/components/ui";
+import type { Column } from "@/components/ui/DataTable";
+import { BOARD_CARD } from "@/components/ui/board";
 import { ExclusionBadge } from "@/components/exclusions/ExclusionBadge";
+import { api } from "@/components/lists/import/api";
+import { num, plural } from "@/components/lists/import/source";
+import { listState, StateLabel } from "@/components/lists/ListState";
+import { ListSummary } from "@/components/lists/ListSummary";
+import {
+    EmptyBlock, FacetSelect, ICON_CONTROL, LoadingBar, PRIMARY_CONTROL, TableSkeleton, ViewTabs, WorkspaceFrame, WorkspaceHeader, WorkspaceMain,
+} from "@/components/workspace/Workspace";
+import { listStock, type ListReach } from "@/lib/lists/stock";
+import type { ListReadiness } from "@/lib/lists/readiness";
+import type { ListHealthMetrics } from "@/lib/types/health";
+import { cn } from "@/lib/utils";
 
 const CompanyDrawer = dynamic(() => import("@/components/drawers/CompanyDrawer").then((m) => ({ default: m.CompanyDrawer })), { ssr: false });
 const ContactDrawer = dynamic(() => import("@/components/drawers/ContactDrawer").then((m) => ({ default: m.ContactDrawer })), { ssr: false });
-const UnifiedActionDrawer = dynamic(
-    () => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })),
-    { ssr: false }
-);
+const UnifiedActionDrawer = dynamic(() => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })), { ssr: false });
 
 // ============================================
-// TYPES
+// /manager/lists/[id] — one list: where it stands in one card, then its
+// companies and people. Pace, results and SDRs open on demand (ListSummary).
 // ============================================
 
 interface ListDetail {
     id: string;
     name: string;
     type: string;
-    source: string;
-    mission: {
-        id: string;
-        name: string;
-        client: {
-            name: string;
-        };
-    };
-    _count: {
-        companies: number;
-    };
-    createdAt: string;
-    updatedAt: string;
-}
-
-interface Company {
-    id: string;
-    name: string;
-    industry: string | null;
-    country: string | null;
-    website: string | null;
-    phone: string | null;
-    size: string | null;
-    status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
-    // JSON blob storing any custom fields imported from CSV
-    customData?: Record<string, any> | null;
-    _count: {
-        contacts: number;
-    };
-    contacts: Contact[];
-    excludedAt?: string | null;
-    exclusionReason?: string | null;
-    exclusionExpiresAt?: string | null;
+    source: string | null;
+    isActive: boolean;
+    isArchived: boolean;
+    mission: { id: string; name: string; client: { name: string } | null };
+    reach: ListReach;
+    readiness: ListReadiness | null;
 }
 
 interface Contact {
@@ -86,7 +55,24 @@ interface Contact {
     linkedin: string | null;
     status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
     companyId: string;
-    companyName?: string;
+    excludedAt?: string | null;
+}
+
+interface Company {
+    id: string;
+    name: string;
+    industry: string | null;
+    country: string | null;
+    website: string | null;
+    phone: string | null;
+    size: string | null;
+    status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
+    customData?: Record<string, unknown> | null;
+    _count: { contacts: number };
+    contacts: Contact[];
+    excludedAt?: string | null;
+    exclusionReason?: string | null;
+    exclusionExpiresAt?: string | null;
 }
 
 interface ClientInterlocuteur {
@@ -94,902 +80,513 @@ interface ClientInterlocuteur {
     firstName: string;
     lastName: string;
     title?: string;
-    emails: Array<{ value: string; label: string; isPrimary: boolean }>;
-    phones: Array<{ value: string; label: string; isPrimary: boolean }>;
-    bookingLinks: Array<{ label: string; url: string; durationMinutes: number }>;
+    emails: { value: string; label: string; isPrimary: boolean }[];
+    phones: { value: string; label: string; isPrimary: boolean }[];
+    bookingLinks: { label: string; url: string; durationMinutes: number }[];
     isActive: boolean;
 }
 
-// ============================================
-// STATUS CONFIG
-// ============================================
+type Way = "phone" | "email" | "none";
+type CompanyRow = Company & { way: Way; people: string };
+type ContactRow = Contact & { companyName: string; fullName: string; way: Way; dial: string };
+type View = "companies" | "contacts";
 
-const STATUS_CONFIG = {
-    INCOMPLETE: { label: "Incomplet", color: "text-red-500", bg: "bg-red-50", icon: AlertCircle },
-    PARTIAL: { label: "Partiel", color: "text-amber-500", bg: "bg-amber-50", icon: Clock },
-    ACTIONABLE: { label: "Actionnable", color: "text-emerald-500", bg: "bg-emerald-50", icon: CheckCircle },
+const WAYS: { id: Way; label: string }[] = [
+    { id: "phone", label: "Avec un numéro" },
+    { id: "email", label: "Email seulement" },
+    { id: "none", label: "Injoignables" },
+];
+
+const nameOf = (c: Contact) => [c.firstName, c.lastName].filter(Boolean).join(" ");
+const webUrl = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`);
+const stop = (e: React.MouseEvent) => e.stopPropagation();
+const Missing = () => <span className="text-ink-3">Aucun</span>;
+/** « code_naf » and « codeNaf » read « Code naf »; names typed at import stay as they are. */
+const fieldName = (key: string) => {
+    if (key === "additionalPhones") return "Autres numéros";
+    const words = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`);
+    return words.charAt(0).toUpperCase() + words.slice(1);
 };
+const fieldText = (v: unknown) =>
+    v === null || v === undefined ? "" : Array.isArray(v) ? v.filter((x) => typeof x !== "object").join(", ") : typeof v === "object" ? "" : String(v);
 
-// ============================================
-// LIST DETAIL PAGE
-// ============================================
+const TITLE_BUTTON = "block max-w-full truncate rounded-sm text-left font-medium text-ink hover:underline";
 
 export default function ListDetailPage({ params }: { params: Promise<{ id: string }> }) {
-    const { data: session } = useSession();
+    const { id } = use(params);
     const router = useRouter();
     const searchParams = useSearchParams();
-    const { success, error: showError } = useToast();
+    const queries = useQueryClient();
+    const { success, error: showError, addToast } = useToast();
 
-    const isManager = session?.user?.role === "MANAGER";
+    const listQuery = useQuery({ queryKey: ["list", id], queryFn: () => api<ListDetail>(`/api/lists/${id}`) });
+    const companiesQuery = useQuery({ queryKey: ["list", id, "companies"], queryFn: () => api<Company[]>(`/api/lists/${id}/companies`) });
+    const healthQuery = useQuery({ queryKey: ["list", id, "health"], queryFn: () => api<ListHealthMetrics>(`/api/lists/${id}/health`), staleTime: 2 * 60_000 });
+    const list = listQuery.data;
+    const companies = companiesQuery.data;
+    const refresh = () => queries.invalidateQueries({ queryKey: ["list", id] });
 
-    const [listId, setListId] = useState<string>("");
-    const [list, setList] = useState<ListDetail | null>(null);
-    const [companies, setCompanies] = useState<Company[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isDeleting, setIsDeleting] = useState(false);
-    const [showDeleteModal, setShowDeleteModal] = useState(false);
-    const [view, setView] = useState<"companies" | "contacts">("companies");
+    const missionId = list?.mission.id;
+    const { data: booking } = useQuery({
+        queryKey: ["mission-client-booking", missionId],
+        queryFn: () => api<{ bookingUrl: string | null; interlocuteurs: ClientInterlocuteur[] }>(`/api/missions/${missionId}/client-booking`),
+        enabled: Boolean(missionId),
+        staleTime: 5 * 60_000,
+    });
 
-    // Bulk selection / deletion (companies or contacts)
-    const [selectedCompanyIds, setSelectedCompanyIds] = useState<Set<string>>(new Set());
-    const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
-    const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-    const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+    const [view, setView] = useState<View>("companies");
+    const [way, setWay] = useState<Way | "">("");
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [creating, setCreating] = useState<View | null>(null);
+    const [target, setTarget] = useState<{ contactId: string | null; companyId: string } | null>(null);
+    const [deleting, setDeleting] = useState<"list" | "selection" | null>(null);
+    const [busy, setBusy] = useState(false);
+    const addMenu = useContextMenu();
+    const moreMenu = useContextMenu();
 
-    // Drawer states. Viewing/editing a company or contact always goes through the
-    // UnifiedActionDrawer (same as the SDR); CompanyDrawer/ContactDrawer are kept
-    // only as "create" forms, which the unified drawer doesn't offer.
-    const [isCreatingCompany, setIsCreatingCompany] = useState(false);
-    const [isCreatingContact, setIsCreatingContact] = useState(false);
-    const [unifiedDrawerTarget, setUnifiedDrawerTarget] = useState<{ contactId: string | null; companyId: string } | null>(null);
-    const [clientBookingUrl, setClientBookingUrl] = useState("");
-    const [clientInterlocuteurs, setClientInterlocuteurs] = useState<ClientInterlocuteur[]>([]);
-
-    const hasAppliedUrlDrawers = useRef(false);
-
-    // Resolve params
-    useEffect(() => {
-        params.then((p) => setListId(p.id));
-    }, [params]);
-
-    // ============================================
-    // FETCH LIST
-    // ============================================
-
-    const fetchList = async () => {
-        if (!listId) return;
-
-        setIsLoading(true);
-        try {
-            const [listRes, companiesRes] = await Promise.all([
-                fetch(`/api/lists/${listId}`),
-                fetch(`/api/lists/${listId}/companies`),
-            ]);
-
-            const listJson = await listRes.json();
-            const companiesJson = await companiesRes.json();
-
-            if (listJson.success) {
-                setList(listJson.data);
-            } else {
-                showError("Erreur", listJson.error || "Liste non trouvée");
-                router.push("/manager/lists");
-            }
-
-            if (companiesJson.success) {
-                setCompanies(companiesJson.data);
-            }
-        } catch (err) {
-            console.error("Failed to fetch list:", err);
-            showError("Erreur", "Impossible de charger la liste");
-        } finally {
-            setIsLoading(false);
-        }
+    const changeView = (v: View) => {
+        setView(v);
+        setSelected(new Set());
     };
 
-    useEffect(() => {
-        if (listId) {
-            fetchList();
-        }
-    }, [listId]);
-
-    // Clear selection when switching between companies/contacts views
-    useEffect(() => {
-        setSelectedCompanyIds(new Set());
-        setSelectedContactIds(new Set());
-    }, [view]);
-
-    useEffect(() => {
-        const missionId = list?.mission?.id;
-        if (!missionId) return;
-        let mounted = true;
-        (async () => {
-            try {
-                const res = await fetch(`/api/missions/${missionId}/client-booking`);
-                const json = await res.json();
-                if (!mounted || !json?.success) return;
-                setClientBookingUrl(json.data?.bookingUrl ?? "");
-                setClientInterlocuteurs(Array.isArray(json.data?.interlocuteurs) ? json.data.interlocuteurs : []);
-            } catch {
-                if (!mounted) return;
-                setClientBookingUrl("");
-                setClientInterlocuteurs([]);
-            }
-        })();
-        return () => {
-            mounted = false;
-        };
-    }, [list?.mission?.id]);
-
-    // Open contact + company drawers from URL (e.g. from global search)
-    useEffect(() => {
-        const contactId = searchParams.get("contactId");
-        const companyId = searchParams.get("companyId");
-        if (!contactId || !companyId || isLoading || !list || hasAppliedUrlDrawers.current || companies.length === 0) return;
-        const allContacts: (Contact & { companyName: string })[] = companies.flatMap((company) =>
-            company.contacts.map((contact) => ({
-                ...contact,
-                companyId: company.id,
-                companyName: company.name,
-            }))
-        );
-        const contact = allContacts.find((c) => c.id === contactId);
-        const company = companies.find((c) => c.id === companyId);
-        if (contact && company) {
-            hasAppliedUrlDrawers.current = true;
-            setUnifiedDrawerTarget({ contactId: contact.id, companyId: company.id });
-            router.replace(`/manager/lists/${listId}`, { scroll: false });
-        }
-    }, [searchParams, isLoading, list, companies, listId, router]);
-
-    // ============================================
-    // DRAWER HANDLERS
-    // ============================================
-
-    const handleCompanyClick = (company: Company) => {
-        setUnifiedDrawerTarget({ contactId: null, companyId: company.id });
-    };
-
-    const handleContactClick = (contact: Contact & { companyName: string }) => {
-        setUnifiedDrawerTarget({ contactId: contact.id, companyId: contact.companyId });
-    };
-
-    const handleCompanyCreate = (newCompany: Company) => {
-        setCompanies((prev) => [newCompany, ...prev]);
-        fetchList(); // Refresh to update counts
-    };
-
-    const handleContactCreate = (newContact: Contact & { companyName: string }) => {
-        // Find company and add contact
-        setCompanies((prev) =>
-            prev.map((company) => {
-                if (company.id === newContact.companyId) {
-                    return {
-                        ...company,
-                        contacts: [...company.contacts, newContact],
-                        _count: {
-                            contacts: company._count.contacts + 1,
-                        },
-                    };
-                }
-                return company;
-            })
-        );
-        fetchList(); // Refresh to update counts
-    };
-
-    // Edits made inside the UnifiedActionDrawer don't flow back through callbacks:
-    // on close, quietly re-pull the companies so the tables show the fresh data.
-    const closeUnifiedDrawer = () => {
-        setUnifiedDrawerTarget(null);
-        if (!listId) return;
-        fetch(`/api/lists/${listId}/companies`)
-            .then((r) => r.json())
-            .then((json) => {
-                if (json?.success) setCompanies(json.data);
-            })
-            .catch(() => {});
-    };
-
-    // ============================================
-    // DELETE LIST
-    // ============================================
-
-    const handleDelete = async () => {
-        if (!list) return;
-
-        setIsDeleting(true);
-        try {
-            const res = await fetch(`/api/lists/${list.id}`, {
-                method: "DELETE",
-            });
-
-            const json = await res.json();
-
-            if (json.success) {
-                success("Liste supprimée", `${list.name} a été supprimée`);
-                router.push("/manager/lists");
-            } else {
-                showError("Erreur", json.error);
-            }
-        } catch (err) {
-            showError("Erreur", "Impossible de supprimer la liste");
-        } finally {
-            setIsDeleting(false);
-            setShowDeleteModal(false);
-        }
-    };
-
-    // ============================================
-    // BULK DELETE (SELECTED COMPANIES OR CONTACTS)
-    // ============================================
-
-    const selectedIds = view === "companies" ? selectedCompanyIds : selectedContactIds;
-
-    const handleBulkDelete = async () => {
-        const ids = Array.from(selectedIds);
-        if (ids.length === 0) return;
-
-        setIsBulkDeleting(true);
-        try {
-            const endpoint = view === "companies" ? "/api/companies" : "/api/contacts";
-            let failCount = 0;
-
-            await Promise.all(
-                ids.map(async (id) => {
-                    try {
-                        const res = await fetch(`${endpoint}/${id}`, { method: "DELETE" });
-                        const json = await res.json();
-                        if (!json.success) failCount++;
-                    } catch {
-                        failCount++;
-                    }
-                })
-            );
-
-            if (failCount > 0) {
-                showError("Erreur", `${failCount} élément(s) n'ont pas pu être supprimé(s).`);
-            } else {
-                success("Supprimé", `${ids.length} élément(s) supprimé(s).`);
-            }
-
-            setSelectedCompanyIds(new Set());
-            setSelectedContactIds(new Set());
-            await fetchList();
-        } finally {
-            setIsBulkDeleting(false);
-            setShowBulkDeleteModal(false);
-        }
-    };
-
-    // ============================================
-    // EXPORT CSV
-    // ============================================
-
-    const handleExport = () => {
-        if (!list) return;
-        window.location.href = `/api/lists/${list.id}/export`;
-    };
-
-    // ============================================
-    // CUSTOM COMPANY FIELDS (FROM CSV IMPORT)
-    // ============================================
-
-    // Discover all custom field keys present in this list's companies
-    const customCompanyFieldKeys = Array.from(
-        new Set(
-            companies.flatMap((company) =>
-                company.customData ? Object.keys(company.customData) : []
-            )
-        )
+    // ── rows ─────────────────────────────────────
+    const companyRows = useMemo<CompanyRow[]>(
+        () =>
+            (companies ?? []).map((c) => ({
+                ...c,
+                people: c.contacts.map(nameOf).filter(Boolean).join(", "),
+                way: c.phone || c.contacts.some((p) => p.phone) ? "phone" : c.contacts.some((p) => p.email) ? "email" : "none",
+            })),
+        [companies],
     );
+    const contactRows = useMemo<ContactRow[]>(
+        () =>
+            (companies ?? []).flatMap((c) =>
+                c.contacts.map((p) => {
+                    // Same fallback as the SDR queue: no direct number, the company's is dialled.
+                    const dial = p.phone || c.phone || "";
+                    return { ...p, companyId: c.id, companyName: c.name, fullName: nameOf(p), dial, way: (dial ? "phone" : p.email ? "email" : "none") as Way };
+                }),
+            ),
+        [companies],
+    );
+    const rows = view === "companies" ? companyRows : contactRows;
+    const ways = WAYS.map((w) => ({ ...w, count: rows.filter((r) => r.way === w.id).length })).filter((w) => w.count > 0);
+    const shownCompanies = useMemo(() => (way ? companyRows.filter((r) => r.way === way) : companyRows), [companyRows, way]);
+    const shownContacts = useMemo(() => (way ? contactRows.filter((r) => r.way === way) : contactRows), [contactRows, way]);
 
-    const formatCustomFieldLabel = (key: string) => {
-        // Convert snake_case / camelCase to "Title Case"
-        const withSpaces = key
-            .replace(/_/g, " ")
-            .replace(/([a-z])([A-Z])/g, "$1 $2");
-        return withSpaces
-            .split(" ")
-            .filter(Boolean)
-            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-            .join(" ");
-    };
+    // Opened from the global search: ?contactId=&companyId= shows that record.
+    const linked = useRef(false);
+    useEffect(() => {
+        const companyId = searchParams.get("companyId");
+        if (linked.current || !companies || !companyId) return;
+        const company = companies.find((c) => c.id === companyId);
+        if (!company) return;
+        linked.current = true;
+        const contactId = searchParams.get("contactId");
+        setTarget({ companyId, contactId: company.contacts.some((c) => c.id === contactId) ? contactId : null });
+        router.replace(`/manager/lists/${id}`, { scroll: false });
+    }, [searchParams, companies, id, router]);
 
-    // ============================================
-    // COMPANY TABLE COLUMNS
-    // ============================================
-
-    const companyColumns: Column<Company>[] = [
-        {
-            key: "name",
-            header: "Société",
-            sortable: true,
-            render: (_, company) => (
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center">
-                        <Building2 className="w-5 h-5 text-primary-500" />
-                    </div>
-                    <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-medium text-slate-900">{company.name}</p>
-                            {/* Excluded rows stay in the list, greyed by the badge
-                                rather than removed: a company that simply vanished
-                                reads as data loss and gets re-imported. */}
-                            {company.excludedAt && (
-                                <ExclusionBadge
-                                    size="sm"
-                                    info={{
-                                        reason: company.exclusionReason,
-                                        createdAt: company.excludedAt,
-                                        expiresAt: company.exclusionExpiresAt,
-                                        target: "COMPANY",
-                                    }}
-                                />
+    // ── columns (stable: the table forgets the shown extras when they change) ──
+    const companyColumns = useMemo<Column<CompanyRow>[]>(() => {
+        const extras = [...new Set((companies ?? []).flatMap((c) => Object.entries(c.customData ?? {}).filter(([, v]) => fieldText(v)).map(([k]) => k)))];
+        return [
+            {
+                key: "name",
+                header: "Société",
+                sortable: true,
+                className: "max-w-[280px]",
+                render: (_, c) => (
+                    <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <button type="button" className={TITLE_BUTTON} title={c.name} onClick={(e) => (stop(e), setTarget({ contactId: null, companyId: c.id }))}>
+                                {c.name}
+                            </button>
+                            {/* Excluded rows stay: a company that vanished reads as lost data and gets imported again. */}
+                            {c.excludedAt && (
+                                <ExclusionBadge size="sm" className="shrink-0" info={{ reason: c.exclusionReason, createdAt: c.excludedAt, expiresAt: c.exclusionExpiresAt, target: "COMPANY" }} />
                             )}
                         </div>
-                        {company.website && (
-                            <a
-                                href={company.website.startsWith("http") ? company.website : `https://${company.website}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs text-primary-600 hover:underline"
-                            >
-                                {company.website}
+                        {c.website && (
+                            <a href={webUrl(c.website)} target="_blank" rel="noopener noreferrer" onClick={stop} title={c.website} className="mt-0.5 block w-fit max-w-full truncate text-[12px] text-ink-3 hover:text-link hover:underline">
+                                {c.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")}
                             </a>
                         )}
                     </div>
-                </div>
-            ),
-        },
-        {
-            key: "industry",
-            header: "Industrie",
-            sortable: true,
-            render: (value) => <span className="text-slate-600">{value || "—"}</span>,
-        },
-        {
-            key: "country",
-            header: "Pays",
-            sortable: true,
-            render: (value) => <span className="text-slate-600">{value || "—"}</span>,
-        },
-        {
-            key: "phone",
-            header: "Téléphone",
-            sortable: true,
-            render: (value) => (
-                <span className="text-slate-600">
-                    {value ? value : "—"}
-                </span>
-            ),
-        },
-        {
-            key: "contacts",
-            header: "Contacts",
-            render: (_, company) => (
-                <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-slate-400" />
-                    <span className="text-slate-700">{company._count.contacts}</span>
-                </div>
-            ),
-        },
-        {
-            key: "status",
-            header: "Statut",
-            render: (value) => {
-                const config = STATUS_CONFIG[value as keyof typeof STATUS_CONFIG];
-                const Icon = config.icon;
-                return (
-                    <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${config.bg}`}>
-                        <Icon className={`w-3.5 h-3.5 ${config.color}`} />
-                        <span className={`text-xs font-medium ${config.color}`}>{config.label}</span>
-                    </div>
-                );
+                ),
             },
-        },
-    ];
+            {
+                key: "people",
+                header: "Contacts",
+                className: "max-w-[240px]",
+                render: (_, c) =>
+                    c.contacts.length === 0 ? (
+                        <Missing />
+                    ) : (
+                        <div className="min-w-0">
+                            <p className="truncate text-ink-2" title={c.people}>{nameOf(c.contacts[0]) || "Sans nom"}</p>
+                            {c.contacts.length > 1 && <p className="mt-0.5 text-[12px] text-ink-3">et {plural(c.contacts.length - 1, "autre")}</p>}
+                        </div>
+                    ),
+            },
+            {
+                key: "phone",
+                header: "Pour les joindre",
+                render: (_, c) => {
+                    const person = c.contacts.find((p) => p.phone);
+                    if (c.phone || person) {
+                        return (
+                            <div className="whitespace-nowrap">
+                                <a href={`tel:${c.phone || person?.phone}`} onClick={stop} className="tabular-nums text-ink hover:underline">{c.phone || person?.phone}</a>
+                                <p className="mt-0.5 text-[12px] text-ink-3">{c.phone ? "Standard" : "Numéro direct"}</p>
+                            </div>
+                        );
+                    }
+                    return <span className="whitespace-nowrap text-ink-3">{c.way === "email" ? "Email seulement" : "Injoignable"}</span>;
+                },
+            },
+            { key: "industry", header: "Secteur", sortable: true, className: "max-w-[200px]", render: (v) => <span className="block truncate text-ink-2" title={v ?? undefined}>{v}</span> },
+            { key: "country", header: "Pays", sortable: true, importance: "secondary", render: (v) => <span className="text-ink-2">{v}</span> },
+            { key: "size", header: "Effectif", sortable: true, importance: "secondary", render: (v) => <span className="text-ink-2">{v}</span> },
+            ...extras.map(
+                (key): Column<CompanyRow> => ({
+                    key: `custom_${key}`,
+                    header: fieldName(key),
+                    importance: "secondary",
+                    className: "max-w-[240px]",
+                    render: (_, c) => {
+                        const text = fieldText(c.customData?.[key]);
+                        return <span className="block truncate text-ink-2" title={text}>{text}</span>;
+                    },
+                }),
+            ),
+        ];
+    }, [companies]);
 
-    // Dynamically build columns for any custom company fields imported from CSV
-    const customCompanyColumns: Column<Company>[] = customCompanyFieldKeys.map((fieldKey) => ({
-        key: `custom_${fieldKey}`,
-        header: formatCustomFieldLabel(fieldKey),
-        sortable: false,
-        importance: "secondary",
-        render: (_, company) => {
-            const value = company.customData ? company.customData[fieldKey] : undefined;
-            if (value === null || value === undefined || value === "") {
-                return <span className="text-slate-400">—</span>;
-            }
-            return <span className="text-slate-600">{String(value)}</span>;
-        },
-    }));
-
-    // ============================================
-    // CONTACT TABLE COLUMNS
-    // ============================================
-
-    // Flatten contacts from all companies
-    const allContacts: (Contact & { companyName: string })[] = companies.flatMap((company) =>
-        company.contacts.map((contact) => ({
-            ...contact,
-            companyId: company.id,
-            companyName: company.name,
-        }))
+    const contactColumns = useMemo<Column<ContactRow>[]>(
+        () => [
+            {
+                key: "fullName",
+                header: "Contact",
+                sortable: true,
+                className: "max-w-[260px]",
+                render: (_, c) => (
+                    <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <button type="button" className={TITLE_BUTTON} title={c.fullName} onClick={(e) => (stop(e), setTarget({ contactId: c.id, companyId: c.companyId }))}>
+                                {c.fullName || "Sans nom"}
+                            </button>
+                            {c.excludedAt && <ExclusionBadge size="sm" className="shrink-0" info={{ createdAt: c.excludedAt, target: "CONTACT" }} />}
+                        </div>
+                        {c.title && <p className="mt-0.5 truncate text-[12px] text-ink-3" title={c.title}>{c.title}</p>}
+                    </div>
+                ),
+            },
+            { key: "companyName", header: "Société", sortable: true, className: "max-w-[220px]", render: (v) => <span className="block truncate text-ink-2" title={v}>{v}</span> },
+            {
+                key: "dial",
+                header: "Téléphone",
+                render: (_, c) =>
+                    c.dial ? (
+                        <div className="whitespace-nowrap">
+                            <a href={`tel:${c.dial}`} onClick={stop} className="tabular-nums text-ink hover:underline">{c.dial}</a>
+                            {!c.phone && <p className="mt-0.5 text-[12px] text-ink-3">Standard</p>}
+                        </div>
+                    ) : (
+                        <Missing />
+                    ),
+            },
+            {
+                key: "email",
+                header: "Email",
+                className: "max-w-[240px]",
+                render: (v) => (v ? <a href={`mailto:${v}`} onClick={stop} title={v} className="block w-fit max-w-full truncate text-ink-2 hover:text-link hover:underline">{v}</a> : <Missing />),
+            },
+            {
+                key: "linkedin",
+                header: "LinkedIn",
+                render: (v, c) =>
+                    v ? (
+                        <a href={webUrl(v)} target="_blank" rel="noopener noreferrer" onClick={stop} aria-label={`Profil LinkedIn de ${c.fullName || "ce contact"}`} className="text-link hover:underline">
+                            Profil
+                        </a>
+                    ) : (
+                        <Missing />
+                    ),
+            },
+        ],
+        [],
     );
 
-    const contactColumns: Column<Contact & { companyName: string }>[] = [
-        {
-            key: "firstName",
-            header: "Contact",
-            sortable: true,
-            render: (_, contact) => (
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center">
-                        <Users className="w-5 h-5 text-emerald-500" />
-                    </div>
-                    <div>
-                        <p className="font-medium text-slate-900">
-                            {contact.firstName || ""} {contact.lastName || ""}
-                        </p>
-                        <p className="text-xs text-slate-500">{contact.title || "—"}</p>
-                    </div>
-                </div>
-            ),
-        },
-        {
-            key: "companyName",
-            header: "Société",
-            sortable: true,
-            render: (value) => <span className="text-slate-700 font-medium">{value}</span>,
-        },
-        {
-            key: "email",
-            header: "Email",
-            render: (value) => {
-                if (!value) return <span className="text-slate-400">—</span>;
-                if (!isManager) {
-                    const [user, domain] = value.split("@");
-                    return <span className="text-slate-500 font-mono text-xs">{user[0]}***@{domain}</span>;
-                }
-                return (
-                    <a href={`mailto:${value}`} className="text-primary-600 hover:underline text-sm">
-                        {value}
-                    </a>
-                );
-            },
-        },
-        {
-            key: "phone",
-            header: "Téléphone",
-            render: (value) => {
-                if (!value) return <span className="text-slate-400">—</span>;
-                if (!isManager) {
-                    return <span className="text-slate-500 font-mono text-xs">{value.substring(0, 3)}*******</span>;
-                }
-                return (
-                    <a href={`tel:${value}`} className="text-slate-600 text-sm">
-                        {value}
-                    </a>
-                );
-            },
-        },
-        {
-            key: "linkedin",
-            header: "LinkedIn",
-            render: (value) => {
-                if (!value) return <span className="text-slate-400">—</span>;
-                if (!isManager) {
-                    return <span className="text-slate-500 font-mono text-xs">Profil masqué</span>;
-                }
-                return (
-                    <a
-                        href={value.startsWith("http") ? value : `https://${value}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary-600 hover:underline text-sm"
-                    >
-                        Profil
-                    </a>
-                );
-            },
-        },
-        {
-            key: "status",
-            header: "Statut",
-            render: (value) => {
-                const config = STATUS_CONFIG[value as keyof typeof STATUS_CONFIG];
-                const Icon = config.icon;
-                return (
-                    <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${config.bg}`}>
-                        <Icon className={`w-3.5 h-3.5 ${config.color}`} />
-                        <span className={`text-xs font-medium ${config.color}`}>{config.label}</span>
-                    </div>
-                );
-            },
-        },
-    ];
+    // ── actions ──────────────────────────────────
+    const setArchived = async (archived: boolean, undo = true) => {
+        try {
+            await api(`/api/lists/${id}`, { method: "PATCH", json: { isArchived: archived } });
+            await refresh();
+            addToast({
+                type: "success",
+                title: archived ? "Liste archivée" : "Liste désarchivée",
+                action: undo ? { label: "Annuler", onClick: () => void setArchived(!archived, false) } : undefined,
+            });
+        } catch (e) {
+            showError("La liste n'a pas changé", e instanceof Error ? e.message : undefined);
+        }
+    };
 
-    // ============================================
-    // LOADING STATE
-    // ============================================
+    const deleteList = async () => {
+        setBusy(true);
+        try {
+            await api(`/api/lists/${id}`, { method: "DELETE" });
+            success("Liste supprimée", list?.name);
+            router.push("/manager/lists");
+        } catch (e) {
+            showError("La liste n'a pas pu être supprimée", e instanceof Error ? e.message : undefined);
+            setBusy(false);
+            setDeleting(null);
+        }
+    };
 
-    if (isLoading || !list) {
+    const deleteSelection = async () => {
+        setBusy(true);
+        const ids = [...selected];
+        const failed = new Set<string>();
+        // A few at a time: hundreds at once exhaust the database's connections.
+        for (let i = 0; i < ids.length; i += 8) {
+            await Promise.all(ids.slice(i, i + 8).map((x) => api(`/api/${view}/${x}`, { method: "DELETE" }).catch(() => failed.add(x))));
+        }
+        await refresh();
+        // What failed stays selected, ready for another try.
+        setSelected(failed);
+        setBusy(false);
+        setDeleting(null);
+        const what = (n: number) => (view === "companies" ? plural(n, "société") : plural(n, "contact"));
+        if (failed.size > 0) showError("Suppression incomplète", `Il reste ${what(failed.size)}, toujours dans la sélection. Réessayez.`);
+        else success("Suppression terminée", `${what(ids.length)} en moins dans la liste.`);
+    };
+
+    if (listQuery.isError) {
         return (
-            <div className="space-y-6">
-                <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-slate-200 rounded-xl animate-pulse" />
-                    <div className="space-y-2">
-                        <div className="h-6 w-48 bg-slate-200 rounded animate-pulse" />
-                        <div className="h-4 w-32 bg-slate-200 rounded animate-pulse" />
-                    </div>
-                </div>
-                <div className="grid grid-cols-4 gap-4">
-                    {[1, 2, 3, 4].map((i) => (
-                        <Card key={i}>
-                            <div className="h-16 bg-slate-200 rounded animate-pulse" />
-                        </Card>
-                    ))}
-                </div>
-            </div>
+            <WorkspaceFrame>
+                <WorkspaceMain>
+                    <EmptyBlock
+                        title="Cette liste n'a pas pu être ouverte"
+                        body={listQuery.error.message}
+                        action={
+                            <>
+                                <Button size="sm" variant="secondary" onClick={() => listQuery.refetch()}>Réessayer</Button>
+                                <Link href="/manager/lists" className={PRIMARY_CONTROL}>Voir toutes les listes</Link>
+                            </>
+                        }
+                    />
+                </WorkspaceMain>
+            </WorkspaceFrame>
         );
     }
 
-    const totalContacts = companies.reduce((acc, c) => acc + c._count.contacts, 0);
-    const actionableCount = companies.filter((c) => c.status === "ACTIONABLE").length;
+    const stock = list ? listStock(list.reach, healthQuery.data?.actions7d ?? 0) : null;
+    const importHref = `/manager/lists/import?listId=${id}`;
+    const fetching = listQuery.isFetching || companiesQuery.isFetching;
+    const noun = view === "companies" ? "société" : "contact";
+    const tableProps = {
+        keyField: "id" as const,
+        searchable: true,
+        pagination: true,
+        pageSize: 25,
+        density: "compact" as const,
+        enableSecondaryColumnsToggle: true,
+        selectable: true,
+        selectedIds: selected,
+        onSelectionChange: (ids: string[]) => setSelected(new Set(ids)),
+        resetPageKey: `${view}|${way}`,
+        activeRowKey: target ? (view === "companies" ? target.companyId : target.contactId) : null,
+        keyboardNav: !target && !creating && !deleting,
+        emptyMessage: way ? "Personne avec ce filtre" : "Aucun résultat pour cette recherche",
+        toolbarRight: (
+            <>
+                {selected.size > 0 && (
+                    <Button size="xs" variant="secondary" onClick={() => setDeleting("selection")} leftIcon={<Trash2 className="size-3.5" aria-hidden />} className="h-8 text-danger-ink hover:bg-danger-soft hover:text-danger-ink">
+                        Supprimer
+                    </Button>
+                )}
+                {(ways.length > 1 || way) && <FacetSelect label="Joignables" value={way} options={ways} allLabel="Tous" onChange={(v) => setWay(v as Way | "")} />}
+            </>
+        ),
+    };
 
     return (
-        <div className="space-y-6">
-            {/* Premium Header */}
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                <div className="flex items-start gap-5">
-                    <Link href={isManager ? "/manager/lists" : "/sdr/lists"}>
-                        <button className="flex items-center justify-center w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-500 hover:text-primary-600 hover:bg-primary-50 hover:border-primary-200 transition-all shadow-sm">
-                            <ArrowLeft className="w-5 h-5" />
-                        </button>
-                    </Link>
-                    <div className="flex items-start gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-primary-50 flex items-center justify-center border border-primary-100/50 shadow-sm">
-                            <List className="w-7 h-7 text-primary-600" />
-                        </div>
-                        <div className="pt-1">
-                            <div className="flex items-center gap-3 mb-1.5">
-                                <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">{list.name}</h1>
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">
-                                    {list.type}
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
-                                <Building2 className="w-4 h-4 text-slate-400" />
-                                <span>{list.mission.client.name}</span>
-                                <span className="text-slate-300">•</span>
-                                <span className="text-primary-600">{list.mission.name}</span>
-                                {list.source && (
-                                    <>
-                                        <span className="text-slate-300">•</span>
-                                        <span>Source: {list.source}</span>
-                                    </>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={fetchList}
-                        title="Rafraîchir"
-                        className="flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-primary-600 hover:bg-slate-50 transition-colors shadow-sm"
-                    >
-                        <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
-                    </button>
-                    {isManager && (
+        <WorkspaceFrame>
+            <WorkspaceMain>
+                <WorkspaceHeader
+                    leading={
+                        <Link href="/manager/lists" className={ICON_CONTROL} aria-label="Retour aux listes" title="Retour aux listes">
+                            <ArrowLeft className="size-4" aria-hidden />
+                        </Link>
+                    }
+                    title={list?.name ?? "Liste"}
+                    badge={list && stock && <StateLabel state={listState(list, stock, healthQuery.data)} className="rounded-full bg-surface-2 px-2 py-0.5" />}
+                    subtitle={list && [list.mission.client?.name, list.mission.name, list.source && `source : ${list.source}`].filter(Boolean).join(", ")}
+                    actions={
                         <>
-                            <button
-                                onClick={handleExport}
-                                className="flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
-                            >
-                                <Download className="w-4 h-4 text-slate-400" />
-                                Exporter
+                            <button type="button" onClick={refresh} disabled={fetching} aria-label="Actualiser la liste" title="Actualiser" className={ICON_CONTROL}>
+                                <RefreshCw className={cn("size-3.5", fetching && "animate-spin motion-reduce:animate-none")} aria-hidden />
                             </button>
-                            <Link
-                                href={`/manager/lists/${list.id}/numeros`}
-                                title="Mobiles sans contact et numéros copiés sur plusieurs fiches"
-                                className="flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
-                            >
-                                <Phone className="w-4 h-4 text-slate-400" />
-                                Numéros
-                            </Link>
-                            <Link
-                                href={`/manager/lists/${list.id}/edit`}
-                                className="flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
-                            >
-                                <Edit className="w-4 h-4 text-slate-400" />
-                                Modifier
-                            </Link>
-                            <button
-                                onClick={() => setShowDeleteModal(true)}
-                                className="flex items-center justify-center w-10 h-10 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:border-red-300 transition-colors shadow-sm"
-                                title="Supprimer la liste"
-                            >
-                                <Trash2 className="w-4 h-4" />
+                            <button type="button" aria-haspopup="menu" aria-expanded={Boolean(moreMenu.position)} aria-label="Autres actions" title="Autres actions" onClick={(e) => moreMenu.handleContextMenu(e)} className={ICON_CONTROL}>
+                                <MoreHorizontal className="size-4" aria-hidden />
+                            </button>
+                            <button type="button" aria-haspopup="menu" aria-expanded={Boolean(addMenu.position)} onClick={(e) => addMenu.handleContextMenu(e)} className={PRIMARY_CONTROL}>
+                                <Plus className="size-3.5" aria-hidden /> Ajouter des prospects <ChevronDown className="-mr-1 size-3.5 opacity-70" aria-hidden />
                             </button>
                         </>
-                    )}
-                </div>
-            </div>
+                    }
+                />
 
-            {/* Premium Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                <div className="mgr-stat-card">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-primary-100 flex items-center justify-center">
-                            <Building2 className="w-6 h-6 text-primary-600" />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-slate-900">{companies.length}</p>
-                            <p className="text-sm font-medium text-slate-500">Sociétés</p>
-                        </div>
-                    </div>
-                </div>
-                <div className="mgr-stat-card">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-sky-100 flex items-center justify-center">
-                            <Users className="w-6 h-6 text-sky-600" />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-slate-900">{totalContacts}</p>
-                            <p className="text-sm font-medium text-slate-500">Contacts totaux</p>
-                        </div>
-                    </div>
-                </div>
-                <div className="mgr-stat-card">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center">
-                            <CheckCircle className="w-6 h-6 text-emerald-600" />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-slate-900">{actionableCount}</p>
-                            <p className="text-sm font-medium text-slate-500">Qualifiés / Actionnables</p>
-                        </div>
-                    </div>
-                </div>
-                <div className="mgr-stat-card">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-accent-100 flex items-center justify-center">
-                            <Mail className="w-6 h-6 text-accent-600" />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-slate-900">
-                                {companies.reduce((acc, c) => acc + c.contacts.filter((ct) => ct.email).length, 0)}
-                            </p>
-                            <p className="text-sm font-medium text-slate-500">Avec adresses e-mail</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Prospection Health */}
-            <Card className="p-5">
-                <div className="mb-3">
-                    <h2 className="text-lg font-bold text-slate-900">Santé de prospection</h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                        Indicateurs calculés sur les actions réelles (couverture, cadence, ETA, alertes).
-                    </p>
-                </div>
-                <ProspectionHealthPanel listId={list.id} />
-            </Card>
-
-            {/* Data Table */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col min-h-[500px]">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                    <h2 className="text-xl font-bold text-slate-900">
-                        {view === "companies" ? "Répertoire des Sociétés" : "Annuaire des Contacts"}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-3">
-                        {isManager && (
-                            <>
-                                {view === "companies" ? (
-                                    <button
-                                        onClick={() => {
-                                            setIsCreatingCompany(true);
-                                        }}
-                                        className="mgr-btn-primary flex items-center gap-2 h-10 px-4 text-sm font-medium"
-                                    >
-                                        <Plus className="w-4 h-4" />
-                                        Ajouter une société
-                                    </button>
-                                ) : (
-                                    <button
-                                        onClick={() => {
-                                            setIsCreatingContact(true);
-                                        }}
-                                        disabled={companies.length === 0}
-                                        className="mgr-btn-primary flex items-center gap-2 h-10 px-4 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        <Plus className="w-4 h-4" />
-                                        Ajouter un contact
-                                    </button>
-                                )}
-                            </>
+                <div className="relative min-h-0 flex-1 overflow-y-auto">
+                    <LoadingBar loading={fetching && Boolean(list && companies)} />
+                    <div className="mx-auto w-full max-w-[1320px] space-y-4 px-4 pb-16 pt-4 sm:px-6 sm:pt-5">
+                        {list && stock ? (
+                            stock.prospects > 0 && (
+                                <ListSummary listId={id} stock={stock} health={healthQuery.data} healthFailed={healthQuery.isError} readiness={list.isArchived ? null : list.readiness} onChanged={refresh} />
+                            )
+                        ) : (
+                            <div className={cn(BOARD_CARD, "h-[148px] animate-pulse motion-reduce:animate-none")} aria-hidden />
                         )}
-                        <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/60 shadow-inner">
-                            <button
-                                onClick={() => setView("companies")}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 ${view === "companies"
-                                    ? "bg-white text-primary-700 shadow border-b border-primary-100"
-                                    : "text-slate-500 hover:text-slate-700"
-                                    }`}
-                            >
-                                <Building2 className={`w-4 h-4 ${view === "companies" ? "text-primary-500" : "text-slate-400"}`} />
-                                Sociétés ({companies.length})
-                            </button>
-                            <button
-                                onClick={() => setView("contacts")}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 ${view === "contacts"
-                                    ? "bg-white text-primary-700 shadow border-b border-primary-100"
-                                    : "text-slate-500 hover:text-slate-700"
-                                    }`}
-                            >
-                                <Users className={`w-4 h-4 ${view === "contacts" ? "text-primary-500" : "text-slate-400"}`} />
-                                Contacts ({totalContacts})
-                            </button>
-                        </div>
+
+                        <section className={cn(BOARD_CARD, "min-w-0 overflow-clip")} aria-label="Prospects de la liste" aria-busy={companiesQuery.isLoading}>
+                            <div className="border-b border-line px-4 pt-3 sm:px-5">
+                                <ViewTabs<View>
+                                    label="Prospects"
+                                    value={view}
+                                    onChange={changeView}
+                                    tabs={[
+                                        { id: "companies", label: "Sociétés", count: companyRows.length },
+                                        { id: "contacts", label: "Contacts", count: contactRows.length },
+                                    ]}
+                                />
+                            </div>
+                            {companiesQuery.isLoading ? (
+                                <TableSkeleton />
+                            ) : companiesQuery.isError ? (
+                                <EmptyBlock title="Les prospects n'ont pas pu être chargés" action={<Button size="sm" variant="secondary" onClick={() => companiesQuery.refetch()}>Réessayer</Button>} />
+                            ) : rows.length === 0 ? (
+                                <EmptyBlock
+                                    title={view === "companies" ? "Cette liste est vide" : "Aucun contact nommé"}
+                                    body={view === "companies" ? "Importez un fichier Excel ou CSV, ou ajoutez les sociétés une par une." : "Les SDR appellent le standard des sociétés. Ajoutez des contacts pour qu'ils sachent qui demander."}
+                                    action={
+                                        <>
+                                            <Button size="sm" variant="secondary" onClick={() => setCreating(companyRows.length === 0 ? "companies" : view)}>
+                                                {companyRows.length === 0 ? "Ajouter une société" : "Ajouter un contact"}
+                                            </Button>
+                                            <Link href={importHref} className={cn(PRIMARY_CONTROL, "h-9")}>Importer un fichier</Link>
+                                        </>
+                                    }
+                                />
+                            ) : (
+                                <div className="px-1 pb-3 pt-3 sm:px-2">
+                                    {view === "companies" ? (
+                                        <DataTable
+                                            key="companies"
+                                            {...tableProps}
+                                            data={shownCompanies}
+                                            columns={companyColumns}
+                                            searchPlaceholder="Société, contact, numéro, secteur"
+                                            searchFields={["name", "people", "phone", "industry", "country", "website"]}
+                                            onRowClick={(c) => setTarget({ contactId: null, companyId: c.id })}
+                                        />
+                                    ) : (
+                                        <DataTable
+                                            key="contacts"
+                                            {...tableProps}
+                                            data={shownContacts}
+                                            columns={contactColumns}
+                                            searchPlaceholder="Nom, fonction, société, email, numéro"
+                                            searchFields={["fullName", "title", "companyName", "email", "dial"]}
+                                            onRowClick={(c) => setTarget({ contactId: c.id, companyId: c.companyId })}
+                                        />
+                                    )}
+                                </div>
+                            )}
+                        </section>
                     </div>
                 </div>
+            </WorkspaceMain>
 
-                {isManager && selectedIds.size > 0 && (
-                    <div className="flex items-center justify-between mb-4 px-4 py-2.5 rounded-xl bg-primary-50 border border-primary-100">
-                        <span className="text-sm font-medium text-primary-700">
-                            {selectedIds.size} {view === "companies" ? "société(s)" : "contact(s)"} sélectionné(e)(s)
-                        </span>
-                        <button
-                            onClick={() => setShowBulkDeleteModal(true)}
-                            className="flex items-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition-colors"
-                        >
-                            <Trash2 className="w-4 h-4" />
-                            Supprimer la sélection
-                        </button>
-                    </div>
-                )}
+            <ContextMenu
+                label="Ajouter des prospects"
+                position={addMenu.position}
+                onClose={addMenu.close}
+                items={[
+                    { label: "Importer un fichier", description: "Excel ou CSV, ajouté à cette liste.", icon: <Upload className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />, onClick: () => router.push(importHref) },
+                    { label: "Ajouter une société", icon: <Building2 className="size-4 shrink-0 text-ink-3" aria-hidden />, onClick: () => setCreating("companies") },
+                    { label: "Ajouter un contact", icon: <UserPlus className="size-4 shrink-0 text-ink-3" aria-hidden />, onClick: () => setCreating("contacts"), disabled: companyRows.length === 0 },
+                ]}
+            />
+            <ContextMenu
+                label="Autres actions"
+                position={moreMenu.position}
+                onClose={moreMenu.close}
+                items={[
+                    { label: "Modifier la liste", icon: <Edit className="size-4 shrink-0" aria-hidden />, onClick: () => router.push(`/manager/lists/${id}/edit`) },
+                    {
+                        label: "Vérifier les numéros",
+                        description: "Mobiles sans contact, numéros présents sur plusieurs fiches.",
+                        icon: <Phone className="mt-0.5 size-4 shrink-0" aria-hidden />,
+                        onClick: () => router.push(`/manager/lists/${id}/numeros`),
+                    },
+                    { label: "Exporter en CSV", icon: <Download className="size-4 shrink-0" aria-hidden />, onClick: () => window.location.assign(`/api/lists/${id}/export`) },
+                    {
+                        label: list?.isArchived ? "Désarchiver" : "Archiver",
+                        icon: list?.isArchived ? <ArchiveRestore className="size-4 shrink-0" aria-hidden /> : <Archive className="size-4 shrink-0" aria-hidden />,
+                        onClick: () => void setArchived(!list?.isArchived),
+                        disabled: !list,
+                        divider: true,
+                    },
+                    { label: "Supprimer la liste", icon: <Trash2 className="size-4 shrink-0" aria-hidden />, onClick: () => setDeleting("list"), variant: "danger", disabled: !list },
+                ]}
+            />
 
-                {view === "companies" ? (
-                    companies.length === 0 ? (
-                        <div className="text-center py-20 flex flex-col items-center justify-center flex-1">
-                            <div className="w-16 h-16 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center mb-6">
-                                <Building2 className="w-8 h-8 text-slate-300" />
-                            </div>
-                            <h3 className="text-xl font-bold text-slate-800">Aucune société</h3>
-                            <p className="text-slate-500 mt-2 max-w-sm">
-                                Cette liste est actuellement vide. Importez des données ou ajoutez une société manuellement pour commencer.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="flex-1 min-h-0">
-                            <DataTable
-                                data={companies}
-                                columns={[...companyColumns, ...customCompanyColumns]}
-                                keyField="id"
-                                searchable
-                                searchPlaceholder="Rechercher une société (nom, industrie, pays)..."
-                                searchFields={["name", "industry", "country"]}
-                                pagination
-                                pageSize={15}
-                                onRowClick={handleCompanyClick}
-                                enableSecondaryColumnsToggle
-                                selectable={isManager}
-                                selectedIds={selectedCompanyIds}
-                                onSelectionChange={(ids) => setSelectedCompanyIds(new Set(ids))}
-                            />
-                        </div>
-                    )
-                ) : (
-                    allContacts.length === 0 ? (
-                        <div className="text-center py-20 flex flex-col items-center justify-center flex-1">
-                            <div className="w-16 h-16 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center mb-6">
-                                <Users className="w-8 h-8 text-slate-300" />
-                            </div>
-                            <h3 className="text-xl font-bold text-slate-800">Aucun contact</h3>
-                            <p className="text-slate-500 mt-2 max-w-sm">
-                                Aucun contact répertorié. Vous pouvez en ajouter depuis la vue détaillée d&apos;une société ou via un nouvel import.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="flex-1 min-h-0">
-                            <DataTable
-                                data={allContacts}
-                                columns={contactColumns}
-                                keyField="id"
-                                searchable
-                                searchPlaceholder="Rechercher un contact..."
-                                searchFields={["firstName", "lastName", "email", "companyName"]}
-                                pagination
-                                pageSize={15}
-                                onRowClick={handleContactClick}
-                                selectable={isManager}
-                                selectedIds={selectedContactIds}
-                                onSelectionChange={(ids) => setSelectedContactIds(new Set(ids))}
-                            />
-                        </div>
-                    )
-                )}
-            </div>
-
-            {/* Create forms only: viewing/editing a company or contact uses the UnifiedActionDrawer below */}
-            {isCreatingCompany && (
-                <CompanyDrawer
-                    isOpen
-                    onClose={() => setIsCreatingCompany(false)}
-                    company={null}
-                    onCreate={handleCompanyCreate}
-                    isManager={isManager}
-                    listId={listId}
-                    isCreating
-                />
-            )}
-            {isCreatingContact && (
-                <ContactDrawer
-                    isOpen
-                    onClose={() => setIsCreatingContact(false)}
-                    contact={null}
-                    onCreate={handleContactCreate}
-                    isManager={isManager}
-                    listId={listId}
-                    companies={companies}
-                    isCreating
-                />
-            )}
-
-            {/* Unified Action Drawer — same drawer as the SDR (row click, URL deep-link) */}
-            {unifiedDrawerTarget && (
+            {/* Creation only: a record is read and edited in the same drawer as the SDRs'. */}
+            {creating === "companies" && <CompanyDrawer isOpen onClose={() => setCreating(null)} company={null} onCreate={refresh} isManager listId={id} isCreating />}
+            {creating === "contacts" && <ContactDrawer isOpen onClose={() => setCreating(null)} contact={null} onCreate={refresh} isManager listId={id} companies={companies ?? []} isCreating />}
+            {target && list && (
                 <UnifiedActionDrawer
-                    isOpen={!!unifiedDrawerTarget}
-                    onClose={closeUnifiedDrawer}
-                    contactId={unifiedDrawerTarget.contactId}
-                    companyId={unifiedDrawerTarget.companyId}
+                    isOpen
+                    onClose={() => {
+                        setTarget(null);
+                        void refresh();
+                    }}
+                    contactId={target.contactId}
+                    companyId={target.companyId}
                     missionId={list.mission.id}
                     missionName={list.mission.name}
                     enableGooglePhoneLookup
-                    clientBookingUrl={clientBookingUrl || undefined}
-                    clientInterlocuteurs={clientInterlocuteurs}
-                    onActionRecorded={fetchList}
-                    onContactSelect={(newContactId) => {
-                        setUnifiedDrawerTarget((prev) => (prev ? { ...prev, contactId: newContactId } : prev));
-                    }}
+                    clientBookingUrl={booking?.bookingUrl || undefined}
+                    clientInterlocuteurs={booking?.interlocuteurs ?? []}
+                    onActionRecorded={refresh}
+                    onContactSelect={(contactId) => setTarget((t) => (t ? { ...t, contactId } : t))}
                 />
             )}
 
-            {/* Delete Confirmation */}
             <ConfirmModal
-                isOpen={showDeleteModal}
-                onClose={() => setShowDeleteModal(false)}
-                onConfirm={handleDelete}
+                isOpen={deleting === "list"}
+                onClose={() => !busy && setDeleting(null)}
+                onConfirm={deleteList}
                 title="Supprimer la liste ?"
-                message={`Êtes-vous sûr de vouloir supprimer "${list.name}" ? Cette action supprimera également toutes les sociétés et contacts associés.`}
-                confirmText="Supprimer"
+                message={`« ${list?.name} » sera supprimée avec ses ${num(companyRows.length)} sociétés, leurs contacts et leurs appels. Pour la retirer sans rien perdre, archivez-la plutôt.`}
+                confirmText="Supprimer la liste"
                 variant="danger"
-                isLoading={isDeleting}
+                isLoading={busy}
             />
-
-            {/* Bulk Delete Confirmation */}
             <ConfirmModal
-                isOpen={showBulkDeleteModal}
-                onClose={() => setShowBulkDeleteModal(false)}
-                onConfirm={handleBulkDelete}
-                title={
-                    view === "companies"
-                        ? "Supprimer les sociétés sélectionnées ?"
-                        : "Supprimer les contacts sélectionnés ?"
-                }
-                message={
-                    view === "companies"
-                        ? `Êtes-vous sûr de vouloir supprimer ${selectedIds.size} société(s) ? Les contacts associés seront également supprimés.`
-                        : `Êtes-vous sûr de vouloir supprimer ${selectedIds.size} contact(s) ?`
-                }
-                confirmText="Supprimer"
+                isOpen={deleting === "selection"}
+                onClose={() => !busy && setDeleting(null)}
+                onConfirm={deleteSelection}
+                title={`Supprimer ${plural(selected.size, noun)} ?`}
+                message={view === "companies" ? "Leurs contacts et leurs appels seront supprimés aussi. C'est définitif." : "Leurs appels seront supprimés aussi. C'est définitif."}
+                confirmText={`Supprimer ${plural(selected.size, noun)}`}
                 variant="danger"
-                isLoading={isBulkDeleting}
+                isLoading={busy}
             />
-        </div>
+        </WorkspaceFrame>
     );
 }

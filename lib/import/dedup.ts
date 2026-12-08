@@ -1,5 +1,8 @@
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { companyNameKey } from "@/lib/exclusions/matching";
+import { normalizeCompanyName } from "./normalize";
+import { sameCompany } from "./plan";
 
 // ============================================
 // Shared CSV-import dedup logic.
@@ -11,25 +14,7 @@ import { companyNameKey } from "@/lib/exclusions/matching";
 export type DuplicateStrategy = "smart_merge" | "skip" | "overwrite";
 export type DuplicateScope = "list" | "mission";
 
-export function normalizeCompanyName(value: string): string {
-    return value.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-export function normalizePersonName(value: string | null | undefined): string {
-    return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-export function normalizeEmail(value: string | null | undefined): string | null {
-    const normalized = (value ?? "").trim().toLowerCase();
-    return normalized || null;
-}
-
-export function splitPhoneValues(value: string | null | undefined): string[] {
-    return (value ?? "")
-        .split(/[;,]/)
-        .map((part) => part.trim())
-        .filter((part) => part.length > 0);
-}
+export { normalizeCompanyName, normalizeEmail, normalizePersonName } from "./normalize";
 
 export type CompanyMatch = {
     id: string;
@@ -44,88 +29,78 @@ export type CompanyMatch = {
     size: string | null;
     phone: string | null;
     customData: unknown;
+    createdAt: Date;
 };
+
+/** What the file says about a company, to recognise it under a slightly different name. */
+export type CompanyHint = { website?: string | null; phone?: string | null };
 
 /**
  * Resolve, for a set of normalized company names, the best existing match to dedup against.
- * - Always checks the target list first (exact identity — one row, updated/skipped in place).
- * - When scope is "mission", also checks every other list in the same mission; if a name only
- *   matches there, it's a cross-list match (a new linked row gets created in the target list —
- *   see Company.linkedFromId in prisma/schema.prisma).
- * A same-list match always wins over a cross-list one for the same normalized name.
+ * - Always checks the target list first (one row, updated or left alone in place).
+ * - When scope is "mission", also checks every other list of the mission; a company only found
+ *   there is a cross-list match (see Company.linkedFromId in prisma/schema.prisma).
+ * - The exact name wins. « BÉRANGER SARL » also finds « Beranger », but only when the website
+ *   or the phone agrees (sameCompany): on the name alone, distinct companies would be merged.
+ * - A same-list match always wins over a cross-list one.
  */
 export async function resolveCompanyMatches(params: {
     listId: string;
     missionId: string | null;
     scope: DuplicateScope;
     normalizedNames: string[];
+    hints?: Map<string, CompanyHint>;
 }): Promise<Map<string, CompanyMatch>> {
-    const { listId, missionId, scope, normalizedNames } = params;
-    const wanted = new Set(normalizedNames);
+    const { listId, missionId, scope, normalizedNames, hints } = params;
     const result = new Map<string, CompanyMatch>();
 
-    const select = {
-        id: true,
-        listId: true,
-        name: true,
-        industry: true,
-        country: true,
-        website: true,
-        size: true,
-        phone: true,
-        customData: true,
-        _count: { select: { actions: true } },
-    } as const;
+    const load = async (where: Prisma.CompanyWhereInput, crossList: boolean) => {
+        const wanted = new Set(normalizedNames.filter((n) => !result.has(n)));
+        if (wanted.size === 0) return;
+        const loose = new Map<string, string[]>();
+        for (const name of wanted) {
+            const hint = hints?.get(name);
+            const key = hint?.website || hint?.phone ? companyNameKey(name) : null;
+            if (key) loose.set(key, [...(loose.get(key) ?? []), name]);
+        }
 
-    const sameListCompanies = await prisma.company.findMany({
-        where: { listId },
-        select,
-    });
-    for (const c of sameListCompanies) {
-        const key = normalizeCompanyName(c.name);
-        if (!wanted.has(key)) continue;
-        result.set(key, {
-            id: c.id,
-            listId: c.listId,
-            hasActions: (c._count?.actions ?? 0) > 0,
-            crossList: false,
-            name: c.name,
-            industry: c.industry,
-            country: c.country,
-            website: c.website,
-            size: c.size,
-            phone: c.phone,
-            customData: c.customData,
+        const rows = await prisma.company.findMany({
+            where,
+            select: {
+                id: true,
+                listId: true,
+                name: true,
+                industry: true,
+                country: true,
+                website: true,
+                size: true,
+                phone: true,
+                customData: true,
+                createdAt: true,
+                _count: { select: { actions: true } },
+            },
+            orderBy: { createdAt: "asc" },
         });
-    }
 
-    if (scope === "mission" && missionId) {
-        const remaining = [...wanted].filter((n) => !result.has(n));
-        if (remaining.length > 0) {
-            const missionCompanies = await prisma.company.findMany({
-                where: { list: { missionId }, listId: { not: listId } },
-                select,
-            });
-            for (const c of missionCompanies) {
-                const key = normalizeCompanyName(c.name);
-                if (!wanted.has(key) || result.has(key)) continue;
-                result.set(key, {
-                    id: c.id,
-                    listId: c.listId,
-                    hasActions: (c._count?.actions ?? 0) > 0,
-                    crossList: true,
-                    name: c.name,
-                    industry: c.industry,
-                    country: c.country,
-                    website: c.website,
-                    size: c.size,
-                    phone: c.phone,
-                    customData: c.customData,
-                });
+        const near = new Map<string, CompanyMatch>();
+        for (const { _count, ...row } of rows) {
+            const match: CompanyMatch = { ...row, hasActions: _count.actions > 0, crossList };
+            const exact = normalizeCompanyName(row.name);
+            if (wanted.has(exact)) {
+                // Several rows for one name: the one already worked is the one that matters.
+                const before = result.get(exact);
+                if (!before || (!before.hasActions && match.hasActions)) result.set(exact, match);
+                continue;
+            }
+            for (const name of loose.get(companyNameKey(row.name) ?? "") ?? []) {
+                if (!near.has(name) && sameCompany(hints!.get(name)!, row)) near.set(name, match);
             }
         }
-    }
+        for (const [name, match] of near) if (!result.has(name)) result.set(name, match);
+    };
 
+    if (listId) await load({ listId }, false);
+    if (scope === "mission" && missionId) await load({ list: { missionId }, listId: { not: listId } }, true);
     return result;
 }
 

@@ -188,15 +188,27 @@ export function DataTable<T extends Record<string, any>>({
 
     // Visible secondary column keys; by default show none if any secondary exist,
     // otherwise everything is treated as primary for backwards compatibility.
+    // Kept by key, so a refresh of the data never hides a column the user chose to show.
     const [visibleSecondaryKeys, setVisibleSecondaryKeys] = useState<string[]>([]);
 
+    const columnsMenuRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        if (secondaryColumns.length === 0) {
-            setVisibleSecondaryKeys([]);
-            return;
-        }
-        setVisibleSecondaryKeys([]);
-    }, [secondaryColumns]);
+        if (!showSecondaryMenu) return;
+        const onPointer = (e: PointerEvent) => {
+            if (!columnsMenuRef.current?.contains(e.target as Node)) setShowSecondaryMenu(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            setShowSecondaryMenu(false);
+            columnsMenuRef.current?.querySelector("button")?.focus();
+        };
+        document.addEventListener("pointerdown", onPointer);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("pointerdown", onPointer);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [showSecondaryMenu]);
 
     // Columns actually rendered in the table (all primaries + visible secondaries)
     const visibleColumns = useMemo(
@@ -400,6 +412,7 @@ export function DataTable<T extends Record<string, any>>({
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder={searchPlaceholder}
+                                aria-label="Rechercher dans le tableau"
                                 className="h-9 w-full rounded-xl border border-transparent bg-[#f7f7f7] pl-9 pr-8 text-[14px] text-[#0a0a0a] transition-colors placeholder:text-[#a3a3a3] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                             />
                             {searchQuery && (
@@ -416,18 +429,13 @@ export function DataTable<T extends Record<string, any>>({
                     ) : <div />}
 
                     {/* Right Controls */}
-                    <div className="ml-auto flex items-center gap-2.5">
-                        {selectable && selectedIds.size > 0 && (
-                            <span className="text-[13px] font-medium tabular-nums text-[#737373]">
-                                <span className="font-semibold text-[#0a0a0a]">{selectedIds.size}</span> sur {sortedData.length} sélectionné(s)
-                            </span>
-                        )}
-
+                    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5 sm:ml-auto">
                         {/* Secondary columns toggle */}
                         {enableSecondaryColumnsToggle && secondaryColumns.length > 0 && (
-                            <div className="relative">
+                            <div ref={columnsMenuRef} className="relative">
                                 <button
                                     type="button"
+                                    aria-expanded={showSecondaryMenu}
                                     onClick={() => setShowSecondaryMenu((v) => !v)}
                                     className={PAGER_BTN}
                                 >
@@ -515,6 +523,7 @@ export function DataTable<T extends Record<string, any>>({
                                 const alignClass = column.align === "right" ? "text-right" : column.align === "center" ? "text-center" : "text-left";
                                 const alignJustify = column.align === "right" ? "justify-end" : column.align === "center" ? "justify-center" : "justify-start";
                                 const sorted = sortKey === column.key && sortDirection;
+                                const HeaderTag = column.sortable ? "button" : "div";
                                 return (
                                     <th
                                         key={column.key}
@@ -528,7 +537,8 @@ export function DataTable<T extends Record<string, any>>({
                                         aria-sort={sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined}
                                         onClick={() => column.sortable && handleSort(column.key)}
                                     >
-                                        <div className={cn("inline-flex items-center gap-1.5", alignJustify)}>
+                                        {/* A real button when it sorts: its click (or Entrée) bubbles to the cell. */}
+                                        <HeaderTag {...(column.sortable && { type: "button" as const })} className={cn("inline-flex items-center gap-1.5 rounded-sm", alignJustify)}>
                                             {typeof column.header === "string" ? (
                                                 <span>{column.header}</span>
                                             ) : (
@@ -541,12 +551,12 @@ export function DataTable<T extends Record<string, any>>({
                                                     <ChevronDown
                                                         className={cn(
                                                             "size-3.5 shrink-0 transition-opacity",
-                                                            sorted === "desc" ? "text-[#0a0a0a]" : "text-[#a3a3a3] opacity-0 group-hover/th:opacity-100",
+                                                            sorted === "desc" ? "text-[#0a0a0a]" : "text-[#a3a3a3] opacity-0 group-hover/th:opacity-100 group-focus-within/th:opacity-100",
                                                         )}
                                                     />
                                                 )
                                             )}
-                                        </div>
+                                        </HeaderTag>
                                     </th>
                                 );
                             })}

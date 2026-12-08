@@ -7,6 +7,9 @@ import {
     withErrorHandler,
     NotFoundError,
 } from '@/lib/api-utils';
+import { fetchListReach } from '@/lib/lists/stock-sql';
+import { EMPTY_REACH } from '@/lib/lists/stock';
+import { listReadiness } from '@/lib/lists/readiness';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 import { isQueueCooldownEnabled, setQueueCooldownEnabled, QUEUE_COOLDOWN_HOURS } from '@/lib/sdr-queue/cooldown';
 
@@ -18,7 +21,7 @@ export const GET = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    await requireRole(['MANAGER', 'CLIENT', 'SDR'], request);
+    const session = await requireRole(['MANAGER', 'CLIENT', 'SDR'], request);
     const { id } = await params;
 
     const list = await prisma.list.findUnique({
@@ -56,7 +59,13 @@ export const GET = withErrorHandler(async (
         throw new NotFoundError('Liste introuvable');
     }
 
-    return successResponse({ ...list, queueCooldownEnabled: await isQueueCooldownEnabled(id) });
+    const [queueCooldownEnabled, reach, readiness] = await Promise.all([
+        isQueueCooldownEnabled(id),
+        fetchListReach([id]),
+        // Who can see it, or what prevents them: the manager's question only.
+        session.user.role === 'MANAGER' ? listReadiness(id) : null,
+    ]);
+    return successResponse({ ...list, queueCooldownEnabled, reach: reach.get(id) ?? EMPTY_REACH, readiness });
 });
 
 // ============================================
@@ -147,10 +156,19 @@ export const PATCH = withErrorHandler(async (
     }
 
     // If missionId is changing, we will treat the list as moved to another mission.
-    // In that case, we clear any explicit commercialInterlocuteurId to avoid mismatched clients.
+    // Its strategy belongs to the old mission, and so do its commercials when the client changes too:
+    // both are cleared unless the request names new ones.
     let nextMissionId: string | undefined;
+    let clientId = existing.mission.clientId;
     if (missionId && missionId !== existing.missionId) {
+        const next = await prisma.mission.findUnique({ where: { id: missionId }, select: { clientId: true } });
+        if (!next) return errorResponse('Mission introuvable', 404);
         nextMissionId = missionId;
+        if (next.clientId !== clientId && commercialInterlocuteurId === undefined) {
+            commercialInterlocuteurId = null;
+            secondaryCommercialIds = [];
+        }
+        clientId = next.clientId;
     }
 
     // Validate commercialInterlocuteurId, if provided (non-null)
@@ -163,11 +181,11 @@ export const PATCH = withErrorHandler(async (
         if (commercialInterlocuteurId === null) {
             commercialInterlocuteurConnect = { disconnect: true };
         } else {
-            // Ensure interlocuteur belongs to the same client as the (current) mission
+            // Ensure interlocuteur belongs to the same client as the list's mission
             const interlocuteur = await prisma.clientInterlocuteur.findFirst({
                 where: {
                     id: commercialInterlocuteurId,
-                    clientId: existing.mission.clientId,
+                    clientId,
                 },
                 select: { id: true },
             });
@@ -185,7 +203,7 @@ export const PATCH = withErrorHandler(async (
 
     if (secondaryCommercialIds && secondaryCommercialIds.length > 0) {
         const found = await prisma.clientInterlocuteur.count({
-            where: { id: { in: secondaryCommercialIds }, clientId: existing.mission.clientId },
+            where: { id: { in: secondaryCommercialIds }, clientId },
         });
         if (found !== secondaryCommercialIds.length) {
             return errorResponse(
@@ -218,6 +236,8 @@ export const PATCH = withErrorHandler(async (
             }
             campaignConnect = { connect: { id: campaignId } };
         }
+    } else if (nextMissionId) {
+        campaignConnect = { disconnect: true };
     }
 
     // isActive: use raw SQL so this works even if Prisma client was generated before the column existed
@@ -296,7 +316,7 @@ export const PATCH = withErrorHandler(async (
                 ...(name && { name }),
                 ...(type && { type }),
                 ...(source !== undefined && { source }),
-                ...(nextMissionId && { missionId: nextMissionId }),
+                ...(nextMissionId && { mission: { connect: { id: nextMissionId } } }),
                 ...(commercialInterlocuteurConnect && {
                     commercialInterlocuteur: commercialInterlocuteurConnect,
                 }),

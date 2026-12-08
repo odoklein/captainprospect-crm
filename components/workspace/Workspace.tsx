@@ -20,7 +20,7 @@
 
 import { DateRangePicker, rangeLabel } from "@/components/ui/DateRangePicker";
 import { useEffect, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { CalendarRange, RotateCcw, Search, X } from "@/components/icons";
+import { CalendarRange, ChevronDown, RotateCcw, Search, X } from "@/components/icons";
 import { Kbd } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -117,7 +117,7 @@ export function ViewTabs<T extends string>({
     label: string;
 }) {
     return (
-        <nav className="flex items-center gap-5 overflow-x-auto" aria-label={label}>
+        <nav className="-mb-px flex items-center gap-5 overflow-x-auto overflow-y-hidden" aria-label={label}>
             {tabs.map((t) => (
                 <button
                     key={t.id}
@@ -126,7 +126,7 @@ export function ViewTabs<T extends string>({
                     aria-current={value === t.id ? "page" : undefined}
                     title={t.hotkey ? `${t.label} (${t.hotkey})` : undefined}
                     className={cn(
-                        "-mb-px flex shrink-0 items-center gap-2 border-b-2 pb-2.5 text-[13px] font-medium transition-colors",
+                        "flex shrink-0 items-center gap-2 border-b-2 pb-2.5 text-[13px] font-medium transition-colors",
                         value === t.id ? "border-primary text-ink" : "border-transparent text-ink-3 hover:text-ink",
                     )}
                 >
@@ -221,7 +221,7 @@ export function FacetSelect({
     className?: string;
 }) {
     return (
-        <label className={cn("relative flex h-8 items-center rounded-control border bg-surface text-[12.5px]", value ? "border-primary" : "border-line", className)}>
+        <label className={cn("relative flex h-8 items-center rounded-control border bg-surface text-[12.5px] transition-[border-color,box-shadow] duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus", value ? "border-primary" : "border-line", className)}>
             <span className="pointer-events-none pl-3 text-ink-3">{label}</span>
             <select
                 value={value}
@@ -237,9 +237,7 @@ export function FacetSelect({
                     </option>
                 ))}
             </select>
-            <span className="pointer-events-none absolute right-2.5 text-[10px] text-ink-3" aria-hidden>
-                ▾
-            </span>
+            <ChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-ink-3" aria-hidden />
         </label>
     );
 }

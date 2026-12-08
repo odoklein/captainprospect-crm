@@ -248,12 +248,14 @@ function InnerLayout({
         pathname === "/manager/planning" || pathname === "/sdr/planning";
     // The assistant is a chat app: history rail + thread + pinned composer.
     const isAssistantChat = pathname === "/manager/assistant";
+    // A list, its form and the import. « Numéros » and « Sourcing » are documents, they scroll with the page.
+    const isListPage = /^\/manager\/lists\/(?!sourcing$)[^/]+(\/edit)?$/.test(pathname);
     // Calling workspaces: panes edge to edge, each scrolling on its own.
     const isCallWorkspace =
         pathname === "/sdr/focus" || pathname === "/sdr/appels" || pathname === "/manager/appels" ||
         pathname === "/sdr/messages" || pathname === "/manager/messages" ||
         // The manager's working views share the same frame (components/workspace).
-        pathname === "/manager/prospection" || pathname === "/manager/lists";
+        pathname === "/manager/prospection" || pathname === "/manager/lists" || isListPage;
 
     const fillsScreen =
         isEmailHub || isRdvPage || isTicketBoard || isPlanningBoard || isAssistantChat || isCallWorkspace || (sdrShell && pathname === "/sdr/action");

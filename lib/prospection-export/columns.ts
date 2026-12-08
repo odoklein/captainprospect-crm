@@ -237,6 +237,9 @@ export function resolveSourceColumns(mappings: ImportMapping[] | null, companies
                     header,
                     get: (r) => distributeOverSlots(contactExtraPhones(r.contact), contactExtraSlots.length)[slot.order] ?? "",
                 });
+            } else if (field === "fullName") {
+                // One column in the client's file, split in two at import.
+                columns.push({ header, get: (r) => [r.contact?.firstName, r.contact?.lastName].filter(Boolean).join(" ") });
             } else if ((CONTACT_STANDARD as readonly string[]).includes(field)) {
                 const key = field as ContactStandard;
                 columns.push({ header, get: (r) => (r.contact ? r.contact[key] ?? "" : "") });
