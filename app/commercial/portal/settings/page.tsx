@@ -119,8 +119,8 @@ export default function CommercialSettingsPage() {
                 territory: territory || null,
                 bookingLinks,
             } : prev);
-        } catch {
-            toast.error("Erreur", "Impossible d'enregistrer les modifications");
+        } catch (error) {
+            toast.error("Erreur", error instanceof Error && error.message ? error.message : "Impossible d'enregistrer les modifications");
         } finally {
             setIsSaving(false);
         }

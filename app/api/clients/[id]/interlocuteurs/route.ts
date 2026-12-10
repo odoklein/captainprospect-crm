@@ -6,57 +6,42 @@ import {
     withErrorHandler,
     validateRequest,
 } from '@/lib/api-utils';
-import { z } from 'zod';
-
-const contactEntrySchema = z.object({
-    value: z.string(),
-    label: z.string(),
-    isPrimary: z.boolean(),
-});
-
-const bookingLinkSchema = z.object({
-    label: z.string(),
-    url: z.string(),
-    durationMinutes: z.number(),
-});
-
-const createInterlocuteurSchema = z.object({
-    firstName: z.string().min(1, 'Prénom requis'),
-    lastName: z.string().min(1, 'Nom requis'),
-    title: z.string().optional(),
-    department: z.string().optional(),
-    territory: z.string().optional(),
-    emails: z.array(contactEntrySchema).optional().default([]),
-    phones: z.array(contactEntrySchema).optional().default([]),
-    bookingLinks: z.array(bookingLinkSchema).optional().default([]),
-    notes: z.string().optional(),
-    isActive: z.boolean().optional().default(true),
-});
+import { audit, AUDIT_ACTIONS } from '@/lib/audit';
+import { assertOwnClient } from '@/lib/clients/own-client';
+import { clientCommercialCreateSchema, commercialCreateSchema, toAgendaCommercial } from '@/lib/booking/commercial';
 
 // GET /api/clients/[id]/interlocuteurs
 export const GET = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    await requireRole(['MANAGER', 'CLIENT'], request);
+    const session = await requireRole(['MANAGER', 'CLIENT'], request);
     const { id } = await params;
+    assertOwnClient(session, id);
+    const isClient = session.user.role === 'CLIENT';
 
     const interlocuteurs = await prisma.clientInterlocuteur.findMany({
-        where: { clientId: id },
+        where: { clientId: id, ...(isClient && { isActive: true }) },
         orderBy: { createdAt: 'asc' },
     });
 
-    return successResponse(interlocuteurs);
+    return successResponse(
+        isClient ? interlocuteurs.map((i) => toAgendaCommercial(i, session.user.role)) : interlocuteurs
+    );
 });
 
-// POST /api/clients/[id]/interlocuteurs
+// POST /api/clients/[id]/interlocuteurs — a manager, or the client for its own team
 export const POST = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    await requireRole(['MANAGER'], request);
+    const session = await requireRole(['MANAGER', 'CLIENT'], request);
     const { id } = await params;
-    const data = await validateRequest(request, createInterlocuteurSchema);
+    assertOwnClient(session, id);
+    const data: import('zod').infer<typeof commercialCreateSchema> = await validateRequest(
+        request,
+        session.user.role === 'CLIENT' ? clientCommercialCreateSchema : commercialCreateSchema
+    );
 
     const interlocuteur = await prisma.clientInterlocuteur.create({
         data: {
@@ -66,13 +51,20 @@ export const POST = withErrorHandler(async (
             title: data.title || null,
             department: data.department || null,
             territory: data.territory || null,
-            emails: data.emails as unknown as any,
-            phones: data.phones as unknown as any,
-            bookingLinks: data.bookingLinks as unknown as any,
+            emails: (data.emails ?? []) as unknown as any,
+            phones: (data.phones ?? []) as unknown as any,
+            bookingLinks: (data.bookingLinks ?? []) as unknown as any,
             notes: data.notes || null,
-            isActive: data.isActive,
+            isActive: data.isActive ?? true,
         },
     });
 
-    return successResponse(interlocuteur, 201);
+    audit(request, session, {
+        action: AUDIT_ACTIONS.CREATE,
+        entityType: 'ClientInterlocuteur',
+        entityId: interlocuteur.id,
+        summary: `Commercial ${interlocuteur.firstName} ${interlocuteur.lastName} ajouté`,
+    });
+
+    return successResponse(toAgendaCommercial(interlocuteur, session.user.role), 201);
 });

@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { usableBookingLinks } from "@/lib/booking/links";
 import { primaryEmailOf } from "@/lib/vault/portalAccounts";
 import { sanitizeUntrusted } from "../redact";
 import { requireProject } from "../context";
@@ -152,8 +153,8 @@ export const getProjectOverview = defineReadTool({
                 nom: `${i.firstName} ${i.lastName}`.trim(),
                 fonction: i.title,
                 email: primaryEmailOf(i.emails),
-                lienAgenda: Array.isArray(i.bookingLinks) && i.bookingLinks.length > 0
-                    ? String((i.bookingLinks as Array<{ value?: string }>)[0]?.value ?? "")
+                lienAgenda: usableBookingLinks(i.bookingLinks).length > 0
+                    ? usableBookingLinks(i.bookingLinks)[0].url
                     : null,
                 aUnAccesPortail: !!i.portalUser,
                 emailPortail: i.portalUser?.email ?? null,

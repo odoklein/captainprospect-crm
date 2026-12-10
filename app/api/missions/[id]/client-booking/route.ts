@@ -7,6 +7,8 @@ import {
     NotFoundError,
 } from '@/lib/api-utils';
 import { listCommercialIds } from '@/lib/lists/commercials';
+import { assertOwnClient } from '@/lib/clients/own-client';
+import { parseBookingUrl, usableBookingLinks } from '@/lib/booking/links';
 
 // Lightweight endpoint: returns only client bookingUrl + active interlocuteurs
 // Used by the SDR drawer to avoid loading the full mission payload
@@ -14,13 +16,14 @@ export const GET = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    await requireRole(['MANAGER', 'CLIENT', 'SDR', 'BUSINESS_DEVELOPER'], request);
+    const session = await requireRole(['MANAGER', 'CLIENT', 'SDR', 'BUSINESS_DEVELOPER'], request);
     const { id } = await params;
 
     const mission = await prisma.mission.findUnique({
         where: { id },
         select: {
             id: true,
+            clientId: true,
             defaultInterlocuteurId: true,
             client: {
                 select: {
@@ -47,10 +50,10 @@ export const GET = withErrorHandler(async (
     if (!mission) {
         throw new NotFoundError('Mission introuvable');
     }
+    assertOwnClient(session, mission.clientId);
 
     const rawInterlocuteurs = mission.client?.interlocuteurs || [];
     const interlocuteurs = rawInterlocuteurs.map((i) => {
-        const links = Array.isArray(i.bookingLinks) ? i.bookingLinks : [];
         return {
             id: i.id,
             firstName: i.firstName,
@@ -59,11 +62,7 @@ export const GET = withErrorHandler(async (
             isActive: i.isActive,
             emails: Array.isArray(i.emails) ? i.emails : [],
             phones: Array.isArray(i.phones) ? i.phones : [],
-            bookingLinks: links.map((bl: { label?: string; url?: string; durationMinutes?: number }) => ({
-                label: typeof bl?.label === 'string' ? bl.label : '',
-                url: typeof bl?.url === 'string' ? bl.url : '',
-                durationMinutes: typeof bl?.durationMinutes === 'number' ? bl.durationMinutes : 30,
-            })),
+            bookingLinks: usableBookingLinks(i.bookingLinks),
         };
     });
 
@@ -86,7 +85,7 @@ export const GET = withErrorHandler(async (
     }
 
     return successResponse({
-        bookingUrl: mission.client?.bookingUrl || null,
+        bookingUrl: parseBookingUrl(mission.client?.bookingUrl),
         interlocuteurs,
         preferredInterlocuteurId: preferredInterlocuteurIds[0] ?? null,
         preferredInterlocuteurIds,

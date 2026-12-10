@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import { getClientProductionInsight, getParisMonthWindow } from '@/lib/client-insights';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
+import { optionalBookingUrlSchema } from '@/lib/booking/links';
 
 // ============================================
 // SCHEMAS
@@ -21,7 +22,7 @@ const updateClientSchema = z.object({
     industry: z.string().optional(),
     email: z.string().email().optional().or(z.literal('')),
     phone: z.string().optional(),
-    bookingUrl: z.string().url().optional().or(z.literal('')),
+    bookingUrl: optionalBookingUrlSchema.optional(),
     portalShowCallHistory: z.boolean().optional(),
     portalShowDatabase: z.boolean().optional(),
     /** Lets the client export its database from the portal (stored in onboardingData.portalAllowExport) */

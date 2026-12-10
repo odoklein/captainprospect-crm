@@ -7,6 +7,7 @@ import {
     AuthError,
     ValidationError,
 } from '@/lib/api-utils';
+import { bookingLinksSchema } from '@/lib/booking/links';
 
 // ============================================
 // GET /api/commercial/settings
@@ -62,16 +63,10 @@ export const PATCH = withErrorHandler(async (request: NextRequest) => {
     const body = await request.json();
     const { title, department, territory, bookingLinks, notes } = body;
 
-    // Validate bookingLinks structure if provided
-    if (bookingLinks !== undefined) {
-        if (!Array.isArray(bookingLinks)) {
-            throw new ValidationError('bookingLinks doit être un tableau');
-        }
-        for (const link of bookingLinks) {
-            if (!link.label || !link.url) {
-                throw new ValidationError('Chaque lien doit avoir un label et une url');
-            }
-        }
+    // Same link rule as the manager's and client's "Agendas" panel
+    const links = bookingLinks === undefined ? undefined : bookingLinksSchema.safeParse(bookingLinks);
+    if (links && !links.success) {
+        throw new ValidationError(links.error.issues[0]?.message ?? 'Liens invalides');
     }
 
     const updated = await prisma.clientInterlocuteur.update({
@@ -80,7 +75,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest) => {
             ...(title !== undefined && { title }),
             ...(department !== undefined && { department }),
             ...(territory !== undefined && { territory }),
-            ...(bookingLinks !== undefined && { bookingLinks }),
+            ...(links && { bookingLinks: links.data }),
             ...(notes !== undefined && { notes }),
         },
         select: {

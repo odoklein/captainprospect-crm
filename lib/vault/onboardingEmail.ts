@@ -17,6 +17,7 @@ import { recordVaultAudit } from "./service";
 import { portalLoginUrl } from "./portalAccounts";
 import { brand as defaultBrand, type Brand } from "@/lib/brand";
 import { getBrand } from "@/lib/brand/server";
+import { usableBookingLinks } from "@/lib/booking/links";
 
 function escapeHtml(value: string): string {
     return value
@@ -313,17 +314,13 @@ export async function resolveOnboardingRecipients(
             continue;
         }
 
-        const links = Array.isArray(person.bookingLinks)
-            ? (person.bookingLinks as Array<{ value?: string }>)
-            : [];
-
         ready.push({
             interlocuteurId: person.id,
             name,
             email: person.portalUser.email,
             credentialId: credential.id,
             login: credential.login,
-            bookingLink: links.find((l) => l?.value)?.value ?? null,
+            bookingLink: usableBookingLinks(person.bookingLinks)[0]?.url ?? null,
         });
     }
 

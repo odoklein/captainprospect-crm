@@ -7,7 +7,6 @@ import {
     validateRequest,
     NotFoundError,
 } from '@/lib/api-utils';
-import { z } from 'zod';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 import { checkSeatFor } from '@/lib/license/server';
 import {
@@ -16,43 +15,27 @@ import {
     revokeCommercialPortal,
     suspendCommercialUser,
 } from '@/lib/clients/commercial-access';
-
-const contactEntrySchema = z.object({
-    value: z.string(),
-    label: z.string(),
-    isPrimary: z.boolean(),
-});
-
-const bookingLinkSchema = z.object({
-    label: z.string(),
-    url: z.string(),
-    durationMinutes: z.number(),
-});
-
-const updateInterlocuteurSchema = z.object({
-    firstName: z.string().min(1).optional(),
-    lastName: z.string().min(1).optional(),
-    title: z.string().nullable().optional(),
-    department: z.string().nullable().optional(),
-    territory: z.string().nullable().optional(),
-    emails: z.array(contactEntrySchema).optional(),
-    phones: z.array(contactEntrySchema).optional(),
-    bookingLinks: z.array(bookingLinkSchema).optional(),
-    notes: z.string().nullable().optional(),
-    isActive: z.boolean().optional(),
-});
+import { assertOwnClient } from '@/lib/clients/own-client';
+import { clientCommercialUpdateSchema, commercialUpdateSchema, toAgendaCommercial } from '@/lib/booking/commercial';
 
 // PUT /api/clients/[id]/interlocuteurs/[iid]
 export const PUT = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string; iid: string }> }
 ) => {
-    const session = await requireRole(['MANAGER'], request);
+    const session = await requireRole(['MANAGER', 'CLIENT'], request);
     const { id, iid } = await params;
-    const data = await validateRequest(request, updateInterlocuteurSchema);
+    assertOwnClient(session, id);
+    // A client edits its team's details and calendars; stopping or removing a
+    // commercial (which cuts their portal access) stays with managers.
+    const isClient = session.user.role === 'CLIENT';
+    const data: import('zod').infer<typeof commercialUpdateSchema> = await validateRequest(
+        request,
+        isClient ? clientCommercialUpdateSchema : commercialUpdateSchema
+    );
 
     const existing = await prisma.clientInterlocuteur.findFirst({
-        where: { id: iid, clientId: id },
+        where: { id: iid, clientId: id, ...(isClient && { isActive: true }) },
         include: { portalUser: { select: { id: true, isActive: true, role: true } } },
     });
 
@@ -97,7 +80,14 @@ export const PUT = withErrorHandler(async (
         }
     }
 
-    return successResponse(interlocuteur);
+    audit(request, session, {
+        action: AUDIT_ACTIONS.UPDATE,
+        entityType: 'ClientInterlocuteur',
+        entityId: iid,
+        summary: `Commercial ${interlocuteur.firstName} ${interlocuteur.lastName} modifié`,
+    });
+
+    return successResponse(toAgendaCommercial(interlocuteur, session.user.role));
 });
 
 // DELETE /api/clients/[id]/interlocuteurs/[iid]

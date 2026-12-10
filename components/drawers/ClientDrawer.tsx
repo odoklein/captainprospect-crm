@@ -16,6 +16,7 @@ import {
     SegmentedControl,
 } from "@/components/ui";
 import { CLIENTS_QUERY_KEY, clientDetailQueryKey } from "@/lib/query-keys";
+import { AgendasPanel } from "@/components/booking/AgendasPanel";
 import { RESULT_META, RESULT_ORDER } from "@/components/activity/CallActivity";
 import {
     InlineText,
@@ -70,7 +71,6 @@ import {
     Crosshair,
     ChevronRight,
     Inbox,
-    User as UserIcon,
     CheckCircle2,
     MessageSquare,
     CalendarDays,
@@ -1348,97 +1348,16 @@ export function ClientDrawer({
     // ───────────────────────────────────────────────────────────────────────
 
     const InterlocuteursTab = (
-        <div className="space-y-4">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h3 className="text-base font-bold text-slate-900">Interlocuteurs</h3>
-                    <p className="text-sm text-slate-500 mt-0.5">
-                        {interlocuteurs.length} contact{interlocuteurs.length > 1 ? "s" : ""} chez ce client
-                    </p>
-                </div>
-                <Link
-                    href={`/manager/clients/${client.id}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 hover:border-slate-300 transition-all"
-                >
-                    <Plus className="w-4 h-4" /> Ajouter
-                </Link>
-            </div>
-
-            {interlocuteurs.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center">
-                    <UserIcon className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-slate-700">Aucun interlocuteur</p>
-                    <p className="text-xs text-slate-500 mt-1">
-                        Ajoutez les contacts du client pour ce compte.
-                    </p>
-                </div>
-            ) : (
-                <div className="grid grid-cols-2 gap-3">
-                    {interlocuteurs.map((i) => (
-                        <div
-                            key={i.id}
-                            className="rounded-xl border border-slate-200 bg-white p-4 hover:border-primary-200 hover:shadow-sm transition-all"
-                        >
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-semibold text-sm flex-shrink-0">
-                                    {i.firstName[0]}
-                                    {i.lastName[0]}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-semibold text-slate-900 truncate">
-                                        {i.firstName} {i.lastName}
-                                    </p>
-                                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                                        <Badge variant="default" className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0">
-                                            Interlocuteur
-                                        </Badge>
-                                        {i.portalUser && (
-                                            <Badge variant="primary" className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0">
-                                                Commercial
-                                            </Badge>
-                                        )}
-                                    </div>
-                                    {i.jobTitle && (
-                                        <p className="text-xs text-slate-500 truncate mt-0.5">{i.jobTitle}</p>
-                                    )}
-                                    <div className="flex flex-col gap-1 mt-2">
-                                        {i.email && (
-                                            <a
-                                                href={`mailto:${i.email}`}
-                                                className="inline-flex items-center gap-1.5 text-xs text-primary-600 hover:underline truncate"
-                                            >
-                                                <Mail className="w-3 h-3 flex-shrink-0" />
-                                                <span className="truncate">{i.email}</span>
-                                            </a>
-                                        )}
-                                        {i.phone && (
-                                            <a
-                                                href={`tel:${i.phone}`}
-                                                className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900"
-                                            >
-                                                <Phone className="w-3 h-3 flex-shrink-0" />
-                                                {i.phone}
-                                            </a>
-                                        )}
-                                    </div>
-                                    {i.portalUser && (
-                                        <div className="mt-2.5 pt-2.5 border-t border-slate-100">
-                                            <Badge
-                                                variant={i.portalUser.isActive ? "success" : "default"}
-                                                className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0 gap-1"
-                                            >
-                                                <ShieldCheck className="w-2.5 h-2.5" />
-                                                {i.portalUser.isActive ? "Portail actif" : "Portail désactivé"}
-                                            </Badge>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
-        </div>
+        <AgendasPanel
+            key={client.id}
+            clientId={client.id}
+            mode="manager"
+            onChanged={({ companyUrl }) => {
+                queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY });
+                // The list's copy of the client wins over the fetched one: keep it in step.
+                if (companyUrl !== undefined) onUpdate?.({ ...client, bookingUrl: companyUrl } as Client);
+            }}
+        />
     );
 
     // ───────────────────────────────────────────────────────────────────────

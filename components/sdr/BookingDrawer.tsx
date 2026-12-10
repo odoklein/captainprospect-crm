@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { getGoogleMapsUrl } from "@/lib/google-maps";
 import { trackMeetingBooked } from "@/lib/openreplay/events";
+import { isEmbeddableBookingUrl } from "@/lib/booking/links";
 
 // ============================================
 // TYPES
@@ -174,18 +175,6 @@ function getEmbedBookingUrl(rawUrl: string): string {
     } catch {
         return rawUrl;
     }
-}
-
-/**
- * Hosts known to send X-Frame-Options/CSP `frame-ancestors` headers that refuse
- * third-party framing outright (Microsoft Bookings, Outlook, Teams) — no embed
- * flag can work around that, so these always fall back to "open in a new tab"
- * instead of loading a doomed iframe.
- */
-const NON_EMBEDDABLE_HOST_RE = /(^|\.)(bookings\.cloud\.microsoft|outlook\.office(365)?\.com|teams\.microsoft\.com)$/i;
-
-function isEmbeddableBookingHost(host: string): boolean {
-    return !!host && !NON_EMBEDDABLE_HOST_RE.test(host);
 }
 
 // ── Typewriter hook
@@ -641,7 +630,7 @@ export function BookingDrawer({
         if (!embedUrl) return "";
         try { return new URL(embedUrl).hostname.toLowerCase(); } catch { return ""; }
     }, [embedUrl]);
-    const embeddable = isEmbeddableBookingHost(embedHost);
+    const embeddable = isEmbeddableBookingUrl(embedUrl);
     /** Belt-and-suspenders for providers we don't yet know block framing: if the
      *  iframe hasn't fired onLoad after a few seconds (silently dropped by CSP or
      *  the provider's own frame-ancestors header), stop spinning forever and offer
