@@ -71,6 +71,17 @@ async function loadTasks(user: FeedUser, scope: FeedScope, status: FeedStatus, t
                 : { status: "DONE", completedAt: { gte: parisMidnight(addDay(today, -DONE_WINDOW_DAYS)) } },
         ],
     };
+    if (user.role === "SDR") {
+        // An SDR only sees calling work: tasks born from a call (post-call proposals)
+        // and tasks about a call or a callback (« appel », « rappel », « rappeler »…).
+        (where.AND as Prisma.TaskWhereInput[]).push({
+            OR: [
+                { sourceRef: { startsWith: "proposal:" } },
+                { title: { contains: "appel", mode: "insensitive" } },
+                { title: { contains: "call", mode: "insensitive" } },
+            ],
+        });
+    }
     if (scope === "mine") {
         (where.AND as Prisma.TaskWhereInput[]).push({
             OR: [
