@@ -12,13 +12,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    AlertTriangle, Building2, CalendarCheck, Check, Copy, ExternalLink, KeyRound,
+    AlertTriangle, Building2, Copy, ExternalLink, KeyRound,
     Loader2, Pencil, Plus, ShieldCheck, Trash2,
 } from "@/components/icons";
 import { ConfirmModal, useToast } from "@/components/ui";
 import { Field, FormStatus, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON, Toggle } from "@/components/settings/SettingsUI";
 import { cn } from "@/lib/utils";
 import { clientDetailQueryKey } from "@/lib/query-keys";
+import { apiCall, errorMessage } from "@/lib/clients/api-call";
+import { CredentialsNotice } from "@/components/clients/CredentialsNotice";
 import {
     DEFAULT_LINK_MINUTES, BOOKING_URL_ERROR, isEmbeddableBookingUrl, parseBookingUrl, type BookingLink,
 } from "@/lib/booking/links";
@@ -31,21 +33,6 @@ const CARD = "rounded-2xl border border-line bg-surface p-4";
 const ICON_BUTTON = "inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
 const CHIP = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium";
 
-/** `success: false` becomes a thrown error carrying the server's sentence. */
-async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> {
-    const res = await fetch(url, {
-        method,
-        ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-    });
-    const json = await res.json();
-    if (!json.success) {
-        // Zod messages arrive as "bookingLinks.0.url: Lien invalide…": keep the sentence.
-        throw new Error(String(json.error || "Enregistrement impossible").replace(/^[\w.]+: /, ""));
-    }
-    return json.data as T;
-}
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Enregistrement impossible");
 const fullName = (c: AgendaCommercial) => `${c.firstName} ${c.lastName}`.trim();
 const hasUsableLink = (c: AgendaCommercial) => c.bookingLinks.some((l) => parseBookingUrl(l.url));
 
@@ -63,7 +50,7 @@ export function AgendasPanel({
     const key = [...clientDetailQueryKey(clientId), "agendas"];
     const { data, error, refetch } = useQuery({
         queryKey: key,
-        queryFn: () => call<AgendaData>(`/api/clients/${clientId}/agendas`),
+        queryFn: () => apiCall<AgendaData>(`/api/clients/${clientId}/agendas`),
     });
 
     const changed = (change: { companyUrl?: string } = {}) => {
@@ -75,7 +62,7 @@ export function AgendasPanel({
     if (error) {
         return (
             <div className={CARD}>
-                <FormStatus error={messageOf(error)} />
+                <FormStatus error={errorMessage(error)} />
                 <button type="button" onClick={() => void refetch()} className={cn(SECONDARY_BUTTON, "mt-3")}>Réessayer</button>
             </div>
         );
@@ -188,12 +175,12 @@ function CompanyLink({
         setSaving(true);
         setError(null);
         try {
-            await call(`/api/clients/${clientId}/agendas`, "PATCH", { bookingUrl: parsed });
+            await apiCall(`/api/clients/${clientId}/agendas`, "PATCH", { bookingUrl: parsed });
             setDraft(null);
             toast.success("Enregistré", parsed ? "Le lien de l’entreprise est à jour." : "Le lien de l’entreprise est retiré.");
             onChanged({ companyUrl: parsed });
         } catch (err) {
-            setError(messageOf(err));
+            setError(errorMessage(err));
         } finally {
             setSaving(false);
         }
@@ -319,14 +306,14 @@ function CommercialRow({
             setConfirm(null);
             onChanged();
         } catch (err) {
-            toast.error("Erreur", messageOf(err));
+            toast.error("Erreur", errorMessage(err));
         } finally {
             setBusy(false);
         }
     };
 
     const openPortal = () => run(async () => {
-        const result = await call<{ user: { email: string }; generatedPassword?: string | null; alreadyExists?: boolean }>(`${base}/activate-portal`, "POST");
+        const result = await apiCall<{ user: { email: string }; generatedPassword?: string | null; alreadyExists?: boolean }>(`${base}/activate-portal`, "POST");
         if (result.generatedPassword) setCredentials({ email: result.user.email, password: result.generatedPassword });
         else toast.success("Accès existant", `${name} avait déjà un compte.`);
     });
@@ -400,25 +387,15 @@ function CommercialRow({
             )}
 
             {credentials && (
-                <div role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] text-ink-2">
-                    <p className="font-semibold text-ink">Accès créé. Le mot de passe est aussi gardé dans le coffre.</p>
-                    <p className="mt-1 break-all">Identifiant : {credentials.email}</p>
-                    <p className="break-all">Mot de passe : <span className="font-mono">{credentials.password}</span></p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => { void navigator.clipboard.writeText(`${credentials.email}\n${credentials.password}`); toast.success("Copié", name); }} className={SECONDARY_BUTTON}>
-                            <Copy className="h-3.5 w-3.5" aria-hidden /> Copier
-                        </button>
-                        <button type="button" onClick={() => setCredentials(null)} className={SECONDARY_BUTTON}>
-                            <Check className="h-3.5 w-3.5" aria-hidden /> C’est noté
-                        </button>
-                    </div>
+                <div className="mt-3">
+                    <CredentialsNotice title="Accès créé. Le mot de passe est aussi gardé dans le coffre." credentials={credentials} onClose={() => setCredentials(null)} />
                 </div>
             )}
 
             <ConfirmModal
                 isOpen={confirm === "delete"}
                 onClose={() => setConfirm(null)}
-                onConfirm={() => void run(async () => { await call(base, "DELETE"); toast.success("Commercial supprimé", name); })}
+                onConfirm={() => void run(async () => { await apiCall(base, "DELETE"); toast.success("Commercial supprimé", name); })}
                 title={`Supprimer ${name} ?`}
                 message={`Ses agendas sont retirés et ses listes ne lui sont plus attribuées.${commercial.portal ? " Son accès au portail est révoqué." : ""}`}
                 confirmText="Supprimer"
@@ -428,7 +405,7 @@ function CommercialRow({
             <ConfirmModal
                 isOpen={confirm === "revoke"}
                 onClose={() => setConfirm(null)}
-                onConfirm={() => void run(async () => { await call(`${base}/activate-portal`, "DELETE"); toast.success("Accès révoqué", name); })}
+                onConfirm={() => void run(async () => { await apiCall(`${base}/activate-portal`, "DELETE"); toast.success("Accès révoqué", name); })}
                 title="Révoquer l’accès au portail ?"
                 message={`${name} ne pourra plus se connecter. Ses agendas et ses rendez-vous sont conservés.`}
                 confirmText="Révoquer"
@@ -499,11 +476,11 @@ function CommercialForm({
         setError(null);
         try {
             const base = `/api/clients/${clientId}/interlocuteurs`;
-            await call(commercial ? `${base}/${commercial.id}` : base, commercial ? "PUT" : "POST", payload);
+            await apiCall(commercial ? `${base}/${commercial.id}` : base, commercial ? "PUT" : "POST", payload);
             toast.success(commercial ? "Enregistré" : "Commercial ajouté", `${payload.firstName} ${payload.lastName}`);
             onSaved();
         } catch (err) {
-            setError(messageOf(err));
+            setError(errorMessage(err));
             setSaving(false);
         }
     };

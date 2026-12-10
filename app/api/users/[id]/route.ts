@@ -13,6 +13,7 @@ import { audit, AUDIT_ACTIONS } from '@/lib/audit';
 import { checkSeatFor } from '@/lib/license/server';
 import { usesSeat } from '@/lib/license/resolve';
 import { invalidateUserSessionCache, revokeAllUserSessions } from "@/lib/user-session";
+import { updateCredential } from "@/lib/vault/service";
 
 // ============================================
 // GET /api/users/[id] - Get user details
@@ -237,6 +238,23 @@ export const PUT = withErrorHandler(async (
         },
     });
     invalidateUserSessionCache(id);
+
+    // A portal login kept in the vault follows the account, so the vault never
+    // shows (or e-mails) a password or address that no longer works.
+    const emailChanged = !!data.email && data.email !== existingUser.email;
+    if (data.password || emailChanged) {
+        const stored = await prisma.vaultCredential.findMany({
+            where: { userId: id, type: 'PORTAL' },
+            select: { id: true },
+        });
+        for (const credential of stored) {
+            await updateCredential(
+                credential.id,
+                { ...(data.password && { password: data.password }), ...(emailChanged && { login: data.email }) },
+                session.user.id,
+            );
+        }
+    }
 
     // Audit: a role change is its own action (it's the privilege-escalation event
     // worth filtering for); everything else collapses into one UPDATE. Passwords

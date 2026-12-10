@@ -17,6 +17,7 @@ import {
 } from "@/components/ui";
 import { CLIENTS_QUERY_KEY, clientDetailQueryKey } from "@/lib/query-keys";
 import { AgendasPanel } from "@/components/booking/AgendasPanel";
+import { ClientPortalUsers, type PortalUser } from "@/components/clients/ClientPortalUsers";
 import { RESULT_META, RESULT_ORDER } from "@/components/activity/CallActivity";
 import {
     InlineText,
@@ -54,7 +55,6 @@ import {
     ExternalLink,
     Trash2,
     ShieldCheck,
-    ShieldAlert,
     KeyRound,
     Activity,
     Plus,
@@ -151,17 +151,6 @@ interface MissionPlanLite {
     customEndTime?: string | null;
     startDate?: string;
     endDate?: string | null;
-}
-
-interface ClientUserLite {
-    id: string;
-    name: string | null;
-    email: string;
-    role: string;
-    isActive: boolean;
-    lastSignInAt: string | null;
-    lastConnectedAt: string | null;
-    createdAt: string;
 }
 
 interface InterlocuteurLite {
@@ -711,7 +700,7 @@ export function ClientDrawer({
     if (!client) return null;
 
     const missions: MissionLite[] = (clientDetail?.missions ?? []) as MissionLite[];
-    const usersList: ClientUserLite[] = (clientDetail?.users ?? []) as ClientUserLite[];
+    const usersList: PortalUser[] = (clientDetail?.users ?? []) as PortalUser[];
     const interlocuteurs: InterlocuteurLite[] = (clientDetail?.interlocuteurs ?? []) as InterlocuteurLite[];
     const production = clientDetail?.insights?.production as ClientProductionInsights | undefined;
     const engagement = clientDetail?.insights?.engagement as ClientEngagementInsights | null | undefined;
@@ -1227,66 +1216,16 @@ export function ClientDrawer({
 
     const AccessTab = (
         <div className="space-y-5">
-            <SectionCard
-                title="Utilisateurs portail client"
-                icon={<ShieldCheck className="w-3.5 h-3.5" />}
-                action={
-                    <Link
-                        href={`/manager/clients/${client.id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-50 text-primary-700 hover:bg-primary-100 text-xs font-semibold uppercase tracking-wider transition-colors"
-                    >
-                        {usersList.length > 0 ? "Gérer" : "Créer un accès"}
-                        <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
-                }
-            >
-                {usersList.length === 0 ? (
-                    <div className="text-center py-6">
-                        <ShieldAlert className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                        <p className="text-sm text-slate-600">Ce client n’a pas encore d’accès au portail.</p>
-                    </div>
-                ) : (
-                    <div className="divide-y divide-slate-100 -mx-5">
-                        {usersList.map((u) => {
-                            const role = ROLE_TONE[u.role] ?? { label: u.role, variant: "default" as const };
-                            return (
-                                <div
-                                    key={u.id}
-                                    className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50/60 transition-colors"
-                                >
-                                    <div className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-semibold text-sm flex-shrink-0">
-                                        {(u.name || u.email)[0]?.toUpperCase()}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-semibold text-slate-900 truncate">
-                                                {u.name || u.email}
-                                            </p>
-                                            <Badge variant={role.variant} className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0">
-                                                {role.label}
-                                            </Badge>
-                                            <Badge variant="primary" className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0">
-                                                Accès portail client
-                                            </Badge>
-                                            {!u.isActive && (
-                                                <Badge variant="danger" className="text-[9px] uppercase tracking-wider font-bold px-1.5 py-0">
-                                                    Désactivé
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-slate-500 truncate mt-0.5">{u.email}</p>
-                                    </div>
-                                    <div className="text-right flex-shrink-0">
-                                        <p className="text-xs text-slate-500">Dernière connexion</p>
-                                        <p className="text-xs font-medium text-slate-700 mt-0.5">
-                                            {formatRelative(u.lastSignInAt || u.lastConnectedAt)}
-                                        </p>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
+            <SectionCard title="Utilisateurs portail client" icon={<ShieldCheck className="w-3.5 h-3.5" />}>
+                <ClientPortalUsers
+                    key={client.id}
+                    clientId={client.id}
+                    users={usersList}
+                    commercialIdByUserId={Object.fromEntries(
+                        interlocuteurs.flatMap((i) => (i.portalUser ? [[i.portalUser.id, i.id]] : [])),
+                    )}
+                    onChanged={refreshClientQueries}
+                />
             </SectionCard>
 
             <SectionCard
