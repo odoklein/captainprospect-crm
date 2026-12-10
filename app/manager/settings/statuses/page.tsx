@@ -34,7 +34,7 @@ export default function StatusesPage() {
                     <ArrowLeft size={14} aria-hidden /> Paramètres
                 </Link>
                 <h1 className="mt-2 text-[24px] font-semibold text-ink">Statuts d&apos;appel</h1>
-                <p className="mt-1 text-[14px] text-ink-3">Les mêmes dix statuts pour toutes les missions. Ils ne se configurent plus mission par mission ; les anciens appels se lisent sous le statut qui les remplace.</p>
+                <p className="mt-1 text-[14px] text-ink-3">Les mêmes onze statuts pour toutes les missions. Ils ne se configurent plus mission par mission ; les anciens appels se lisent sous le statut qui les remplace.</p>
             </div>
             {STATUS_GROUPS.map((g) => (
                 <section key={g.key} aria-labelledby={`g-${g.key}`}>

@@ -1,5 +1,5 @@
 // ============================================
-// STATUTS D'APPEL — the ten results of a call, for every mission and client.
+// STATUTS D'APPEL — the eleven results of a call, for every mission and client.
 //
 // This file is the single source of truth: the SDR picker, the queue
 // priorities, the filters, the reports and the settings page all read it.
@@ -26,6 +26,7 @@ export type StatusCode =
     | "REFUS"
     | "REFUS_CATEGORIQUE"
     | "HORS_CIBLE"
+    | "GERE_PAR_SIEGE"
     | "NUMERO_KO";
 
 export interface CallStatus {
@@ -37,7 +38,7 @@ export interface CallStatus {
     /** What the CRM does once it is saved. */
     then: string;
     group: StatusGroupKey;
-    /** Keyboard key in the call panel. */
+    /** Keyboard key in the call panel (a digit, or a letter for the eleventh). */
     key: string;
     color: string;
     requiresNote: boolean;
@@ -61,7 +62,7 @@ export const STATUS_GROUPS: readonly { key: StatusGroupKey; label: string; hint:
     { key: "close", label: "À clore", hint: "Sort de la file" },
 ];
 
-/** In display order. The key follows the order: 1 to 9, then 0. */
+/** In display order. The key follows the order: 1 to 9, then 0, then S (siège). */
 export const CALL_STATUSES: readonly CallStatus[] = [
     {
         code: "NO_RESPONSE",
@@ -96,7 +97,7 @@ export const CALL_STATUSES: readonly CallStatus[] = [
         triggersCallback: false,
         exclusionTarget: null,
         reportCategory: "OTHER",
-        absorbs: ["BARRAGE_SECRETAIRE", "BAD_CONTACT", "MAUVAIS_INTERLOCUTEUR", "GERE_PAR_SIEGE"],
+        absorbs: ["BARRAGE_SECRETAIRE", "BAD_CONTACT", "MAUVAIS_INTERLOCUTEUR"],
         reasons: [],
     },
     {
@@ -224,6 +225,24 @@ export const CALL_STATUSES: readonly CallStatus[] = [
         reportCategory: "DISQUALIFIED",
         absorbs: ["DISQUALIFIED"],
         reasons: ["Secteur", "Taille", "Zone géographique", "Société fermée"],
+    },
+    {
+        code: "GERE_PAR_SIEGE",
+        label: "Géré par le siège",
+        when: "La décision se prend au siège ou au groupe",
+        then: "Sort de la file. Notez le siège ou le bon contact si on vous l'a donné.",
+        group: "close",
+        key: "S",
+        color: "#6366f1",
+        requiresNote: false,
+        priorityLabel: "SKIP",
+        priorityOrder: 999,
+        triggersOpportunity: false,
+        triggersCallback: false,
+        exclusionTarget: null,
+        reportCategory: "OTHER",
+        absorbs: [],
+        reasons: [],
     },
     {
         code: "NUMERO_KO",

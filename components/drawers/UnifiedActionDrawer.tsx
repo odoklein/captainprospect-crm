@@ -109,6 +109,8 @@ import { Kbd } from "@/components/ui/Kbd";
 import { readAdditionalPhones } from "@/lib/phones/additional";
 import { ContactHistory, contactHistoryKey, patchContact } from "./ContactQuickEdit";
 import { ProspectPaneHeader, patchCompany } from "./ProspectPaneHeader";
+import { CompanyFields } from "./CompanyFields";
+import { companyExtra, companyExtraKeys } from "@/lib/companies/extra-fields";
 import { relativeDay } from "./ProspectFiche";
 
 /** Latest actions loaded in the drawer history (the Fil d’activité says "N+" when capped). */
@@ -587,6 +589,8 @@ export function UnifiedActionDrawer({
 
     // Action form
     const [newActionResult, setNewActionResult] = useState<string>("");
+    /** « Envoi mail »: write and send it now, or only classify the call (the email goes later). */
+    const [emailChoice, setEmailChoice] = useState<"send" | "classify">("send");
     useEffect(() => {
         if (isOpen && initialResult) setNewActionResult(initialResult);
     }, [isOpen, initialResult, contactId, companyId]);
@@ -824,8 +828,9 @@ export function UnifiedActionDrawer({
         }
     };
 
-    // « Envoie mail » picked: the email composer replaces the note and the save button.
-    const isEmailMode = newActionResult === "ENVOIE_MAIL";
+    // « Envoi mail » picked with « Envoyer maintenant »: the email composer replaces the note and
+    // the save button. « Classer seulement » keeps the note and the usual save.
+    const isEmailMode = newActionResult === "ENVOIE_MAIL" && emailChoice === "send";
 
     // ── Derived state ──────────────────────────────────────────────────────────
 
@@ -911,9 +916,10 @@ export function UnifiedActionDrawer({
     // Addresses the composer may write to: the contact's own, or — on a company
     // without contact — those of its people.
     const composerEmails = useMemo(() => {
+        const companyEmail = companyExtra(company?.customData, "email");
         const list = contact
-            ? [contact.email, ...(contact.additionalEmails ?? [])]
-            : (company?.contacts ?? []).map((c) => c.email);
+            ? [contact.email, ...(contact.additionalEmails ?? []), companyEmail]
+            : [companyEmail, ...(company?.contacts ?? []).map((c) => c.email)];
         return Array.from(new Set(list.filter((e): e is string => !!e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())).map((e) => e.trim())));
     }, [contact, company]);
 
@@ -1034,7 +1040,7 @@ export function UnifiedActionDrawer({
             case "REFUS": return "Choisissez une raison ou écrivez-la";
             case "HORS_CIBLE": return "Choisissez une raison ou écrivez-la";
             case "MEETING_BOOKED": return "Détails du rendez-vous planifié...";
-            case "ENVOIE_MAIL": return "Objet et résumé de l'email envoyé...";
+            case "ENVOIE_MAIL": return "Ce qu'il faut envoyer, et à quelle adresse...";
             default: return textFieldRequiredForResult ? "Note requise pour ce résultat : ce qu'il faut retenir…" : "Ajouter une note optionnelle...";
         }
     }, [newActionResult, textFieldRequiredForResult]);
@@ -1187,8 +1193,8 @@ export function UnifiedActionDrawer({
                     contactId: contactId || undefined,
                     companyId: contactId ? undefined : companyId,
                     campaignId,
-                    ...(telephonyCallId && result !== "ENVOIE_MAIL" ? { telephonyCallId } : {}),
-                    channel: result === "ENVOIE_MAIL" ? "EMAIL" : channel,
+                    ...(telephonyCallId && !(result === "ENVOIE_MAIL" && emailChoice === "send") ? { telephonyCallId } : {}),
+                    channel: result === "ENVOIE_MAIL" && emailChoice === "send" ? "EMAIL" : channel,
                     result: result,
                     note: noteDraft.live.current.trim() || undefined,
                     callbackDate:
@@ -1548,7 +1554,7 @@ export function UnifiedActionDrawer({
     // Docked pane: Ctrl / ⌘ + Entrée saves from anywhere in the pane, the note included
     // (and moves on to the next prospect when the page offers it).
     useEffect(() => {
-        if (!isOpen || !docked || newActionResult === "ENVOIE_MAIL" || paneTab !== "appel") return;
+        if (!isOpen || !docked || isEmailMode || paneTab !== "appel") return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
             if (document.querySelector('[aria-modal="true"]')) return;
@@ -1595,7 +1601,7 @@ export function UnifiedActionDrawer({
     const selectedColor = newActionResult ? statusColor(newActionResult) : null;
     const selectedKey = callStatus(newActionResult)?.key;
     const paneFooter =
-        docked && paneTab === "appel" && newActionResult !== "ENVOIE_MAIL" && !campaignsLoading && campaigns.length > 0 ? (
+        docked && paneTab === "appel" && !isEmailMode && !campaignsLoading && campaigns.length > 0 ? (
             <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1" aria-live="polite">
                     {blockedHint ? (
@@ -1607,7 +1613,7 @@ export function UnifiedActionDrawer({
                         </p>
                     ) : (
                         <p className="text-[12.5px] text-ink-3">
-                            Choisissez un résultat, touches <Kbd className="h-4 px-1">1</Kbd> à <Kbd className="h-4 px-1">9</Kbd> et <Kbd className="h-4 px-1">0</Kbd>
+                            Choisissez un résultat, touches <Kbd className="h-4 px-1">1</Kbd> à <Kbd className="h-4 px-1">9</Kbd>, <Kbd className="h-4 px-1">0</Kbd> et <Kbd className="h-4 px-1">S</Kbd>
                         </p>
                     )}
                     {newActionResult && !blockedHint && (
@@ -1693,7 +1699,6 @@ export function UnifiedActionDrawer({
     const revenueText = company ? companyRevenueText(company.customData) : null;
     const ficheFacts: FicheFact[] = [];
     if (contact?.title) ficheFacts.push({ label: "Poste", value: contact.title });
-    if (company) ficheFacts.push({ label: "Société", value: [company.name, company.industry].filter(Boolean).join(" · ") });
     // The dialled number is in the call strip; the others are listed here once.
     const dialledKey = phoneKeyOf(primaryPhone?.number);
     // A fiche row dials through the softphone like the main button: the call is linked to
@@ -1714,14 +1719,15 @@ export function UnifiedActionDrawer({
     for (const em of (contact?.additionalEmails ?? []).filter((e) => e && e !== primaryEmail)) {
         ficheFacts.push({ label: "Autre email", value: em, copy: em, href: `mailto:${em}` });
     }
-    if (company?.country) ficheFacts.push({ label: "Pays", value: company.country });
-    if (headcountText) ficheFacts.push({ label: "Effectif", value: headcountText });
+    // Name, sector, size and country are in the « Société » card, edited in place.
     if (revenueText) ficheFacts.push({ label: "CA", value: revenueText });
     const shownTexts = new Set([headcountText, revenueText].filter(Boolean).map((t) => String(t).trim()));
+    const companyCardKeys = companyExtraKeys(company?.customData);
     const ficheExtras = [contact?.customData, company?.customData].flatMap((data) =>
         data && typeof data === "object"
             ? Object.entries(data as Record<string, unknown>)
                   .filter(([key, v]) => key !== "additionalPhones" && v != null && v !== "" && typeof v !== "object")
+                  .filter(([key]) => data !== company?.customData || !companyCardKeys.has(key))
                   .filter(([, v]) => !shownTexts.has(String(v).trim()))
                   .map(([key, v]) => ({ label: formatCustomLabel(key), value: String(v) }))
             : [],
@@ -3495,7 +3501,26 @@ export function UnifiedActionDrawer({
                                         </div>
                                     )}
 
-                                    {/* ── « Envoie mail »: write and send right here ── */}
+                                    {/* ── « Envoi mail »: send it now, or only classify the call ── */}
+                                    {newActionResult === "ENVOIE_MAIL" && (
+                                        <div className="space-y-2">
+                                            <SegmentedControl<"send" | "classify">
+                                                ariaLabel="Que faire de l'email"
+                                                size="sm"
+                                                value={emailChoice}
+                                                onChange={setEmailChoice}
+                                                options={[
+                                                    { value: "send", label: "Envoyer maintenant" },
+                                                    { value: "classify", label: "Classer seulement" },
+                                                ]}
+                                            />
+                                            <p className="text-[12px] text-ink-3" aria-live="polite">
+                                                {emailChoice === "send"
+                                                    ? "Écrivez l'email ici : l'appel est classé à l'envoi."
+                                                    : "L'appel est classé « Envoi mail » avec votre note. L'email part plus tard."}
+                                            </p>
+                                        </div>
+                                    )}
                                     {isEmailMode && (
                                         <EmailComposer
                                             missionId={missionId}
@@ -3554,7 +3579,7 @@ export function UnifiedActionDrawer({
                                     )}
 
                                     {/* Note */}
-                                    {newActionResult !== "ENVOIE_MAIL" && (
+                                    {!isEmailMode && (
                                     <div>
                                         <label
                                             htmlFor="action-note"
@@ -3679,7 +3704,7 @@ export function UnifiedActionDrawer({
 
                                     {/* Ne plus contacter — shown only for statuses that are a real
                                         dead end, so the routine SKIPs stay a single click. */}
-                                    {newActionResult !== "ENVOIE_MAIL" && statusIsFinal && (
+                                    {!isEmailMode && statusIsFinal && (
                                         <ExclusionActionPanel
                                             state={exclusionPanel}
                                             onChange={setExclusionPanel}
@@ -3698,7 +3723,7 @@ export function UnifiedActionDrawer({
 
                                     {/* Submit — hidden when ENVOIE_MAIL (email panel has its own send).
                                         Docked: in the pane footer instead, always in reach. */}
-                                    {newActionResult !== "ENVOIE_MAIL" && !docked && (
+                                    {!isEmailMode && !docked && (
                                     <div
                                         className={cn(
                                             "flex flex-col sm:flex-row gap-2 pt-3 mt-1 border-t border-primary-100",
@@ -3760,6 +3785,15 @@ export function UnifiedActionDrawer({
                             {isEditingContact || isEditingCompany ? (
                                 ficheSections
                             ) : (
+                                <>
+                                {company && (
+                                    <CompanyFields
+                                        company={company}
+                                        headcount={!company.size ? headcountText : null}
+                                        onSaved={() => afterHeaderEdit("company")}
+                                        onError={(m) => showError("Société non enregistrée", m)}
+                                    />
+                                )}
                                 <ProspectFiche
                                     callStrip={null}
                                     facts={ficheFacts}
@@ -3781,11 +3815,11 @@ export function UnifiedActionDrawer({
                                     }
                                     onBadContact={contact ? () => handleBadContact() : undefined}
                                     onEditContact={contact ? startEditContact : undefined}
-                                    onEditCompany={company ? startEditCompany : undefined}
                                     onBlacklist={!activeExclusion && company ? () => setExcludeDialogOpen(true) : undefined}
                                     onAddContact={!contact && company ? () => setShowAddContact(true) : undefined}
                                     onNewCompany={!contact && canAddProspect ? () => setShowNewProspect(true) : undefined}
                                 />
+                                </>
                             )}
                         </div>
                     )}
@@ -3890,7 +3924,7 @@ export function UnifiedActionDrawer({
                                   phone: contact.phone ?? null,
                                   title: contact.title ?? null,
                                   companyName: company?.name ?? null,
-                                  companyEmail: company?.email ?? null,
+                                  companyEmail: company?.email ?? companyExtra(company?.customData, "email"),
                                   companyPhone: company?.phone ?? null,
                               }
                             : undefined

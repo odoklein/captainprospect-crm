@@ -69,7 +69,7 @@ function ManagerSettings() {
                             href="/manager/settings/statuses"
                             icon={ListOrdered}
                             title="Statuts d'appel"
-                            description="Les dix résultats fixes, communs à toutes les missions : quand les choisir et ce qu'ils déclenchent."
+                            description="Les onze résultats fixes, communs à toutes les missions : quand les choisir et ce qu'ils déclenchent."
                         />
                     </div>
                     <div id={TELEPHONY_LINES_ANCHOR} className="scroll-mt-6 pt-4">

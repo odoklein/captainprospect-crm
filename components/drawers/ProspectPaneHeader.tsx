@@ -11,7 +11,8 @@
 // ============================================
 
 import { useState } from "react";
-import { AtSign, Briefcase, Building2, Globe, MapPin, Users } from "@/components/icons";
+import { AtSign, Briefcase, Building2, Globe, Mail, MapPin, Tag, Users } from "@/components/icons";
+import { companyExtra } from "@/lib/companies/extra-fields";
 import { websiteDomain } from "@/components/sdr/workspace/ProspectIdentity";
 import { cn } from "@/lib/utils";
 import { QuickRename, patchContact } from "./ContactQuickEdit";
@@ -34,6 +35,7 @@ export interface PaneHeaderCompany {
     country: string | null;
     website: string | null;
     size: string | null;
+    customData?: Record<string, unknown> | null;
 }
 
 export interface PaneHeaderContact {
@@ -65,7 +67,7 @@ export function ProspectPaneHeader({
     onSaved: (scope: "contact" | "company") => void;
     onError: (message: string) => void;
 }) {
-    const saveCompany = (field: keyof PaneHeaderCompany, label: string) => async (next: string) => {
+    const saveCompany = (field: Exclude<keyof PaneHeaderCompany, "customData"> | "email", label: string) => async (next: string) => {
         if (!company) return;
         try {
             await patchCompany(company.id, { [field]: next || null });
@@ -89,9 +91,9 @@ export function ProspectPaneHeader({
     };
 
     const domain = websiteDomain(company?.website);
-    const context = contact
-        ? [company?.name, listName].filter(Boolean).join(", ")
-        : ["Société, appel au standard", listName].filter(Boolean).join(", ");
+    // With a contact, the company name is the first chip of the row below (edited in place).
+    const context = contact ? (listName ?? "") : ["Société, appel au standard", listName].filter(Boolean).join(", ");
+    const companyEmail = companyExtra(company?.customData, "email");
     const there = localTime(company?.country);
 
     return (
@@ -145,6 +147,28 @@ export function ProspectPaneHeader({
                         )}
                         {company && (
                             <>
+                                {contact && (
+                                    <InlineField
+                                        label="Société"
+                                        icon={Building2}
+                                        value={company.name}
+                                        validate={validateRequired("Le nom")}
+                                        onSave={saveCompany("name", "Société")}
+                                        inputClassName="w-52"
+                                    />
+                                )}
+                                {!contact && (
+                                    <InlineField
+                                        label="Email société"
+                                        icon={Mail}
+                                        value={companyEmail}
+                                        inputMode="email"
+                                        placeholder="contact@societe.fr"
+                                        validate={validateEmail}
+                                        onSave={saveCompany("email", "Email société")}
+                                        inputClassName="w-56"
+                                    />
+                                )}
                                 <InlineField
                                     label="Site web"
                                     icon={Globe}
@@ -156,7 +180,7 @@ export function ProspectPaneHeader({
                                     href={domain ? `https://${domain}` : null}
                                     onSave={saveCompany("website", "Site web")}
                                 />
-                                <InlineField label="Secteur" icon={Building2} value={company.industry} placeholder="Logiciel, télécom…" onSave={saveCompany("industry", "Secteur")} />
+                                <InlineField label="Secteur" icon={Tag} value={company.industry} placeholder="Logiciel, télécom…" onSave={saveCompany("industry", "Secteur")} />
                                 <InlineField label="Effectif" icon={Users} value={company.size || headcount} placeholder="50 à 99" onSave={saveCompany("size", "Effectif")} inputClassName="w-28" />
                                 <InlineField
                                     label="Pays"

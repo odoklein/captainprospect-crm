@@ -261,6 +261,9 @@ export function ContactDrawer({
     const [resolvedMissionId, setResolvedMissionId] = useState<string | null>(null);
     const [missionIdLoading, setMissionIdLoading] = useState(false);
     const [newActionResult, setNewActionResult] = useState<string>("");
+    /** « Envoi mail »: classify the call only, the email goes later (no template modal). */
+    const [emailClassify, setEmailClassify] = useState(false);
+    useEffect(() => setEmailClassify(false), [newActionResult]);
     const [newActionNote, setNewActionNote] = useState("");
     const [newActionSaving, setNewActionSaving] = useState(false);
     const [clientBookingUrl, setClientBookingUrl] = useState<string>("");
@@ -610,7 +613,7 @@ export function ContactDrawer({
             body: JSON.stringify({
                 contactId: contact.id,
                 campaignId,
-                channel: result === "ENVOIE_MAIL" ? "EMAIL" : channel,
+                channel: result === "ENVOIE_MAIL" && !emailClassify ? "EMAIL" : channel,
                 result,
                 note: note || undefined,
                 callbackDate: callbackDate || undefined,
@@ -648,7 +651,7 @@ export function ContactDrawer({
             showError("Erreur", "Sélectionnez un résultat");
             return;
         }
-        if (newActionResult === "ENVOIE_MAIL") {
+        if (newActionResult === "ENVOIE_MAIL" && !emailClassify) {
             setShowQuickEmailModal(true);
             return;
         }
@@ -1443,10 +1446,26 @@ export function ContactDrawer({
                                                 <p className="text-xs text-ink-3">
                                                     Choisissez un template et envoyez l’email directement depuis cette fiche.
                                                 </p>
-                                                <Button type="button" variant="primary" onClick={() => setShowQuickEmailModal(true)} className="w-full gap-2">
-                                                    <Send className="h-4 w-4" aria-hidden />
-                                                    Envoyer avec template
-                                                </Button>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <Button
+                                                        type="button"
+                                                        variant={emailClassify ? "secondary" : "primary"}
+                                                        onClick={() => {
+                                                            setEmailClassify(false);
+                                                            setShowQuickEmailModal(true);
+                                                        }}
+                                                        className="gap-2"
+                                                    >
+                                                        <Send className="h-4 w-4" aria-hidden />
+                                                        Envoyer maintenant
+                                                    </Button>
+                                                    <Button type="button" variant={emailClassify ? "primary" : "secondary"} aria-pressed={emailClassify} onClick={() => setEmailClassify(true)}>
+                                                        Classer seulement
+                                                    </Button>
+                                                </div>
+                                                {emailClassify && (
+                                                    <p className="text-xs text-ink-3">L’appel est classé « Envoi mail » avec votre note. L’email part plus tard.</p>
+                                                )}
                                             </div>
                                         )}
 
@@ -1468,7 +1487,7 @@ export function ContactDrawer({
                                             </div>
                                         )}
 
-                                        {newActionResult !== "ENVOIE_MAIL" && (
+                                        {(newActionResult !== "ENVOIE_MAIL" || emailClassify) && (
                                             <>
                                                 <div>
                                                     <div className="mb-1.5 flex items-baseline justify-between">

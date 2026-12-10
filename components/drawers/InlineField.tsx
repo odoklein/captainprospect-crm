@@ -33,8 +33,8 @@ export interface InlineFieldProps {
     format?: (value: string) => string;
     /** Opens the value elsewhere (a website): an arrow beside the chip, not the chip itself. */
     href?: string | null;
-    /** `title`: the record's name, large and without chip. */
-    variant?: "chip" | "title";
+    /** `title`: the record's name, large and without chip. `row`: a full-width value in a label/value list. */
+    variant?: "chip" | "title" | "row";
     /** Field width while editing. */
     inputClassName?: string;
     className?: string;
@@ -129,7 +129,7 @@ export function InlineField({
 
     if (editing) {
         return (
-            <span className={cn("inline-flex min-w-0 flex-col", variant === "title" && "w-full", className)}>
+            <span className={cn("inline-flex min-w-0 flex-col", variant !== "chip" && "w-full", className)}>
                 <span className="inline-flex min-w-0 items-center gap-1">
                     <label htmlFor={id} className="sr-only">
                         {label}
@@ -163,7 +163,11 @@ export function InlineField({
                         className={cn(
                             FIELD_BASE,
                             error && FIELD_ERROR,
-                            variant === "title" ? "h-9 w-full min-w-0 text-[16px] font-semibold" : "h-7 w-44 min-w-0 px-2 text-[13px]",
+                            variant === "title"
+                                ? "h-9 w-full min-w-0 text-[16px] font-semibold"
+                                : variant === "row"
+                                  ? "h-7 w-full min-w-0 flex-1 px-2 text-[12.5px]"
+                                  : "h-7 w-44 min-w-0 px-2 text-[13px]",
                             inputClassName,
                         )}
                     />
@@ -216,6 +220,53 @@ export function InlineField({
     }
 
     const filled = shown.length > 0;
+    if (variant === "row") {
+        return (
+            <span className={cn("flex w-full min-w-0 items-center gap-0.5", className)}>
+                <button
+                    ref={chipRef}
+                    type="button"
+                    onClick={open}
+                    title={filled ? `Modifier ${label.toLowerCase()}` : `Ajouter ${label.toLowerCase()}`}
+                    className={cn(
+                        "group/title -mx-1.5 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-control px-1.5 text-left text-[12.5px] hover:bg-surface-2",
+                        MOTION,
+                        "active:scale-100",
+                        FOCUS_RING,
+                    )}
+                >
+                    {filled ? (
+                        <>
+                            <span className="sr-only">{label} : </span>
+                            <span className="min-w-0 truncate text-ink">{format ? format(shown) : shown}</span>
+                            {suffix}
+                        </>
+                    ) : (
+                        <span className="inline-flex min-w-0 items-center gap-1 truncate text-ink-4 group-hover/title:text-ink-2">
+                            <Plus size={12} strokeWidth={2} absoluteStrokeWidth className="shrink-0" aria-hidden />
+                            Ajouter<span className="sr-only"> {label.toLowerCase()}</span>
+                        </span>
+                    )}
+                    <span className="ms-auto flex shrink-0 items-center">
+                        {saving ? <Loader2 size={14} className="animate-spin text-ink-4" aria-hidden /> : filled ? <PencilHint /> : null}
+                    </span>
+                </button>
+                {href && filled && (
+                    <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Ouvrir ${shown} dans un nouvel onglet`}
+                        title={`Ouvrir ${shown}`}
+                        className={cn("grid size-7 shrink-0 place-items-center rounded-control text-ink-4 hover:bg-surface-2 hover:text-ink", MOTION, FOCUS_RING)}
+                    >
+                        <ArrowUpRight size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
+                    </a>
+                )}
+                {live}
+            </span>
+        );
+    }
     return (
         <span className={cn("inline-flex min-w-0 max-w-full items-center", className)}>
             <button

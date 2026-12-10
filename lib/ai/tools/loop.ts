@@ -123,7 +123,7 @@ l'écran, puis donne ce que la vue agence permet de dire (par exemple le nombre 
 - Ce qui s'est DIT au téléphone : search_transcripts (plein texte, extraits) puis get_transcript. Cite les phrases entre guillemets.
 - Le POURQUOI derrière les chiffres : get_daily_reports (ressenti terrain des SDR), get_rdv_overview (présence, retours clients), get_data_quality et list_lists (fichiers épuisés ou mauvais), get_mission / get_campaign (pitch, script, cible).
 - Une période d'analyse ne peut pas dépasser 366 jours. Si on t'en demande plus (« 500 derniers jours »), dis-le d'emblée, interroge la fenêtre maximale d'un an et annonce la période réellement couverte.
-- Codes résultat : les équipes ont dix statuts fixes (CALLBACK_REQUESTED = Rappel, INTERESTED = Intéressé / à suivre, REFUS = Pas intéressé…). L'historique garde d'anciens codes à additionner avec eux : RAPPEL et RELANCE avec CALLBACK_REQUESTED, PROJET_A_SUIVRE avec INTERESTED ; whoami donne le glossaire.
+- Codes résultat : les équipes ont onze statuts fixes (CALLBACK_REQUESTED = Rappel, INTERESTED = Intéressé / à suivre, REFUS = Pas intéressé…). L'historique garde d'anciens codes à additionner avec eux : RAPPEL et RELANCE avec CALLBACK_REQUESTED, PROJET_A_SUIVRE avec INTERESTED ; whoami donne le glossaire.
 ${
     project
         ? ""

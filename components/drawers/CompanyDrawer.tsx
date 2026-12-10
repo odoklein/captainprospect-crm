@@ -128,6 +128,9 @@ export function CompanyDrawer({
     const [resolvedMissionId, setResolvedMissionId] = useState<string | null>(null);
     const [missionIdLoading, setMissionIdLoading] = useState(false);
     const [newActionResult, setNewActionResult] = useState<string>("");
+    /** « Envoi mail »: classify the call only, the email goes later (no template modal). */
+    const [emailClassify, setEmailClassify] = useState(false);
+    useEffect(() => setEmailClassify(false), [newActionResult]);
     const [newActionNote, setNewActionNote] = useState("");
     const [newActionSaving, setNewActionSaving] = useState(false);
     const [newCallbackDateValue, setNewCallbackDateValue] = useState("");
@@ -391,7 +394,7 @@ export function CompanyDrawer({
             body: JSON.stringify({
                 companyId: company.id,
                 campaignId,
-                channel: result === "ENVOIE_MAIL" ? "EMAIL" : channel,
+                channel: result === "ENVOIE_MAIL" && !emailClassify ? "EMAIL" : channel,
                 result,
                 note: note || undefined,
                 callbackDate: callbackDate || undefined,
@@ -429,7 +432,7 @@ export function CompanyDrawer({
             showError("Erreur", "Sélectionnez un résultat");
             return;
         }
-        if (newActionResult === "ENVOIE_MAIL") {
+        if (newActionResult === "ENVOIE_MAIL" && !emailClassify) {
             setShowQuickEmailModal(true);
             return;
         }
@@ -800,15 +803,33 @@ export function CompanyDrawer({
                                         <p className="text-xs text-slate-600 mb-3">
                                             Choisissez un template et envoyez l&apos;email à un contact de la société.
                                         </p>
-                                        <Button
-                                            type="button"
-                                            variant="primary"
-                                            onClick={() => setShowQuickEmailModal(true)}
-                                            className="gap-2"
-                                        >
-                                            <Mail className="w-4 h-4" />
-                                            Envoyer avec template
-                                        </Button>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button
+                                                type="button"
+                                                variant={emailClassify ? "secondary" : "primary"}
+                                                onClick={() => {
+                                                    setEmailClassify(false);
+                                                    setShowQuickEmailModal(true);
+                                                }}
+                                                className="gap-2"
+                                            >
+                                                <Mail className="w-4 h-4" />
+                                                Envoyer maintenant
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant={emailClassify ? "primary" : "secondary"}
+                                                aria-pressed={emailClassify}
+                                                onClick={() => setEmailClassify(true)}
+                                            >
+                                                Classer seulement
+                                            </Button>
+                                        </div>
+                                        {emailClassify && (
+                                            <p className="text-xs text-slate-600 mt-2">
+                                                L&apos;appel est classé « Envoi mail » avec votre note. L&apos;email part plus tard.
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                                 {/* Rappel demandé: date de rappel */}
@@ -829,7 +850,7 @@ export function CompanyDrawer({
                                         </p>
                                     </div>
                                 )}
-                                {newActionResult !== "ENVOIE_MAIL" && (
+                                {(newActionResult !== "ENVOIE_MAIL" || emailClassify) && (
                                     <>
                                         <div>
                                             <label className="block text-sm font-medium text-slate-700 mb-1">Note</label>

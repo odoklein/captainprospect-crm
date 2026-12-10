@@ -3,12 +3,12 @@
 // ============================================
 // RESULT PICKER: how the call ended, in one key.
 //
-// The ten statuses of lib/statuses/catalog.ts, all visible, in three columns
+// The eleven statuses of lib/statuses/catalog.ts, all visible, in three columns
 // that answer one question: do we call again, is there a next step, or is it
 // over? Nothing is folded and nothing moves, so a status is always at the same
 // place. The line under the tiles says when to pick it and what it triggers.
 //
-// Keys 1 to 9 then 0 select (top row or keypad, AZERTY included); the key of
+// Keys 1 to 9, 0 and S select (top row or keypad, AZERTY included); the key of
 // the selected status again confirms. Arrows move the focus only, Space or
 // Enter selects: a result can save at once, so it is never picked by passing.
 // Selection reads by outline and check mark, never by colour alone.
@@ -16,7 +16,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { LucideIcon } from "@/components/icons";
-import { Ban, CalendarCheck2, CalendarClock, CalendarX2, Check, CircleDot, Copy, Crosshair, Mail, MessageSquare, PhoneMissed, PhoneOff, ShieldHalf, Sparkles, ThumbsDown, UserPlus } from "@/components/icons";
+import { Ban, CalendarCheck2, CalendarClock, CalendarX2, Check, CircleDot, Copy, Crosshair, Landmark, Mail, MessageSquare, PhoneMissed, PhoneOff, ShieldHalf, Sparkles, ThumbsDown, UserPlus } from "@/components/icons";
 import { CALL_STATUSES, canonicalStatus, STATUS_GROUPS, statusColor, type CallStatus } from "@/lib/statuses/catalog";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +30,7 @@ const ICONS: Record<string, LucideIcon> = {
     REFUS: ThumbsDown,
     REFUS_CATEGORIQUE: Ban,
     HORS_CIBLE: Crosshair,
+    GERE_PAR_SIEGE: Landmark,
     NUMERO_KO: PhoneOff,
     MEETING_CANCELLED: CalendarX2,
     MAIL_ENVOYE: Mail,
@@ -109,7 +110,10 @@ export function ResultPicker({
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
             // The physical key: on AZERTY the top row types « & é " » without Shift.
             const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? (/^\d$/.test(e.key) ? e.key : null);
-            const status = digit && CALL_STATUSES.find((s) => s.key === digit);
+            // A letter key (S, « Géré par le siège ») without Shift, so typing elsewhere never picks it.
+            const letter = !e.shiftKey && /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : null;
+            const pressed = digit ?? letter;
+            const status = pressed && CALL_STATUSES.find((s) => s.key === pressed);
             if (!status || document.querySelector('[aria-modal="true"], [data-call-keypad="true"]')) return;
             e.preventDefault();
             if (status.code === value) onConfirm?.();

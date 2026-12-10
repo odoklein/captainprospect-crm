@@ -9,6 +9,8 @@ import {
     validateRequest,
 } from '@/lib/api-utils';
 import { z } from 'zod';
+import { withCompanyExtras } from '@/lib/companies/extra-fields';
+import type { Prisma } from '@prisma/client';
 
 // ============================================
 // SCHEMAS
@@ -21,6 +23,10 @@ const updateCompanySchema = z.object({
     website: z.string().optional().nullable(),
     size: z.string().optional().nullable(),
     phone: z.string().optional().nullable(),
+    // No column for these: kept in customData (lib/companies/extra-fields).
+    email: z.string().trim().email('Adresse email invalide').or(z.literal('')).optional().nullable(),
+    city: z.string().optional().nullable(),
+    linkedin: z.string().optional().nullable(),
 });
 
 // ============================================
@@ -145,6 +151,15 @@ export const PUT = withErrorHandler(async (
             website: data.website !== undefined ? data.website?.trim() || null : company.website,
             size: data.size !== undefined ? data.size?.trim() || null : company.size,
             phone: data.phone !== undefined ? data.phone?.trim() || null : company.phone,
+            ...(data.email !== undefined || data.city !== undefined || data.linkedin !== undefined
+                ? {
+                      customData: withCompanyExtras(company.customData, {
+                          email: data.email,
+                          city: data.city,
+                          linkedin: data.linkedin,
+                      }) as Prisma.InputJsonObject,
+                  }
+                : {}),
         },
         include: {
             contacts: true,
