@@ -85,6 +85,8 @@ export class KavkomPhone {
     private levelTimer: ReturnType<typeof setInterval> | null = null;
     private audioContext: AudioContext | null = null;
     private stopped = false;
+    /** The first REGISTER went out: later connections (reconnects) register again by themselves. */
+    private registeredOnce = false;
     private sip: typeof import("sip.js") | null = null;
 
     private constructor(private login: SipLogin, private events: KavkomPhoneEvents) {}
@@ -130,7 +132,9 @@ export class KavkomPhone {
                     // sip.js retries the WebSocket itself; register again once it is back.
                 },
                 onConnect: () => {
-                    if (!this.stopped) void this.registerer?.register().catch(() => undefined);
+                    // The first connection is registered by connect() below; a second REGISTER while
+                    // the first is pending is refused by sip.js (RequestPendingError) and broke start().
+                    if (!this.stopped && this.registeredOnce) void this.registerer?.register().catch(() => undefined);
                 },
             },
         });
@@ -142,6 +146,7 @@ export class KavkomPhone {
             this.events.onLine({ registered: state === RegistererState.Registered, error: null });
         });
         await ua.start();
+        this.registeredOnce = true;
         await registerer.register({
             requestDelegate: {
                 onReject: (response) => {

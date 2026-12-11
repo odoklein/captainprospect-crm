@@ -454,6 +454,11 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
             // In-CRM phone: this browser dials the prospect through Kavkom, nothing rings first.
             if (dial && webphoneRef.current) {
                 patch(key, { callId, phase: "ringing" });
+                // This tab holds the phone but it is still connecting (just after a reload): wait a little.
+                for (let i = 0; i < 20 && phoneHolderRef.current && !kavkomPhoneRef.current && !phoneErrorRef.current; i++) {
+                    await new Promise((r) => setTimeout(r, 500));
+                }
+                if (!isCurrentAttempt(key, keyRef.current, cancelledRef.current)) return;
                 if (kavkomPhoneRef.current && dialKavkomRef.current) {
                     await dialKavkomRef.current(key, callId, dial);
                     return;
