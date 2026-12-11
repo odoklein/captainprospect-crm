@@ -4,6 +4,7 @@ import { errorResponse, requireRole, successResponse, validateRequest, withError
 import { prisma } from "@/lib/prisma";
 import { providerFor } from "@/lib/telephony/provider";
 import { placeKavkomCall } from "@/lib/kavkom/service";
+import { formatDestination } from "@/lib/kavkom/webhook";
 import { TELEPHONY_ROLES } from "@/lib/telephony/roles";
 import { TelephonyError, createOutboundCall, presentCall } from "@/lib/telephony/service";
 import { OwnershipError, claimCompany, ownershipDb } from "@/lib/ownership/service";
@@ -74,7 +75,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         };
         // Kavkom: the server places the call (the SDR's Kavkom app rings first). Twilio: the browser does, with this id.
         const call = provider.kind === "kavkom" ? await placeKavkomCall(provider.config, input) : await createOutboundCall(provider.config, input);
-        return successResponse(presentCall(call), 201);
+        // In-CRM Kavkom phone: the tab dials this, in the form Kavkom's outbound routes expect.
+        const dial = provider.kind === "kavkom" && provider.config.webphone ? formatDestination(call.toNumber, provider.config.dialFormat) : null;
+        return successResponse({ ...presentCall(call), ...(dial ? { dial } : {}) }, 201);
     } catch (err) {
         if (err instanceof TelephonyError) return errorResponse(err.message, err.status);
         throw err;

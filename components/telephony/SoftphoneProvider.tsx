@@ -31,7 +31,7 @@ import {
     type CallVia, type DialTarget, type DialerLeg, type IslandExtra, type SoftphoneCall, type SoftphoneContextValue,
 } from "./softphone-context";
 import type { Invitation, Session } from "sip.js";
-import { startRingtone, type IncomingSipCall, type KavkomPhone, type SipLogin } from "./kavkom-phone";
+import { sipRejectMessage, startRingtone, type IncomingSipCall, type KavkomPhone, type SipLogin } from "./kavkom-phone";
 import { AudioSettingsDialog } from "./AudioSettingsDialog";
 import { AUDIO_PREFS_KEY, EMPTY_AUDIO_PREFS, adoptPluggedDevices, parseAudioPrefs, resolveDevice, type AudioPrefs, type DeviceLike } from "@/lib/telephony/audio-prefs";
 import {
@@ -116,6 +116,24 @@ class ApiError extends Error {
     }
 }
 
+/** What the tab saw of a call it dialled through Kavkom (lib/kavkom reportKavkomSipState). */
+function reportSip(callId: string, body: { state: "answered" } | { state: "ended" } | { state: "rejected"; code: number }) {
+    void fetch(`/api/telephony/calls/${callId}/sip-state`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: true,
+    }).catch(() => undefined);
+}
+
+/** Some tab of this browser holds the Kavkom phone (Web Locks); true when it cannot be told. */
+async function kavkomPhoneHeld(): Promise<boolean> {
+    const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+    if (!locks?.query) return true;
+    const state = await locks.query().catch(() => null);
+    return !state || Boolean(state.held?.some((l) => l.name === "cp-kavkom-phone"));
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     const res = await fetch(url, init);
     const json = await res.json().catch(() => null);
@@ -198,6 +216,8 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
     const sipRingingRef = useRef<Invitation | null>(null);
     /** « Appeler » was just clicked: the next INVITE from Kavkom is that call's own leg. */
     const expectRef = useRef<{ key: number | null; until: number } | null>(null);
+    /** Dials through Kavkom from this tab (set once the SIP helpers exist, below). */
+    const dialKavkomRef = useRef<((key: number, callId: string, dial: string) => Promise<void>) | null>(null);
     const kavkomChannelRef = useRef<BroadcastChannel | null>(null);
     const [kavkomLine, setKavkomLine] = useState<{ registered: boolean; error: string | null } | null>(null);
 
@@ -400,14 +420,9 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
     // ── actions ────────────────────────────────────────────────────────────
     const start = useCallback(async (key: number, target: DialTarget) => {
         let callId: string;
-        // Kavkom rings the extension while the request below is still running: be ready first.
-        if (callRef.current?.key === key && callRef.current.via === "kavkom" && webphoneRef.current) {
-            const until = Date.now() + 45_000;
-            expectRef.current = { key, until };
-            kavkomChannelRef.current?.postMessage({ type: "expect", until });
-        }
+        let dial: string | null = null;
         try {
-            const created = await fetchJson<{ id: string }>("/api/telephony/calls", {
+            const created = await fetchJson<{ id: string; dial?: string }>("/api/telephony/calls", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -418,6 +433,7 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
                 }),
             });
             callId = created.id;
+            dial = created.dial ?? null;
         } catch (err) {
             if (!isCurrentAttempt(key, keyRef.current, cancelledRef.current)) return;
             const refused = err instanceof ApiError && [403, 404, 409, 422].includes(err.status);
@@ -431,6 +447,24 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
         }
         if (!isCurrentAttempt(key, keyRef.current, cancelledRef.current)) return;
         if (callRef.current?.key === key && callRef.current.via === "kavkom") {
+            // In-CRM phone: this browser dials the prospect through Kavkom, nothing rings first.
+            if (dial && webphoneRef.current) {
+                patch(key, { callId, phase: "ringing" });
+                if (kavkomPhoneRef.current && dialKavkomRef.current) {
+                    await dialKavkomRef.current(key, callId, dial);
+                    return;
+                }
+                if (await kavkomPhoneHeld()) {
+                    // Another tab holds the phone: it dials and reports; this bar follows the row.
+                    kavkomChannelRef.current?.postMessage({ type: "dial", callId, dial });
+                    followRemote(key, callId);
+                    return;
+                }
+                cancelledRef.current.add(key);
+                patch(key, { phase: "failed", endedAt: Date.now(), error: "Téléphone Kavkom non connecté : rechargez la page puis réessayez.", retryable: true });
+                reportSip(callId, { state: "ended" });
+                return;
+            }
             // Kavkom placed it: the SDR's Kavkom app rings (or answers by itself), then the prospect.
             patch(key, { callId, phase: "ringing" });
             followRemote(key, callId);
@@ -627,6 +661,41 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
+    /** « Appeler » with the in-CRM phone: this tab dials the prospect through Kavkom. */
+    const dialKavkom = useCallback(async (key: number, callId: string, dial: string) => {
+        const phone = kavkomPhoneRef.current;
+        if (!phone) return;
+        const base = sipHandlers(key, callId);
+        let rejected = false;
+        try {
+            sipSessionRef.current = await phone.call(dial, {
+                onEstablished: () => {
+                    patch(key, (c) => (c.phase !== "live" ? { phase: "live", answeredAt: c.answeredAt ?? Date.now() } : {}));
+                    reportSip(callId, { state: "answered" });
+                },
+                onEnded: () => {
+                    if (!rejected) reportSip(callId, { state: "ended" });
+                    base.onEnded();
+                },
+                onRejected: (code) => {
+                    rejected = true;
+                    reportSip(callId, { state: "rejected", code });
+                    if (code === 487) return; // our own CANCEL (« Raccrocher » while it rang)
+                    cancelledRef.current.add(key);
+                    patch(key, (c) => (LIVE_PHASES.has(c.phase) || c.phase === "ended" ? { phase: "failed", endedAt: Date.now(), error: sipRejectMessage(code), retryable: true } : {}));
+                },
+                onLevels: base.onLevels,
+            }, await devicesForCall());
+        } catch (err) {
+            sipSessionRef.current = null;
+            reportSip(callId, { state: "ended" });
+            if (!isCurrentAttempt(key, keyRef.current, cancelledRef.current)) return;
+            cancelledRef.current.add(key);
+            patch(key, { phase: "failed", endedAt: Date.now(), error: err instanceof Error ? err.message : "Appel Kavkom impossible", retryable: true });
+        }
+    }, [devicesForCall, patch, sipHandlers]);
+    dialKavkomRef.current = dialKavkom;
+
     const onSipIncoming = useCallback(async (sip: IncomingSipCall) => {
         const phone = kavkomPhoneRef.current;
         if (!phone) return;
@@ -707,15 +776,42 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
     onSipIncomingRef.current = onSipIncoming;
 
     /** Commands from a tab that does not hold the phone. */
-    const sipCommand = useCallback((cmd: { type: string; until?: number; muted?: boolean; digit?: string }) => {
+    const sipCommand = useCallback((cmd: { type: string; until?: number; muted?: boolean; digit?: string; callId?: string; dial?: string }) => {
         const phone = kavkomPhoneRef.current;
+        if (cmd.type === "dial" && typeof cmd.dial === "string" && typeof cmd.callId === "string") {
+            const callId = cmd.callId;
+            const dial = cmd.dial;
+            if (!phone) return reportSip(callId, { state: "ended" });
+            let rejected = false;
+            void devicesForCall()
+                .then((devices) =>
+                    phone.call(dial, {
+                        onEstablished: () => reportSip(callId, { state: "answered" }),
+                        onEnded: () => {
+                            sipSessionRef.current = null;
+                            pushLevels(ZERO_LEVELS);
+                            if (!rejected) reportSip(callId, { state: "ended" });
+                        },
+                        onRejected: (code) => {
+                            rejected = true;
+                            reportSip(callId, { state: "rejected", code });
+                        },
+                        onLevels: (input, output) => pushLevels({ input, output }),
+                    }, devices),
+                )
+                .then((session) => {
+                    sipSessionRef.current = session;
+                })
+                .catch(() => reportSip(callId, { state: "ended" }));
+            return;
+        }
         if (cmd.type === "expect" && typeof cmd.until === "number") expectRef.current = { key: null, until: cmd.until };
         const session = sipSessionRef.current;
         if (!phone || !session) return;
         if (cmd.type === "hangup") void phone.hangup(session);
         if (cmd.type === "mute") phone.setMuted(session, Boolean(cmd.muted));
         if (cmd.type === "dtmf" && cmd.digit) phone.sendDigit(session, cmd.digit);
-    }, []);
+    }, [devicesForCall]);
 
     useEffect(() => {
         if (!webphone) {

@@ -5,16 +5,17 @@
 // WebRTC, sip.js), so no Kavkom app is needed: the microphone, the headset and the ringing
 // are the CRM's. Browser-only; sip.js is downloaded on first use.
 //
-//   outbound  the server asks Kavkom to ring the extension (active_call/call, auto-answer):
-//             that INVITE reaches this tab, which picks it up by itself, then Kavkom bridges
-//             the prospect. So the caller id, the CDR and the recording stay Kavkom's.
+//   outbound  this tab dials the prospect itself through Kavkom (INVITE sip:<number>@<domain>):
+//             one call, nothing rings first, and the caller id, the CDR and the recording stay
+//             Kavkom's (the extension's outbound route). Without the in-CRM phone the server
+//             still uses click-to-call (active_call/call rings the extension, then the prospect).
 //   inbound   a prospect calls the extension: the INVITE rings here (Décrocher / Ignorer).
 //
 // The SIP login comes from POST /api/telephony/kavkom/sip, for this user only, and lives
 // in memory for the life of the tab (never in storage).
 // ============================================
 
-import type { Invitation, Registerer, Session, UserAgent } from "sip.js";
+import type { Invitation, Inviter, Registerer, Session, UserAgent } from "sip.js";
 
 export interface SipLogin {
     server: string;
@@ -43,6 +44,21 @@ export interface SipCallHandlers {
     onEstablished: () => void;
     onEnded: () => void;
     onLevels: (input: number, output: number) => void;
+    /** An outbound call Kavkom or the network refused (busy, wrong number, no answer…). */
+    onRejected?: (statusCode: number, reason: string) => void;
+}
+
+/** French words for a refused outbound call, by SIP status. */
+export function sipRejectMessage(code: number): string {
+    if (code === 486 || code === 600) return "Ligne occupée";
+    if (code === 404 || code === 484 || code === 604) return "Numéro invalide ou non attribué";
+    if (code === 480 || code === 408) return "Pas de réponse";
+    if (code === 487) return "Appel annulé";
+    if (code === 603) return "Appel refusé par le correspondant";
+    if (code === 401 || code === 403 || code === 407) return "Kavkom refuse cet appel depuis le poste (droits d'appel de l'extension)";
+    if (code === 488 || code === 606) return "Kavkom n'accepte pas l'audio du navigateur";
+    if (code >= 500) return "Kavkom n'a pas pu passer l'appel. Réessayez.";
+    return `Kavkom a refusé l'appel (${code})`;
 }
 
 /** Kavkom's click-to-call leg asks the phone to pick up on its own. */
@@ -139,6 +155,35 @@ export class KavkomPhone {
         });
     }
 
+    /**
+     * Dials a number through Kavkom from this tab, as the extension. `number` is in the form
+     * Kavkom's outbound routes expect (national 06…, see KAVKOM_DIAL_FORMAT). The ringback
+     * plays as early media.
+     */
+    async call(number: string, handlers: SipCallHandlers, devices: { input: string | null; output: string | null }): Promise<Inviter> {
+        if (!this.ua || !this.sip) throw new Error("Téléphone Kavkom non connecté");
+        const { Inviter, UserAgent } = this.sip;
+        const target = UserAgent.makeURI(`sip:${number.replace(/[^\d+*#]/g, "")}@${this.login.domain}`);
+        if (!target) throw new Error("Numéro invalide");
+        const inviter = new Inviter(this.ua, target, {
+            earlyMedia: true,
+            sessionDescriptionHandlerOptions: {
+                constraints: { audio: devices.input ? { deviceId: { exact: devices.input } } : true, video: false },
+            },
+        });
+        this.follow(inviter, handlers, devices.output);
+        await inviter.invite({
+            requestDelegate: {
+                onProgress: (response) => {
+                    // 183 with SDP: Kavkom's ringback (or the operator's message) is already audio.
+                    if (response.message.body) this.playRemote(inviter, devices.output);
+                },
+                onReject: (response) => handlers.onRejected?.(response.message.statusCode, response.message.reasonPhrase),
+            },
+        });
+        return inviter;
+    }
+
     /** Picks up, with the chosen microphone; audio goes to the chosen output. */
     async accept(invitation: Invitation, handlers: SipCallHandlers, devices: { input: string | null; output: string | null }) {
         this.follow(invitation, handlers, devices.output);
@@ -165,6 +210,8 @@ export class KavkomPhone {
     async hangup(session: Session) {
         const SessionState = this.sip!.SessionState;
         if (session.state === SessionState.Established) await session.bye().catch(() => undefined);
+        // Our own call still ringing: CANCEL it.
+        else if ("cancel" in session && (session.state === SessionState.Initial || session.state === SessionState.Establishing)) await (session as Inviter).cancel().catch(() => undefined);
         else if ("reject" in session && session.state === SessionState.Initial) await (session as Invitation).reject().catch(() => undefined);
         else await session.dispose().catch(() => undefined);
     }

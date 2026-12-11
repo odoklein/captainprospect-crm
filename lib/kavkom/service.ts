@@ -88,6 +88,15 @@ export async function placeKavkomCall(
         },
     });
 
+    // In-CRM phone: the SDR's tab dials the prospect itself through Kavkom (SIP), nothing rings
+    // first. The row waits for the tab's reports (reportKavkomSipState) and Kavkom's CDR.
+    if (config.webphone) {
+        return prisma.telephonyCall.update({
+            where: { id: call.id },
+            data: { parentCallSid: kavkomCallSid(`crm-${call.id}`), status: "RINGING" },
+        });
+    }
+
     // Kavkom answers active_call/call only once the prospect is bridged (15 s and more on real
     // calls). « Appeler » cannot wait that long: past ORIGINATE_WAIT_MS the row is returned as
     // ringing and the request carries on; its uuid, or its refusal, lands on the row when it comes.
@@ -149,6 +158,42 @@ async function settleOriginate(
     if (!opts.throwOnError) await syncLinkedAction(failed);
     if (opts.throwOnError) throw new TelephonyError(kavkomErrorMessage(r.err), 502);
     return failed;
+}
+
+/** What the SDR's tab saw of a call it dialled through Kavkom (SIP). */
+export type KavkomSipState = { state: "answered" } | { state: "ended" } | { state: "rejected"; code: number };
+
+/**
+ * The tab's report on a call it dialled: the bar and « Mes appels » follow it live; Kavkom's
+ * CDR, read afterwards (cdr-sync), stays the final word on outcome, duration and recording.
+ */
+export async function reportKavkomSipState(callId: string, userId: string, report: KavkomSipState): Promise<TelephonyCall> {
+    const call = await prisma.telephonyCall.findUnique({ where: { id: callId } });
+    if (!call || call.sdrId !== userId || call.provider !== KAVKOM_PROVIDER) throw new TelephonyError("Appel introuvable", 404);
+    if (call.childCallSid) return call; // the CDR already settled it
+    const now = new Date();
+    const data: Prisma.TelephonyCallUncheckedUpdateInput = {};
+    if (report.state === "answered") {
+        data.status = nextStatus(call.status, "IN_PROGRESS");
+        if (!call.answeredAt) data.answeredAt = now;
+    } else if (report.state === "ended") {
+        const status: TelephonyStatus = call.answeredAt ? "COMPLETED" : "CANCELED";
+        data.status = nextStatus(call.status, status);
+        if (!call.endedAt) data.endedAt = now;
+        if (call.durationSec == null) data.durationSec = call.answeredAt ? Math.max(0, Math.round((now.getTime() - call.answeredAt.getTime()) / 1000)) : 0;
+    } else {
+        const code = report.code;
+        const status: TelephonyStatus = code === 486 || code === 600 ? "BUSY" : code === 480 || code === 408 ? "NO_ANSWER" : code === 487 ? "CANCELED" : "FAILED";
+        data.status = nextStatus(call.status, status);
+        if (!call.endedAt) data.endedAt = now;
+        if (call.durationSec == null) data.durationSec = 0;
+        if (status === "FAILED") data.errorCode = `sip_${code}`;
+    }
+    if (data.status === call.status) delete data.status;
+    if (!Object.keys(data).length) return call;
+    const updated = await prisma.telephonyCall.update({ where: { id: call.id }, data });
+    await syncLinkedAction(updated);
+    return updated;
 }
 
 /** Kavkom's uuid of a row placed or seen through Kavkom. */
@@ -348,7 +393,7 @@ async function applyCdr(ev: KavkomCdrEvent): Promise<{ callId: string | null; fi
         answeredAt,
         endedAt: ev.endedAt ?? row.endedAt ?? new Date(),
         durationSec: status === "COMPLETED" ? ev.talkSec ?? ev.durationSec ?? row.durationSec : 0,
-        errorCode: status === "FAILED" ? (ev.hangupCause ?? "failed").slice(0, 64) : row.errorCode,
+        errorCode: status === "FAILED" ? (ev.hangupCause ?? "failed").slice(0, 64) : null,
     };
     if (!row.childCallSid) data.childCallSid = cdrSid(ev.cdrUuid);
     if (ev.hasRecording && (ev.talkSec ?? 0) > 0) {
