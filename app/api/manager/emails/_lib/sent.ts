@@ -5,6 +5,7 @@
 // Emails are history: nothing here deletes a row.
 // ============================================
 
+import { engagementOf, stripTracking } from "@/lib/email/tracking";
 import { DateTime } from "luxon";
 import type { EmailStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -69,7 +70,8 @@ function statusWhere(s: StatusFilter): Prisma.EmailWhereInput {
         case "SENT":
             return { status: { in: DELIVERED } };
         case "OPENED":
-            return { status: { in: DELIVERED }, OR: [{ openCount: { gt: 0 } }, { firstOpenedAt: { not: null } }, { status: { in: ["OPENED", "CLICKED"] } }] };
+            // Opens by a person only: scanners and CRM users are left out (lib/email/tracking.ts)
+            return { status: { in: DELIVERED }, OR: [{ humanOpenCount: { gt: 0 } }, { humanClickCount: { gt: 0 } }, { status: { in: ["OPENED", "CLICKED"] } }] };
         case "REPLIED":
             return { OR: [{ status: "REPLIED" }, { status: { in: DELIVERED }, thread: { emails: { some: { direction: "INBOUND" } } } }] };
         case "BOUNCED":
@@ -130,6 +132,9 @@ export const sentListSelect = {
     createdAt: true,
     openCount: true,
     clickCount: true,
+    humanOpenCount: true,
+    humanClickCount: true,
+    firstHumanOpenAt: true,
     firstOpenedAt: true,
     lastOpenedAt: true,
     toAddresses: true,
@@ -159,10 +164,12 @@ type ListRow = Prisma.EmailGetPayload<{ select: typeof sentListSelect }>;
 /** Flattens a row for the client: no tracking id leaks, a `replies` count, ISO dates. */
 export function serializeSent(e: ListRow) {
     const { trackingPixelId, thread, ...rest } = e;
+    const replies = thread?._count.emails ?? 0;
     return {
         ...rest,
         tracked: !!trackingPixelId,
-        replies: thread?._count.emails ?? 0,
+        replies,
+        engagement: engagementOf({ ...rest, replied: replies > 0 }),
     };
 }
 
@@ -173,7 +180,7 @@ function orderBy(f: SentFilters): Prisma.EmailOrderByWithRelationInput[] {
         case "status":
             return [{ status: f.order }, { createdAt: "desc" }];
         case "openCount":
-            return [{ openCount: f.order }, { createdAt: "desc" }];
+            return [{ humanOpenCount: f.order }, { createdAt: "desc" }];
         default:
             return [{ sentAt: { sort: f.order, nulls: "last" } }, { createdAt: f.order }];
     }
@@ -289,10 +296,10 @@ export async function sentCsv(f: SentFilters, scope: { sentById?: string }) {
             e.mailbox.email,
             e.template?.name,
             e.sequenceStep ? `${e.sequenceStep.sequence.name} (étape ${e.sequenceStep.order + 1})` : "",
-            e.trackingPixelId ? e.openCount : "",
-            e.trackingPixelId ? e.clickCount : "",
+            e.trackingPixelId ? e.humanOpenCount : "",
+            e.trackingPixelId ? e.humanClickCount : "",
             e.thread?._count.emails ?? 0,
-            csvDate(e.firstOpenedAt),
+            csvDate(e.firstHumanOpenAt),
             e.errorMessage,
         ]
             .map(csvCell)
@@ -317,11 +324,6 @@ export function csvResponseHeaders(filename: string, total: number, exported: nu
 
 export const RESEND_CAP = 20;
 
-/** Removes our open-tracking pixel so a resend gets a fresh one (or none). */
-function stripTracking(html: string | null): string | undefined {
-    if (!html) return undefined;
-    return html.replace(/<img[^>]+\/api\/email\/tracking\/open[^>]*>/gi, "");
-}
 
 /**
  * Sends a failed email again through the sending service — a NEW Email row is
@@ -351,6 +353,7 @@ export async function resendFailed(ids: string[], scope: { sentById?: string }, 
             templateId: true,
             trackingPixelId: true,
             errorMessage: true,
+            fromName: true,
         },
     });
 
@@ -372,6 +375,8 @@ export async function resendFailed(ids: string[], scope: { sentById?: string }, 
             sentById: e.sentById ?? actorId,
             templateId: e.templateId ?? undefined,
             trackOpens: !!e.trackingPixelId,
+            // The stored body already ends with the signature
+            sender: { signatureHtml: null, fromName: e.fromName },
         });
         if (res.success) {
             const stamp = DateTime.now().setZone(ZONE).toFormat("dd/MM/yyyy HH:mm");

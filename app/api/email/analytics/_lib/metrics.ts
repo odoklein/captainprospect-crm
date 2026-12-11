@@ -195,6 +195,8 @@ export async function computeEmailMetrics(
                 sentAt: true,
                 createdAt: true,
                 openCount: true,
+                humanOpenCount: true,
+                humanClickCount: true,
                 clickCount: true,
                 firstOpenedAt: true,
                 trackingPixelId: true,
@@ -288,8 +290,8 @@ export async function computeEmailMetrics(
         const at = e.sentAt ?? e.createdAt;
         const day = dailyMap.get(parisDayKey(at));
         const tracked = !!e.trackingPixelId;
-        const opened = !!e.firstOpenedAt || e.openCount > 0;
-        const clicked = e.clickCount > 0 || e.status === "CLICKED";
+        const opened = e.humanOpenCount > 0 || e.humanClickCount > 0;
+        const clicked = e.humanClickCount > 0 || e.status === "CLICKED";
         const bounced = e.status === "BOUNCED";
         const firstReply = inboundByThread.get(e.threadId)?.find((t) => t >= at.getTime());
         const replied = e.status === "REPLIED" || firstReply !== undefined;

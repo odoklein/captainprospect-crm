@@ -93,10 +93,10 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     if (status === "OPENED") and.push({ status: { in: ["OPENED", "CLICKED", "REPLIED"] } });
     else if (status) and.push({ status });
 
-    if (hasOpened === "true") and.push({ openCount: { gt: 0 } });
-    if (hasOpened === "false") and.push({ openCount: 0 });
-    if (hasClicked === "true") and.push({ clickCount: { gt: 0 } });
-    if (hasClicked === "false") and.push({ clickCount: 0 });
+    if (hasOpened === "true") and.push({ humanOpenCount: { gt: 0 } });
+    if (hasOpened === "false") and.push({ humanOpenCount: 0 });
+    if (hasClicked === "true") and.push({ humanClickCount: { gt: 0 } });
+    if (hasClicked === "false") and.push({ humanClickCount: 0 });
 
     if (dateFrom || dateTo) {
         and.push({
@@ -125,8 +125,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     const validSortFields: Record<string, unknown> = {
         sentAt: { sentAt: sortOrder },
         subject: { subject: sortOrder },
-        openCount: { openCount: sortOrder },
-        clickCount: { clickCount: sortOrder },
+        openCount: { humanOpenCount: sortOrder },
+        clickCount: { humanClickCount: sortOrder },
         status: { status: sortOrder },
     };
     const orderBy = validSortFields[sortBy] || { sentAt: "desc" };
@@ -136,9 +136,10 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         subject: true,
         toAddresses: true,
         sentAt: true,
-        openCount: true,
-        clickCount: true,
-        firstOpenedAt: true,
+        // The client sees people only: robots, antivirus and CRM reads are left out
+        humanOpenCount: true,
+        humanClickCount: true,
+        firstHumanOpenAt: true,
         lastOpenedAt: true,
         status: true,
         contact: {
@@ -169,9 +170,9 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                 e.subject ?? "",
                 e.mission?.name ?? "",
                 STATUS_LABEL[e.status] ?? e.status,
-                e.openCount,
-                frDateTime(e.firstOpenedAt),
-                e.clickCount,
+                e.humanOpenCount,
+                frDateTime(e.firstHumanOpenAt),
+                e.humanClickCount,
                 e.sentBy?.name ?? "",
             ].map(csvCell).join(";");
         });
@@ -187,18 +188,26 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         });
     }
 
-    const [emails, total] = await Promise.all([
+    const [rawEmails, total] = await Promise.all([
         prisma.email.findMany({ where, orderBy, skip, take: limit, select }),
         prisma.email.count({ where }),
     ]);
+    // Same field names as before for the portal, human counts inside
+    const emails = rawEmails.map(({ humanOpenCount, humanClickCount, firstHumanOpenAt, ...e }) => ({
+        ...e,
+        openCount: humanOpenCount,
+        clickCount: humanClickCount,
+        firstOpenedAt: firstHumanOpenAt,
+        engagement: humanClickCount > 0 ? "ENGAGED" : humanOpenCount > 0 ? "OPENED" : "NONE",
+    }));
 
     // Compute stats if requested
     let stats = null;
     if (includeStats) {
         const [statusCounts, totalOpened, totalClicked] = await Promise.all([
             prisma.email.groupBy({ by: ["status"], where, _count: { id: true } }),
-            prisma.email.count({ where: { AND: [...and, { openCount: { gt: 0 } }] } }),
-            prisma.email.count({ where: { AND: [...and, { clickCount: { gt: 0 } }] } }),
+            prisma.email.count({ where: { AND: [...and, { humanOpenCount: { gt: 0 } }] } }),
+            prisma.email.count({ where: { AND: [...and, { humanClickCount: { gt: 0 } }] } }),
         ]);
         const byStatus: Record<string, number> = {};
         statusCounts.forEach((s) => { byStatus[s.status] = s._count.id; });

@@ -1,10 +1,12 @@
 // ============================================
 // EMAIL TRACKING PIXEL ROUTE
-// GET /api/email/tracking/open - Track email opens
+// GET /api/email/tracking/open?id= - one open hit (lib/email/tracking.ts
+// decides whether a person or a machine is behind it)
 // ============================================
 
 import { NextRequest, NextResponse } from 'next/server';
 import { emailSendingService } from '@/lib/email/services/sending-service';
+import { hasCrmSession } from '@/lib/email/tracking';
 
 // 1x1 transparent GIF
 const TRACKING_PIXEL = Buffer.from(
@@ -13,23 +15,18 @@ const TRACKING_PIXEL = Buffer.from(
 );
 
 export async function GET(req: NextRequest) {
-    const { searchParams } = new URL(req.url);
-    const trackingPixelId = searchParams.get('id');
+    const trackingPixelId = new URL(req.url).searchParams.get('id');
 
     if (trackingPixelId) {
-        // Record the open asynchronously (don't block response)
         const metadata = {
-            ipAddress: req.headers.get('x-forwarded-for') || 
-                      req.headers.get('x-real-ip') || 
-                      'unknown',
+            ipAddress: req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown',
             userAgent: req.headers.get('user-agent') || 'unknown',
+            fromCrmUser: hasCrmSession(req.headers.get('cookie')),
         };
-
-        // Fire and forget
-        emailSendingService.recordOpen(trackingPixelId, metadata).catch(console.error);
+        // Awaited: a serverless function may be frozen once it has answered
+        await emailSendingService.recordOpen(trackingPixelId, metadata).catch(console.error);
     }
 
-    // Return transparent 1x1 GIF
     return new NextResponse(TRACKING_PIXEL, {
         status: 200,
         headers: {

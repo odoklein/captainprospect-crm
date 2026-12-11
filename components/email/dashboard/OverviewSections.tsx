@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { Badge, Button, Callout, EmptyState, KpiCard, Section, SegmentedControl, Skeleton, StatusDot, Tooltip } from "@/components/ui";
 import { FOCUS_RING, TONE_SOFT, TONE_TEXT, type Tone } from "@/components/ui/recipes";
 import type { BlockState } from "./useOverview";
-import type { ActivityEvent, KpisData, MailboxHealthRow, SequencesData, SetupData, TemplatesData, TriageData } from "./types";
+import type { ActivityEvent, KpisData, MailboxHealthRow, PromisedData, SequencesData, SetupData, TemplatesData, TriageData } from "./types";
 import {
     PROVIDER_LABEL,
     contactHref,
@@ -628,6 +628,100 @@ export function TemplatesSection({ state, onRetry }: { state: BlockState<Templat
                         </div>
                     </div>
                 )}
+            </BlockBody>
+        </Section>
+    );
+}
+
+// ── Mails promis vs envoyés ──────────────────────────────────────────
+
+export function PromisedSection({ state, onRetry }: { state: BlockState<PromisedData>; onRetry: () => void }) {
+    const d = state.data;
+    const missing = d ? d.promised - d.kept : 0;
+    return (
+        <Section
+            title="Mails promis au téléphone"
+            icon={MailCheck}
+            count={d ? `${formatInt(d.kept)} / ${formatInt(d.promised)}` : undefined}
+            subtitle={
+                d
+                    ? d.promised === 0
+                        ? `Aucun appel « Envoi mail » sur ${d.days} jours`
+                        : missing === 0
+                          ? `Chaque mail promis sur ${d.days} jours est parti`
+                          : `${formatInt(missing)} mail${missing > 1 ? "s" : ""} promis sans email envoyé depuis le CRM (${d.days} jours)`
+                    : "Appels « Envoi mail » suivis d'un email"
+            }
+        >
+            <BlockBody state={state} onRetry={onRetry} skeleton={<RowsSkeleton rows={3} />}>
+                {(p) =>
+                    p.promised === 0 ? (
+                        <p className="rounded-panel border border-dashed border-line px-4 py-5 text-center text-xs text-ink-3">
+                            Quand un SDR termine un appel sur « Envoi mail », il apparaît ici jusqu&apos;à ce que l&apos;email parte.
+                        </p>
+                    ) : (
+                        <div className="grid gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                            <div className="min-w-0">
+                                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">Par SDR</h3>
+                                <ul className="space-y-1.5">
+                                    {p.perSdr.map((s) => {
+                                        const rate = s.promised ? s.kept / s.promised : 0;
+                                        return (
+                                            <li
+                                                key={s.sdrId}
+                                                className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors duration-150 hover:bg-surface-2/60"
+                                                title={`${s.name} : ${s.kept} mail${s.kept > 1 ? "s" : ""} envoyé${s.kept > 1 ? "s" : ""} sur ${s.promised} promis`}
+                                            >
+                                                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{s.name}</span>
+                                                <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+                                                    <span
+                                                        className={cn(
+                                                            "block h-full origin-left rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                                                            rate >= 0.8 ? "bg-success" : rate >= 0.5 ? "bg-warning" : "bg-danger",
+                                                        )}
+                                                        style={{ width: `${Math.round(rate * 100)}%` }}
+                                                    />
+                                                </span>
+                                                <span className="w-14 shrink-0 text-right text-xs font-semibold tabular-nums text-ink-2">
+                                                    {s.kept} / {s.promised}
+                                                </span>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                            <div className="min-w-0">
+                                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">Pas encore envoyés</h3>
+                                {p.open.length === 0 ? (
+                                    <p className="flex items-center gap-2 rounded-panel border border-dashed border-line px-4 py-5 text-xs text-ink-3">
+                                        <CheckCircle2 className="size-4 text-success" aria-hidden /> Tout est parti.
+                                    </p>
+                                ) : (
+                                    <ul className="space-y-1">
+                                        {p.open.map((o) => (
+                                            <li key={o.actionId} className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-150 hover:bg-surface-2/60">
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block truncate text-[13px] font-semibold text-ink">
+                                                        {o.contact?.name ?? o.company?.name ?? "Prospect"}
+                                                        {o.contact && o.company && <span className="font-normal text-ink-3"> chez {o.company.name}</span>}
+                                                    </span>
+                                                    <span className="block truncate text-xs text-ink-3">
+                                                        {o.sdr.name}
+                                                        {o.mission && `, ${o.mission.name}`}, {formatWhen(o.at)}
+                                                    </span>
+                                                </span>
+                                                {contactHref(o.contact) && <InlineLink href={contactHref(o.contact) as string}>Fiche</InlineLink>}
+                                            </li>
+                                        ))}
+                                        {p.openTotal > p.open.length && (
+                                            <li className="px-2 pt-1 text-xs text-ink-3">et {p.openTotal - p.open.length} autre{p.openTotal - p.open.length > 1 ? "s" : ""}</li>
+                                        )}
+                                    </ul>
+                                )}
+                            </div>
+                        </div>
+                    )
+                }
             </BlockBody>
         </Section>
     );

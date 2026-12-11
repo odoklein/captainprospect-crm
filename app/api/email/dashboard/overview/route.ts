@@ -10,12 +10,13 @@
 // Scope: managers see every mailbox, everywhere on the page.
 // ============================================
 
+import { promisedEmails } from "@/lib/email/promised";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole, successResponse, withErrorHandler } from "@/lib/api-utils";
 import { computeEmailMetrics, resolvePeriod, startOfParisToday, parisDayKey, SENT_STATUSES } from "../../analytics/_lib/metrics";
 
-const ALL_BLOCKS = ["setup", "triage", "mailboxes", "sequences", "templates", "activity", "kpis"] as const;
+const ALL_BLOCKS = ["setup", "triage", "promised", "mailboxes", "sequences", "templates", "activity", "kpis"] as const;
 type BlockName = (typeof ALL_BLOCKS)[number];
 
 type Block<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -458,7 +459,7 @@ async function activityBlock() {
         createdAt: true,
         updatedAt: true,
         lastOpenedAt: true,
-        openCount: true,
+        humanOpenCount: true,
         threadId: true,
         contact: { select: contactSelect },
         mission: { select: { id: true, name: true } },
@@ -487,7 +488,7 @@ async function activityBlock() {
         sentByName: e.sentBy?.name ?? null,
         mailboxEmail: e.mailbox.email,
         sequence: e.sequenceStep ? { id: e.sequenceStep.sequence.id, name: e.sequenceStep.sequence.name, step: e.sequenceStep.order + 1 } : null,
-        openCount: kind === "opened" ? e.openCount : undefined,
+        openCount: kind === "opened" ? e.humanOpenCount : undefined,
     });
 
     const events = [
@@ -506,6 +507,13 @@ async function activityBlock() {
     events.sort((a, b) => b.at.localeCompare(a.at));
     const seen = new Set<string>();
     return events.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true))).slice(0, 15);
+}
+
+/** Calls ended with « Envoi mail » vs emails that really followed (lib/email/promised.ts). */
+async function promisedBlock(searchParams: URLSearchParams) {
+    const days = Math.min(Math.max(Number(searchParams.get("period")) || 30, 1), 90);
+    const summary = await promisedEmails({ since: new Date(Date.now() - days * 86_400_000) });
+    return { ...summary, days, open: summary.open.slice(0, 8), openTotal: summary.open.length };
 }
 
 async function kpisBlock(searchParams: URLSearchParams) {
@@ -529,6 +537,7 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     const runners: Record<BlockName, () => Promise<unknown>> = {
         setup: setupBlock,
         triage: triageBlock,
+        promised: () => promisedBlock(searchParams),
         mailboxes: mailboxesBlock,
         sequences: sequencesBlock,
         templates: templatesBlock,

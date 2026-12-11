@@ -1153,7 +1153,7 @@ export class SequenceService {
     ): Promise<boolean> {
         if (step.skipIfOpened) {
             const opened = await prisma.email.count({
-                where: { sequenceEnrollmentId: enrollment.id, openCount: { gt: 0 } },
+                where: { sequenceEnrollmentId: enrollment.id, humanOpenCount: { gt: 0 } },
             });
             if (opened > 0) return true;
         }

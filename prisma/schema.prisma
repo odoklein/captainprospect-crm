@@ -431,14 +431,15 @@ model User {
   notifications Notification[]
 
   // Email Hub - Mailboxes
-  ownedMailboxes     Mailbox[]           @relation("MailboxOwner")
-  mailboxPermissions MailboxPermission[]
-  assignedThreads    EmailThread[]       @relation("AssignedThreads")
-  threadComments     ThreadComment[]
-  createdSequences   EmailSequence[]     @relation("SequenceCreator")
-  emailAuditLogs     EmailAuditLog[]
-  emailTemplates     EmailTemplate[]     @relation("TemplateCreator")
-  sentEmails         Email[]             @relation("SentEmails")
+  ownedMailboxes        Mailbox[]              @relation("MailboxOwner")
+  mailboxPermissions    MailboxPermission[]
+  assignedThreads       EmailThread[]          @relation("AssignedThreads")
+  threadComments        ThreadComment[]
+  createdSequences      EmailSequence[]        @relation("SequenceCreator")
+  emailAuditLogs        EmailAuditLog[]
+  emailTemplates        EmailTemplate[]        @relation("TemplateCreator")
+  sentEmails            Email[]                @relation("SentEmails")
+  missionSenderProfiles MissionSenderProfile[]
 
   // Permissions
   userPermissions UserPermission[]
@@ -487,6 +488,8 @@ model User {
   kavkomCallerId     String? // number shown to prospects on Kavkom calls (E.164); null = the extension's own caller id
   voicemailGreeting  String? // spoken to callers when unavailable; null = default greeting
   smsSignature       String? // appended to the SMS the user sends; null = none
+  jobTitle           String? // shown in email signatures ({{senderTitle}})
+  emailSignature     String? @db.Text // personal email signature, plain text with {{variables}}; used when the mission has none
   timezone           String? @default("Europe/Paris")
   preferences        Json? // notifications, appearance, workingHours
 
@@ -971,8 +974,14 @@ model Mission {
   channels       Channel[] @default([CALL]) // Multi-channel: mission can run on CALL + EMAIL + LINKEDIN
 
   // Default mailbox for this mission (optional)
-  defaultMailboxId String?
-  defaultMailbox   Mailbox? @relation("MissionDefaultMailbox", fields: [defaultMailboxId], references: [id], onDelete: SetNull)
+  defaultMailboxId      String?
+  defaultMailbox        Mailbox?               @relation("MissionDefaultMailbox", fields: [defaultMailboxId], references: [id], onDelete: SetNull)
+  // Emails sent for the mission: open/click tracking, and the signature every
+  // SDR gets (plain text with {{senderName}}-style fields, see lib/email/signature.ts)
+  trackEmailOpens       Boolean                @default(true)
+  emailSignature        String?                @db.Text
+  emailSignatureLogoUrl String?
+  senderProfiles        MissionSenderProfile[]
 
   // Default commercial (client interlocuteur) for this mission
   defaultInterlocuteurId String?
@@ -2708,6 +2717,7 @@ model Mailbox {
   sequences               EmailSequence[]
   analyticsDaily          EmailAnalyticsDaily[]
   reachInboxCampaignLinks ReachInboxCampaignLink[]
+  senderProfiles          MissionSenderProfile[]   @relation("SenderProfileMailbox")
 
   // Default mappings (optional)
   defaultForClients  Client[]  @relation("ClientDefaultMailbox")
@@ -2860,11 +2870,17 @@ model Email {
   attachments EmailAttachment[]
 
   // Tracking
-  trackingPixelId String?   @unique
-  openCount       Int       @default(0)
-  clickCount      Int       @default(0)
-  firstOpenedAt   DateTime?
-  lastOpenedAt    DateTime?
+  trackingPixelId  String?      @unique
+  // openCount / clickCount count every hit; the human* ones leave out
+  // scanners, proxies prefetching and CRM users (lib/email/tracking.ts)
+  humanOpenCount   Int          @default(0)
+  firstHumanOpenAt DateTime?
+  humanClickCount  Int          @default(0)
+  events           EmailEvent[]
+  openCount        Int          @default(0)
+  clickCount       Int          @default(0)
+  firstOpenedAt    DateTime?
+  lastOpenedAt     DateTime?
 
   // Sequence relation
   sequenceStepId       String?
@@ -3173,6 +3189,10 @@ model MissionEmailTemplate {
 
   // Display order in mission
   order Int @default(0)
+
+  // Call result (catalog code, e.g. ENVOIE_MAIL) after which the SDR composer
+  // opens on this template. One template per result and mission.
+  triggerResult String?
 
   createdAt DateTime @default(now())
 
@@ -6301,4 +6321,88 @@ model PostCallProposal {
   @@index([callId])
   @@index([sdrId, status])
   @@index([status, createdAt])
+}
+
+// ============================================
+// EMAIL EVENTS — one row per open or click hit
+// ============================================
+
+enum EmailEventType {
+  OPEN
+  CLICK
+}
+
+model EmailEvent {
+  id        String         @id @default(cuid())
+  emailId   String
+  email     Email          @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  type      EmailEventType
+  at        DateTime       @default(now())
+  url       String?
+  userAgent String?
+  ipHash    String?
+  /// true when the hit is not a person reading: scanner, prefetch, CRM user
+  isMachine Boolean        @default(false)
+  reason    String?
+
+  @@index([emailId, at])
+  @@index([at])
+}
+
+// ============================================
+// MISSION SENDER PROFILE — how one SDR signs for one mission
+// Empty fields fall back to the user (name, jobTitle, phone).
+// ============================================
+
+model MissionSenderProfile {
+  id          String   @id @default(cuid())
+  missionId   String
+  mission     Mission  @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// This SDR's own mailbox for the mission (hybrid setup); null = the mission's
+  mailboxId   String?
+  mailbox     Mailbox? @relation("SenderProfileMailbox", fields: [mailboxId], references: [id], onDelete: SetNull)
+  /// From name on the shared mailbox ("Sarah Martin - Acme"); null = mailbox name
+  displayName String?
+  title       String?
+  phone       String?
+  /// Own signature for this mission (plain text with {{variables}}); null = mission's
+  signature   String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([missionId, userId])
+  @@index([userId])
+}
+
+// ============================================
+// SCHEDULED EMAIL — one-shot emails sent later by the cron
+// (/api/cron/email-sequences, every 5 minutes). Content is rendered when
+// scheduled; the signature is added when it leaves.
+// ============================================
+
+model ScheduledEmail {
+  id         String   @id @default(cuid())
+  mailboxId  String
+  sentById   String
+  missionId  String?
+  contactId  String?
+  companyId  String?
+  templateId String?
+  to         String[]
+  subject    String
+  bodyHtml   String   @db.Text
+  sendAt     DateTime
+  /// PENDING | SENDING | SENT | FAILED | CANCELLED
+  status     String   @default("PENDING")
+  emailId    String?
+  error      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status, sendAt])
+  @@index([sentById, status])
+  @@index([contactId])
+  @@index([companyId])
 }

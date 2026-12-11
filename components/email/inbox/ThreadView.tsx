@@ -326,7 +326,8 @@ function MessageCard({ email, isExpanded, isLast, onToggle, recap, onRequestReca
         if (!email.bodyHtml) return null;
         return splitQuoted(sanitizeEmailHtml(email.bodyHtml));
     }, [email.bodyHtml]);
-    const opened = isOutbound && (email.openCount > 0 || !!email.firstOpenedAt || email.status === "OPENED" || email.status === "CLICKED");
+    const humanOpens = email.humanOpenCount ?? 0;
+    const opened = isOutbound && (humanOpens > 0 || email.status === "OPENED" || email.status === "CLICKED");
 
     return (
         <article
@@ -376,7 +377,7 @@ function MessageCard({ email, isExpanded, isLast, onToggle, recap, onRequestReca
                         {opened && (
                             <Badge size="sm" variant="info">
                                 <Eye className="size-3" aria-hidden />
-                                Ouvert{email.openCount > 1 ? ` ${email.openCount} fois` : ""}
+                                Ouvert{humanOpens > 1 ? ` ${humanOpens} fois` : ""}
                             </Badge>
                         )}
                         {plain.length > 280 && !recap && (

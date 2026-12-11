@@ -15,6 +15,7 @@ import {
 import { Mailbox } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { crmLinkingService, type ResolvedLinks } from "./linking-service";
+import { classifyHit, hashIp, injectPixel, wrapLinks } from "../tracking";
 
 /** Placeholder the inbox composer puts where the mailbox signature belongs. */
 export const SIGNATURE_MARKER = "<!--cp-signature-->";
@@ -50,6 +51,13 @@ export interface SendOptions {
   sentById?: string;
   templateId?: string;
   trackOpens?: boolean;
+  /** false = links are sent as written (defaults to trackOpens). */
+  trackClicks?: boolean;
+  /**
+   * Signature and From name resolved for the sender (lib/email/signature.ts).
+   * Absent = the mailbox signature and name, as before.
+   */
+  sender?: { signatureHtml: string | null; fromName: string | null };
 }
 
 export interface SendResult {
@@ -94,44 +102,57 @@ export class EmailSendingService {
         return { success: false, error: "Daily send limit reached" };
       }
 
-      // Generate tracking pixel if enabled
-      // Default to true unless environment variable explicitly disables it
+      // Tracking: global switch, the caller's choice, then the mission's switch.
       const globalTrackingEnabled =
         process.env.EMAIL_TRACKING_ENABLED !== "false";
+      let missionTracks = true;
+      if (options.missionId) {
+        const mission = await prisma.mission.findUnique({
+          where: { id: options.missionId },
+          select: { trackEmailOpens: true },
+        });
+        missionTracks = mission?.trackEmailOpens ?? true;
+      }
       const shouldTrackOpens =
-        globalTrackingEnabled && options.trackOpens !== false;
+        globalTrackingEnabled && missionTracks && options.trackOpens !== false;
+      const shouldTrackClicks =
+        shouldTrackOpens && (options.trackClicks ?? options.trackOpens) !== false;
 
       const trackingPixelId = shouldTrackOpens
         ? options.trackingPixelId || options.trackPixelId || randomUUID()
         : undefined;
 
-      // Inject tracking pixel into HTML
+      // Signature: the sender's (resolved by the caller) or the mailbox's.
+      // The inbox composer marks where it goes (above a quoted reply/forward)
+      // with SIGNATURE_MARKER; otherwise it goes last.
+      const signatureHtml = options.sender
+        ? options.sender.signatureHtml
+        : mailbox.signatureHtml;
+      const fromName = options.sender?.fromName || mailbox.displayName || undefined;
       let bodyHtml = options.bodyHtml;
-      if (bodyHtml && trackingPixelId) {
-        const trackingDomain = mailbox.trackingDomain || undefined;
-        bodyHtml = this.injectTrackingPixel(
-          bodyHtml,
-          trackingPixelId,
-          trackingDomain,
-        );
-      }
-
-      // Append signature if set. The inbox composer marks where it goes (above
-      // a quoted reply/forward) with SIGNATURE_MARKER; otherwise it goes last.
       if (bodyHtml && bodyHtml.includes(SIGNATURE_MARKER)) {
         bodyHtml = bodyHtml.replace(
           SIGNATURE_MARKER,
-          mailbox.signatureHtml ? `<br/>${mailbox.signatureHtml}` : "",
+          signatureHtml ? `<br/>${signatureHtml}` : "",
         );
-      } else if (mailbox.signatureHtml && bodyHtml) {
-        bodyHtml = `${bodyHtml}<br/><br/>${mailbox.signatureHtml}`;
-      } else if (mailbox.signature && options.bodyText) {
+      } else if (signatureHtml && bodyHtml) {
+        bodyHtml = `${bodyHtml}<br/><br/>${signatureHtml}`;
+      } else if (!options.sender && mailbox.signature && options.bodyText) {
         options.bodyText = `${options.bodyText}\n\n${mailbox.signature}`;
       }
 
       // Inline CSS for email client compatibility (Gmail, Outlook, etc.)
       if (bodyHtml) {
         bodyHtml = inlineHtmlForEmail(bodyHtml);
+      }
+
+      // What leaves carries tracked links and the pixel; what we store is the
+      // clean copy, so reading it in the CRM never counts as an open.
+      let sentHtml = bodyHtml;
+      if (sentHtml && trackingPixelId) {
+        const trackingDomain = mailbox.trackingDomain || undefined;
+        if (shouldTrackClicks) sentHtml = wrapLinks(sentHtml, trackingPixelId, trackingDomain);
+        sentHtml = injectPixel(sentHtml, trackingPixelId, trackingDomain);
       }
 
       // Replying inside a CRM thread: options.threadId is OUR thread id. The
@@ -174,13 +195,13 @@ export class EmailSendingService {
       const sendParams: SendEmailParams = {
         from: {
           email: mailbox.email,
-          name: mailbox.displayName || undefined,
+          name: fromName,
         },
         to: options.to,
         cc: options.cc,
         bcc: options.bcc,
         subject: options.subject,
-        bodyHtml,
+        bodyHtml: sentHtml,
         bodyText: options.bodyText,
         attachments: options.attachments?.map((a) => ({
           filename: a.filename,
@@ -337,7 +358,7 @@ export class EmailSendingService {
           mailboxId,
           threadId: thread.id,
           fromAddress: mailbox.email,
-          fromName: mailbox.displayName,
+          fromName: fromName ?? null,
           toAddresses: options.to.map((t) => t.email),
           ccAddresses: options.cc?.map((c) => c.email) || [],
           bccAddresses: options.bcc?.map((b) => b.email) || [],
@@ -357,19 +378,6 @@ export class EmailSendingService {
           templateId: options.templateId ?? undefined,
         },
       });
-
-      // Wrap links in the stored HTML for click tracking
-      // We do this after creating the email record so we have the emailId
-      if (bodyHtml && shouldTrackOpens) {
-        const trackingDomain = mailbox.trackingDomain || undefined;
-        const wrappedHtml = this.wrapLinksForTracking(bodyHtml, email.id, trackingDomain);
-        if (wrappedHtml !== bodyHtml) {
-          await prisma.email.update({
-            where: { id: email.id },
-            data: { bodyHtml: wrappedHtml },
-          });
-        }
-      }
 
       await prisma.emailThread.update({
         where: { id: thread.id },
@@ -446,77 +454,108 @@ export class EmailSendingService {
 
   async recordOpen(
     trackingPixelId: string,
-    _metadata?: {
+    metadata?: {
       ipAddress?: string;
       userAgent?: string;
+      fromCrmUser?: boolean;
     },
   ): Promise<void> {
-    void _metadata;
-
-    const email = await prisma.email.findUnique({
-      where: { trackingPixelId },
-    });
-
-    if (!email) return;
-
-    const now = new Date();
-    const isFirstOpen = !email.firstOpenedAt;
-
-    await prisma.email.update({
-      where: { id: email.id },
-      data: {
-        openCount: { increment: 1 },
-        firstOpenedAt: isFirstOpen ? now : undefined,
-        lastOpenedAt: now,
-        status:
-          email.status === "SENT" || email.status === "DELIVERED"
-            ? "OPENED"
-            : email.status,
-      },
-    });
-
-    // Update sequence step stats if applicable
-    if (email.sequenceStepId) {
-      await prisma.emailSequenceStep.update({
-        where: { id: email.sequenceStepId },
-        data: { totalOpened: { increment: 1 } },
-      });
-    }
+    await this.recordHit("OPEN", trackingPixelId, metadata);
   }
 
   async recordClick(
     trackingPixelId: string,
-    _url: string,
-    _metadata?: {
+    url: string,
+    metadata?: {
       ipAddress?: string;
       userAgent?: string;
+      fromCrmUser?: boolean;
     },
   ): Promise<void> {
-    void _url;
-    void _metadata;
+    await this.recordHit("CLICK", trackingPixelId, { ...metadata, url });
+  }
 
+  /**
+   * One open or click: an EmailEvent row, the raw counters, and the human
+   * counters and status only when a person (not a scanner, nor one of us)
+   * is behind it.
+   */
+  private async recordHit(
+    type: "OPEN" | "CLICK",
+    trackingPixelId: string,
+    metadata?: { ipAddress?: string; userAgent?: string; fromCrmUser?: boolean; url?: string },
+  ): Promise<void> {
     const email = await prisma.email.findUnique({
       where: { trackingPixelId },
+      select: { id: true, status: true, sentAt: true, firstHumanOpenAt: true, sequenceStepId: true },
     });
-
     if (!email) return;
 
-    await prisma.email.update({
-      where: { id: email.id },
+    const now = new Date();
+    const recentClicks =
+      type === "CLICK"
+        ? await prisma.emailEvent.count({
+            where: { emailId: email.id, type: "CLICK", at: { gte: new Date(now.getTime() - 2000) } },
+          })
+        : 0;
+    const { isMachine, reason } = classifyHit({
+      type,
+      sentAt: email.sentAt,
+      at: now,
+      userAgent: metadata?.userAgent ?? null,
+      fromCrmUser: !!metadata?.fromCrmUser,
+      recentClicks,
+    });
+
+    await prisma.emailEvent.create({
       data: {
-        clickCount: { increment: 1 },
-        status:
-          email.status !== "REPLIED" && email.status !== "BOUNCED"
-            ? "CLICKED"
-            : email.status,
+        emailId: email.id,
+        type,
+        at: now,
+        url: metadata?.url?.slice(0, 2000),
+        userAgent: metadata?.userAgent?.slice(0, 500),
+        ipHash: hashIp(metadata?.ipAddress ?? null),
+        isMachine,
+        reason,
       },
     });
 
-    // Update sequence step stats if applicable
-    if (email.sequenceStepId) {
+    const settled = email.status === "REPLIED" || email.status === "BOUNCED";
+    if (type === "OPEN") {
+      await prisma.email.update({
+        where: { id: email.id },
+        data: {
+          openCount: { increment: 1 },
+          ...(isMachine
+            ? {}
+            : {
+                humanOpenCount: { increment: 1 },
+                firstHumanOpenAt: email.firstHumanOpenAt ? undefined : now,
+                firstOpenedAt: email.firstHumanOpenAt ? undefined : now,
+                lastOpenedAt: now,
+                status: email.status === "SENT" || email.status === "DELIVERED" ? "OPENED" : undefined,
+              }),
+        },
+      });
+    } else {
+      await prisma.email.update({
+        where: { id: email.id },
+        data: {
+          clickCount: { increment: 1 },
+          ...(isMachine
+            ? {}
+            : {
+                humanClickCount: { increment: 1 },
+                status: settled ? undefined : "CLICKED",
+              }),
+        },
+      });
+    }
+
+    if (!isMachine && email.sequenceStepId) {
       await prisma.emailSequenceStep.update({
         where: { id: email.sequenceStepId },
-        data: { totalClicked: { increment: 1 } },
+        data: type === "OPEN" ? { totalOpened: { increment: 1 } } : { totalClicked: { increment: 1 } },
       });
     }
   }
@@ -558,66 +597,6 @@ export class EmailSendingService {
       });
       mailbox.sentToday = 0;
     }
-  }
-
-  private injectTrackingPixel(
-    html: string,
-    trackingPixelId: string,
-    customDomain?: string,
-  ): string {
-    // Prioritize mailbox-specific tracking domain
-    // Fallback to global env var, then NEXTAUTH_URL
-    const baseUrl = (
-      customDomain ||
-      process.env.EMAIL_TRACKING_DOMAIN ||
-      process.env.NEXTAUTH_URL ||
-      ""
-    ).replace(/\/$/, "");
-
-    const pixelUrl = `${baseUrl}/api/email/tracking/open?id=${trackingPixelId}`;
-    const pixel = `<img src="${pixelUrl}" width="1" height="1" style="display:none" alt="" />`;
-
-    // Insert before closing body tag or at the end
-    if (html.includes("</body>")) {
-      return html.replace("</body>", `${pixel}</body>`);
-    }
-    return html + pixel;
-  }
-
-  private wrapLinksForTracking(
-    html: string,
-    emailId: string,
-    customDomain?: string,
-  ): string {
-    const baseUrl = (
-      customDomain ||
-      process.env.EMAIL_TRACKING_DOMAIN ||
-      process.env.NEXTAUTH_URL ||
-      ""
-    ).replace(/\/$/, "");
-
-    let linkIndex = 0;
-
-    return html.replace(
-      /<a\s+([^>]*?)href=["']([^"']+)["']([^>]*)>/gi,
-      (match, before, href, after) => {
-        // Skip non-http links (mailto:, tel:, #, unsubscribe patterns)
-        const lowerHref = href.toLowerCase().trim();
-        if (
-          lowerHref.startsWith("mailto:") ||
-          lowerHref.startsWith("tel:") ||
-          lowerHref.startsWith("#") ||
-          lowerHref.includes("unsubscribe") ||
-          lowerHref.includes("tracking/click") // Already wrapped
-        ) {
-          return match;
-        }
-
-        const lid = String(linkIndex++);
-        const trackingUrl = `${baseUrl}/api/email/tracking/click?eid=${emailId}&url=${encodeURIComponent(href)}&lid=${lid}`;
-        return `<a ${before}href="${trackingUrl}"${after}>`;
-      },
-    );
   }
 }
 

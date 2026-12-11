@@ -70,6 +70,8 @@ export interface EmailMessage {
     direction: "INBOUND" | "OUTBOUND";
     status: string;
     openCount: number;
+    /** Opens by a person (scanners and CRM users left out). */
+    humanOpenCount?: number;
     firstOpenedAt: string | null;
     receivedAt: string | null;
     sentAt: string | null;

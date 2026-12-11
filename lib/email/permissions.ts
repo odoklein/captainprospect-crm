@@ -101,12 +101,15 @@ export async function getMailboxSendAccess({
             select: {
                 defaultMailboxId: true,
                 sdrAssignments: { select: { sdrId: true } },
+                // Hybrid setup: this SDR's own mailbox for the mission
+                senderProfiles: { where: { userId }, select: { mailboxId: true } },
             },
         });
 
         const isAssignedSdr = mission?.sdrAssignments.some((assignment) => assignment.sdrId === userId) ?? false;
+        const sdrMailboxId = mission?.senderProfiles[0]?.mailboxId ?? null;
 
-        if (mission?.defaultMailboxId === mailboxId && isAssignedSdr) {
+        if (isAssignedSdr && (mission?.defaultMailboxId === mailboxId || sdrMailboxId === mailboxId)) {
             return {
                 allowed: true,
                 mailboxExists: true,
@@ -235,6 +238,8 @@ export interface SendableMailbox {
     owner: { id: string; name: string } | null;
     isOwn: boolean;
     isMissionDefault: boolean;
+    /** The mailbox the manager gave this SDR for the mission (wins over the shared one). */
+    isSdrMailbox?: boolean;
 }
 
 /**
@@ -267,7 +272,10 @@ export async function getSendableMailboxes(
             select: { mailbox: { select } },
         }),
         missionId
-            ? prisma.mission.findUnique({ where: { id: missionId }, select: { defaultMailboxId: true } })
+            ? prisma.mission.findUnique({
+                  where: { id: missionId },
+                  select: { defaultMailboxId: true, senderProfiles: { where: { userId }, select: { mailboxId: true } } },
+              })
             : Promise.resolve(null),
     ]);
 
@@ -303,9 +311,21 @@ export async function getSendableMailboxes(
         }
     }
 
+    // Hybrid: the SDR's own mailbox for this mission comes before the shared one
+    let sdrMailbox: SendableMailbox | null = null;
+    const sdrMailboxId = mission?.senderProfiles[0]?.mailboxId;
+    if (sdrMailboxId && sdrMailboxId !== missionDefault?.id) {
+        const access = await getMailboxSendAccess({ mailboxId: sdrMailboxId, userId, userRole: role, missionId });
+        if (access.allowed) {
+            const mb = await prisma.mailbox.findUnique({ where: { id: sdrMailboxId }, select });
+            if (mb) sdrMailbox = { ...mb, provider: String(mb.provider), isOwn: mb.ownerId === userId, isMissionDefault: false, isSdrMailbox: true };
+        }
+    }
+
     owned.forEach(add);
     permitted.forEach((p) => add(p.mailbox));
 
-    const rest = Array.from(byId.values()).filter((m) => m.id !== missionDefault?.id);
-    return missionDefault ? [missionDefault, ...rest] : rest;
+    const first = [sdrMailbox, missionDefault].filter((m): m is SendableMailbox => !!m);
+    const rest = Array.from(byId.values()).filter((m) => !first.some((f) => f.id === m.id));
+    return [...first, ...rest];
 }

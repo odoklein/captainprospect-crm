@@ -205,6 +205,7 @@ export async function GET(req: NextRequest) {
                             direction: true,
                             status: true,
                             openCount: true,
+                            humanOpenCount: true,
                             firstOpenedAt: true,
                             receivedAt: true,
                             sentAt: true,
@@ -230,7 +231,7 @@ export async function GET(req: NextRequest) {
                 ? lastOutbound.status === 'REPLIED'
                     || sorted.some((e) => e.direction === 'INBOUND' && messageTime(e) > messageTime(lastOutbound))
                 : false;
-            const opened = outbound.some((e) => e.openCount > 0 || !!e.firstOpenedAt || e.status === 'OPENED' || e.status === 'CLICKED');
+            const opened = outbound.some((e) => e.humanOpenCount > 0 || e.status === 'OPENED' || e.status === 'CLICKED');
             const bounced = lastOutbound?.status === 'BOUNCED' || lastOutbound?.status === 'FAILED';
 
             return {

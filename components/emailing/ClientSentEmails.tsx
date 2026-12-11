@@ -171,7 +171,7 @@ export function ClientSentEmails() {
         <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Emails envoyés" value={stats ? stats.totalSent.toLocaleString("fr-FR") : "—"} icon={Send} loading={!stats && isLoading} />
-                <KpiCard label="Ouverts" value={stats ? `${stats.openRate} %` : "—"} icon={MailOpen} tone="info" hint={stats ? `${stats.totalOpened.toLocaleString("fr-FR")} emails` : undefined} loading={!stats && isLoading} />
+                <KpiCard label="Ouverts" value={stats ? `${stats.openRate} %` : "—"} icon={MailOpen} tone="info" hint={stats ? `${stats.totalOpened.toLocaleString("fr-FR")} emails, robots exclus` : undefined} loading={!stats && isLoading} />
                 <KpiCard label="Cliqués" value={stats ? `${stats.clickRate} %` : "—"} icon={MousePointerClick} tone="accent" hint={stats ? `${stats.totalClicked.toLocaleString("fr-FR")} emails` : undefined} loading={!stats && isLoading} />
                 <KpiCard label="Répondus" value={stats ? `${stats.replyRate} %` : "—"} icon={Reply} tone="success" hint={stats ? `${stats.totalReplied.toLocaleString("fr-FR")} réponses` : undefined} loading={!stats && isLoading} />
             </div>

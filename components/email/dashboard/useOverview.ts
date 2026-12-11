@@ -10,11 +10,12 @@ export type BlockState<T> =
 
 type States = { [K in BlockName]: BlockState<OverviewBlocks[K]> };
 
-const ALL: BlockName[] = ["setup", "triage", "mailboxes", "sequences", "templates", "activity", "kpis"];
+const ALL: BlockName[] = ["setup", "triage", "promised", "mailboxes", "sequences", "templates", "activity", "kpis"];
 
 const initial = (): States => ({
     setup: { status: "loading" },
     triage: { status: "loading" },
+    promised: { status: "loading" },
     mailboxes: { status: "loading" },
     sequences: { status: "loading" },
     templates: { status: "loading" },

@@ -57,6 +57,11 @@ interface SentRow {
     createdAt: string;
     openCount: number;
     clickCount: number;
+    /** Opens and clicks by a person (scanners and CRM users left out). */
+    humanOpenCount: number;
+    humanClickCount: number;
+    firstHumanOpenAt: string | null;
+    engagement: "SENT" | "OPENED" | "ENGAGED" | "REPLIED";
     firstOpenedAt: string | null;
     lastOpenedAt: string | null;
     toAddresses: string[];
@@ -132,7 +137,8 @@ function statusBadge(e: SentRow): { label: string; variant: "default" | "primary
     if (e.status === "BOUNCED") return { label: "Rebond", variant: "warning" };
     if (e.status === "QUEUED" || e.status === "SENDING") return { label: "En attente", variant: "default" };
     if (e.status === "REPLIED" || e.replies > 0) return { label: "Répondu", variant: "success" };
-    if (e.status === "OPENED" || e.status === "CLICKED" || e.openCount > 0) return { label: e.clickCount > 0 ? "Cliqué" : "Ouvert", variant: "info" };
+    if (e.engagement === "ENGAGED") return { label: "Engagé", variant: "info" };
+    if (e.engagement === "OPENED") return { label: "Ouvert probable", variant: "info" };
     return { label: "Envoyé", variant: "primary" };
 }
 
@@ -571,8 +577,9 @@ function SentTableRow({ e, scope, open, onToggle }: { e: SentRow; scope: Scope; 
             </td>
             <td className={cn(cell, "whitespace-nowrap text-right tabular-nums text-xs text-ink-3")}>
                 {e.tracked ? (
-                    <span title="Ouvertures · clics">
-                        <span className={cn(e.openCount > 0 && "font-semibold text-ink")}>{e.openCount}</span> ouv. · {e.clickCount} clic{e.clickCount > 1 ? "s" : ""}
+                    <span title="Ouvertures et clics d'une personne. Les robots, antivirus et lectures dans le CRM ne comptent pas.">
+                        <span className={cn(e.humanOpenCount > 0 && "font-semibold text-ink")}>{e.humanOpenCount}</span> ouv.{" "}
+                        <span className={cn(e.humanClickCount > 0 && "font-semibold text-ink")}>{e.humanClickCount}</span> clic{e.humanClickCount > 1 ? "s" : ""}
                     </span>
                 ) : (
                     <span title="Pas de pixel de suivi sur cet email">non suivi</span>
@@ -690,7 +697,16 @@ function SentDetailPanel({ id, api, scope, onResent }: { id: string; api: string
         ["À", d.toAddresses.join(", ") || "—"],
         ...(d.ccAddresses.length ? ([["Cc", d.ccAddresses.join(", ")]] as [string, ReactNode][]) : []),
         ["Envoyé le", formatDateTime(d.sentAt ?? d.createdAt)],
-        ["Suivi", d.tracked ? (d.firstOpenedAt ? `Ouvert ${d.openCount} fois, la première ${formatDateTime(d.firstOpenedAt)}` : "Pas encore ouvert") : "Désactivé pour cet email"],
+        [
+            "Suivi",
+            d.tracked
+                ? d.firstHumanOpenAt
+                    ? `Ouvert ${d.humanOpenCount} fois, la première ${formatDateTime(d.firstHumanOpenAt)}${d.humanClickCount > 0 ? `, ${d.humanClickCount} clic${d.humanClickCount > 1 ? "s" : ""}` : ""}`
+                    : d.openCount > 0
+                      ? "Pas encore ouvert par une personne (lecture d'un robot ou antivirus)"
+                      : "Pas encore ouvert"
+                : "Désactivé pour cet email",
+        ],
     ];
 
     return (

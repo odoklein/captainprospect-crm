@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { MailboxManagerDialog } from "@/components/email/inbox/MailboxManagerDialog";
 import { cn } from "@/lib/utils";
+import { MissionEmailSettings } from "./MissionEmailSettings";
 
 // ============================================
 // « Emails de la mission » — the one place a manager picks the mailbox the
@@ -98,7 +99,8 @@ export function MissionMailboxCard({
     };
 
     return (
-        <section className={cn("rounded-card border border-transparent bg-surface shadow-edge", className)} aria-labelledby="mission-mailbox-title">
+        <div className={cn("space-y-4", className)}>
+        <section className="rounded-card border border-transparent bg-surface shadow-edge" aria-labelledby="mission-mailbox-title">
             <header className="border-b border-line-subtle px-5 py-4">
                 <div className="min-w-0">
                     <h3 id="mission-mailbox-title" className="text-[16px] font-semibold tracking-[-0.01em] text-ink">
@@ -210,5 +212,9 @@ export function MissionMailboxCard({
                 onMailboxAdded={() => queryClient.invalidateQueries({ queryKey: TEAM_MAILBOXES_KEY })}
             />
         </section>
+
+        {/* Tracking, signature and the template after « Envoi mail » */}
+        <MissionEmailSettings missionId={missionId} />
+        </div>
     );
 }

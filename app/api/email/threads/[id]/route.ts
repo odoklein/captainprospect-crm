@@ -5,6 +5,7 @@
 // DELETE /api/email/threads/[id] - Trash (or ?permanent=true delete) a thread
 // ============================================
 
+import { stripTracking } from '@/lib/email/tracking';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
@@ -87,6 +88,7 @@ export async function GET(
                         direction: true,
                         status: true,
                         openCount: true,
+                        humanOpenCount: true,
                         firstOpenedAt: true,
                         receivedAt: true,
                         sentAt: true,
@@ -117,6 +119,8 @@ export async function GET(
             .sort((a, b) => messageTime(a) - messageTime(b))
             .map((e) => ({
                 ...e,
+                // Our pixel and click links never render in the CRM (no self-opens)
+                bodyHtml: e.direction === 'OUTBOUND' ? stripTracking(e.bodyHtml) ?? null : e.bodyHtml,
                 // Storage details stay server-side; the UI only needs to know
                 // whether the file can be downloaded
                 attachments: e.attachments.map(({ storageKey, url, ...a }) => ({

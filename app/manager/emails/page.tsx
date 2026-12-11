@@ -9,6 +9,7 @@ import {
     ActivitySection,
     KpiStrip,
     MailboxHealthSection,
+    PromisedSection,
     SequencesSection,
     SetupChecklist,
     TemplatesSection,
@@ -50,6 +51,8 @@ export default function EmailOverviewPage() {
                 {setup && setup.mailboxes === 0 && <SetupChecklist setup={setup} />}
 
                 <TriageSection state={states.triage} onRetry={() => retry("triage")} />
+
+                <PromisedSection state={states.promised} onRetry={() => retry("promised")} />
 
                 <KpiStrip state={states.kpis} period={period} onPeriod={setPeriod} onRetry={() => retry("kpis")} />
 

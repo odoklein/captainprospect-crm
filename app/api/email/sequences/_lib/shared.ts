@@ -224,7 +224,7 @@ export async function serializeSequenceDetail(id: string) {
             _min: { nextStepAt: true },
         }),
         prisma.email.groupBy({ by: ['sequenceStepId'], where: outbound, _count: { _all: true } }),
-        prisma.email.groupBy({ by: ['sequenceStepId'], where: { ...outbound, openCount: { gt: 0 } }, _count: { _all: true } }),
+        prisma.email.groupBy({ by: ['sequenceStepId'], where: { ...outbound, humanOpenCount: { gt: 0 } }, _count: { _all: true } }),
         prisma.email.groupBy({ by: ['sequenceStepId'], where: { ...outbound, clickCount: { gt: 0 } }, _count: { _all: true } }),
         prisma.email.groupBy({ by: ['sequenceStepId'], where: { ...outbound, status: 'BOUNCED' }, _count: { _all: true } }),
         prisma.emailSequenceEnrollment.count({ where: { sequenceId: id, emails: { some: {} } } }),

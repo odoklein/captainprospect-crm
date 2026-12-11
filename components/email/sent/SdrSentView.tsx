@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { EmailHubPage } from "@/components/email/EmailHubPage";
 import { SentEmailsView } from "./SentEmailsView";
+import { ToSendPanel } from "./ToSendPanel";
 
 const newActionLink = (
     <Link
@@ -31,6 +32,8 @@ export default function SdrSentView() {
             }}
             frame={({ actions, children }) => (
                 <EmailHubPage title="Mes envois" description="Les emails que vous avez envoyés : statut, ouvertures et réponses." actions={actions}>
+                    {/* Promised on the phone, not sent yet */}
+                    <ToSendPanel />
                     {children}
                 </EmailHubPage>
             )}

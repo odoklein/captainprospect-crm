@@ -63,10 +63,25 @@ export async function buildVariableMap(context: VariableContext): Promise<Record
     }
 
     if (context.senderId) {
-        data.sender = await prisma.user.findUnique({
+        const user = await prisma.user.findUnique({
             where: { id: context.senderId },
-            select: { name: true, email: true, phone: true },
+            select: { name: true, email: true, phone: true, jobTitle: true, kavkomCallerId: true },
         });
+        // How this SDR signs for the mission (title, phone) wins over the profile
+        const profile = user && missionId
+            ? await prisma.missionSenderProfile.findUnique({
+                  where: { missionId_userId: { missionId, userId: context.senderId } },
+                  select: { title: true, phone: true },
+              })
+            : null;
+        data.sender = user
+            ? {
+                  name: user.name,
+                  email: user.email,
+                  phone: profile?.phone || user.kavkomCallerId || user.phone,
+                  title: profile?.title || user.jobTitle,
+              }
+            : null;
     }
     if (context.mailboxId) {
         data.mailbox = await prisma.mailbox.findUnique({

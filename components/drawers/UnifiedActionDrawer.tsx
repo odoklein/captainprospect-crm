@@ -1111,7 +1111,10 @@ export function UnifiedActionDrawer({
 
     // ── Email sent from the composer (Email tab, or « Envoie mail ») ─────────
     // The email has left; note it on the prospect as « Mail envoyé ».
-    const recordEmailSent = async ({ subject, to, andNext }: EmailSent) => {
+    const recordEmailSent = async ({ subject, to, andNext, scheduledFor }: EmailSent) => {
+        const when = scheduledFor
+            ? new Date(scheduledFor).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+            : null;
         const campaignId = campaigns[0]?.id;
         if (campaignId) {
             await fetch("/api/actions", {
@@ -1123,15 +1126,21 @@ export function UnifiedActionDrawer({
                     campaignId,
                     channel: "EMAIL",
                     result: "MAIL_ENVOYE",
-                    note: subject ? `Email envoyé : ${subject}` : "Email envoyé",
+                    note: when
+                        ? `Email programmé pour ${when}${subject ? ` : ${subject}` : ""}`
+                        : subject
+                          ? `Email envoyé : ${subject}`
+                          : "Email envoyé",
                 }),
             }).catch(() => null);
         }
         trackEmailSent({ leadId: contactId || companyId, recipientEmail: to });
-        success("Email envoyé", `Envoyé à ${to}.`);
+        if (when) success("Email programmé", `Il partira ${when} à ${to}.`);
+        else success("Email envoyé", `Envoyé à ${to}.`);
         setNewActionResult("");
         onActionRecorded?.();
         queryClient.invalidateQueries({ queryKey: actionsQueryKey });
+        queryClient.invalidateQueries({ queryKey: ["sdr", "emails", "to-send"] });
         if (andNext && onValidateAndNext) onValidateAndNext();
         else if (docked) setPaneTab("appel");
     };
@@ -3604,6 +3613,8 @@ export function UnifiedActionDrawer({
                                             emails={composerEmails}
                                             onSent={recordEmailSent}
                                             canSendAndNext={!!onValidateAndNext}
+                                            trigger="ENVOIE_MAIL"
+                                            callNote={newActionNote}
                                         />
                                     )}
 
@@ -3934,6 +3945,7 @@ export function UnifiedActionDrawer({
                                     emails={composerEmails}
                                     onSent={recordEmailSent}
                                     canSendAndNext={!!onValidateAndNext}
+                                    callNote={newActionNote}
                                 />
                             ) : (
                                 // Mounted only while open (it polls for replies); fills the pane under the switch.

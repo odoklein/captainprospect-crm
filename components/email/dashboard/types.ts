@@ -1,6 +1,24 @@
 // Payload of GET /api/email/dashboard/overview (app/api/email/dashboard/overview/route.ts).
 
-export type BlockName = "setup" | "triage" | "mailboxes" | "sequences" | "templates" | "activity" | "kpis";
+export type BlockName = "setup" | "triage" | "promised" | "mailboxes" | "sequences" | "templates" | "activity" | "kpis";
+
+/** « Envoi mail » calls vs emails that followed, over the period. */
+export interface PromisedData {
+    days: number;
+    promised: number;
+    kept: number;
+    perSdr: { sdrId: string; name: string; promised: number; kept: number }[];
+    open: {
+        actionId: string;
+        at: string;
+        sdr: { id: string; name: string };
+        mission: { id: string; name: string } | null;
+        contact: { id: string; name: string; email: string | null; companyId: string | null; listId: string | null } | null;
+        company: { id: string; name: string; email: string | null } | null;
+        note: string | null;
+    }[];
+    openTotal: number;
+}
 export type Block<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export interface ContactRef {
@@ -152,6 +170,7 @@ export interface KpisData {
 export interface OverviewBlocks {
     setup: SetupData;
     triage: TriageData;
+    promised: PromisedData;
     mailboxes: MailboxHealthRow[];
     sequences: SequencesData;
     templates: TemplatesData;

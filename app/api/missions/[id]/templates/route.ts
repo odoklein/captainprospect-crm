@@ -37,6 +37,8 @@ export async function GET(
                 // Expose underlying templateId so SDR email flows can reference it directly
                 templateId: mt.templateId,
                 order: mt.order,
+                // Call result after which the SDR composer opens on this template
+                triggerResult: mt.triggerResult,
                 createdAt: mt.createdAt,
                 template: mt.template,
             })),
@@ -183,6 +185,22 @@ export async function PATCH(
         const { id } = await params;
         const body = await req.json();
         const { action, orders, templateId, name, subject, bodyHtml, bodyText, category, variables, duplicate } = body;
+
+        // The template the SDR composer opens on after a call result (one per
+        // result and mission): { action: 'trigger', templateId, triggerResult | null }
+        if (action === 'trigger') {
+            if (session.user.role !== 'MANAGER' && session.user.role !== 'DEVELOPER') {
+                return NextResponse.json({ success: false, error: 'Accès non autorisé' }, { status: 403 });
+            }
+            const triggerResult: string | null = typeof body.triggerResult === 'string' && body.triggerResult ? body.triggerResult : null;
+            await prisma.$transaction([
+                ...(triggerResult
+                    ? [prisma.missionEmailTemplate.updateMany({ where: { missionId: id, triggerResult }, data: { triggerResult: null } })]
+                    : []),
+                prisma.missionEmailTemplate.updateMany({ where: { missionId: id, templateId }, data: { triggerResult } }),
+            ]);
+            return NextResponse.json({ success: true });
+        }
 
         // Bulk reorder: [{ missionTemplateId, order }]
         if (action === 'reorder' && Array.isArray(orders)) {

@@ -49,7 +49,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                 direction: "OUTBOUND",
                 sentAt: { gte: weekAgo },
             },
-            _sum: { openCount: true },
+            _sum: { humanOpenCount: true },
         }),
         prisma.email.count({
             where: {
@@ -61,7 +61,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         }),
     ]);
 
-    const opens = emailsWithOpens._sum.openCount ?? 0;
+    const opens = emailsWithOpens._sum.humanOpenCount ?? 0;
 
     return successResponse({
         connected: true,

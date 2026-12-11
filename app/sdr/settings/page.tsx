@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { PhonePrefsPanel } from "@/components/settings/PhonePrefsPanel";
+import { MySignatureCard } from "@/components/settings/MySignatureCard";
 import { SettingsPage } from "@/components/settings/SettingsUI";
 import { ManagerSetCard, PersonalInfoCard, ProfileHero, SecuritySection } from "@/components/settings/AccountPanels";
 
@@ -29,6 +30,7 @@ function SdrSettings() {
                         </>
                     ),
                 },
+                { id: "signature", label: "Signature email", description: "Votre poste et la signature ajoutée sous vos emails.", content: <MySignatureCard /> },
                 { id: "telephone", label: "Ma ligne", description: "Votre numéro, votre messagerie et vos alertes d'appel.", content: <PhonePrefsPanel /> },
                 { id: "securite", label: "Sécurité", content: <SecuritySection /> },
             ]}

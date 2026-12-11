@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sequenceService } from "@/lib/email/services/sequence-service";
+import { processDueScheduledEmails } from "@/lib/email/quick-send";
 
 /**
  * GET /api/cron/email-sequences
@@ -22,6 +23,8 @@ import { sequenceService } from "@/lib/email/services/sequence-service";
  *   Without it nothing is ever sent; the Séquences page warns when the last
  *   run is older than 15 minutes.
  *
+ * Also sends the one-shot ScheduledEmail rows that are due (lib/email/quick-send).
+ *
  * Idempotent and overlap-safe: each enrollment is claimed with a lease before
  * sending, so a double run cannot send the same step twice.
  */
@@ -40,7 +43,12 @@ export async function GET(request: NextRequest) {
 
     try {
         const result = await sequenceService.processDueEnrollments();
-        return NextResponse.json({ success: true, ...result });
+        // One-shot emails an SDR scheduled from the call screen ride on the same run
+        const scheduled = await processDueScheduledEmails().catch((err) => {
+            console.error("Scheduled emails failed:", err);
+            return { sent: 0, failed: 0 };
+        });
+        return NextResponse.json({ success: true, ...result, scheduled });
     } catch (error) {
         console.error("Email sequence engine failed:", error);
         return NextResponse.json(
