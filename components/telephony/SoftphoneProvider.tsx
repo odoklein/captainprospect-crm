@@ -218,6 +218,10 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
     const expectRef = useRef<{ key: number | null; until: number } | null>(null);
     /** Dials through Kavkom from this tab (set once the SIP helpers exist, below). */
     const dialKavkomRef = useRef<((key: number, callId: string, dial: string) => Promise<void>) | null>(null);
+    /** This tab holds the Kavkom phone lock (whether or not its phone managed to connect). */
+    const phoneHolderRef = useRef(false);
+    /** Why this tab's Kavkom phone is not connected, when it is not. */
+    const phoneErrorRef = useRef<string | null>(null);
     const kavkomChannelRef = useRef<BroadcastChannel | null>(null);
     const [kavkomLine, setKavkomLine] = useState<{ registered: boolean; error: string | null } | null>(null);
 
@@ -454,14 +458,14 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
                     await dialKavkomRef.current(key, callId, dial);
                     return;
                 }
-                if (await kavkomPhoneHeld()) {
+                if (!phoneHolderRef.current && (await kavkomPhoneHeld())) {
                     // Another tab holds the phone: it dials and reports; this bar follows the row.
                     kavkomChannelRef.current?.postMessage({ type: "dial", callId, dial });
                     followRemote(key, callId);
                     return;
                 }
                 cancelledRef.current.add(key);
-                patch(key, { phase: "failed", endedAt: Date.now(), error: "Téléphone Kavkom non connecté : rechargez la page puis réessayez.", retryable: true });
+                patch(key, { phase: "failed", endedAt: Date.now(), error: `Téléphone Kavkom non connecté${phoneErrorRef.current ? ` (${phoneErrorRef.current})` : ""} : rechargez la page puis réessayez.`, retryable: true });
                 reportSip(callId, { state: "ended" });
                 return;
             }
@@ -834,7 +838,10 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
                 if (stopped) return;
                 const phone = await KavkomPhone.start(login, {
                     onIncoming: (sip) => void onSipIncomingRef.current(sip),
-                    onLine: (state) => !stopped && setKavkomLine(state),
+                    onLine: (state) => {
+                        phoneErrorRef.current = state.registered ? null : state.error ?? phoneErrorRef.current;
+                        if (!stopped) setKavkomLine(state);
+                    },
                 });
                 if (stopped) {
                     void phone.stop();
@@ -842,7 +849,8 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
                 }
                 kavkomPhoneRef.current = phone;
             } catch (err) {
-                if (!stopped) setKavkomLine({ registered: false, error: err instanceof Error ? err.message : "Téléphone Kavkom indisponible" });
+                phoneErrorRef.current = err instanceof Error ? err.message : "Téléphone Kavkom indisponible";
+                if (!stopped) setKavkomLine({ registered: false, error: phoneErrorRef.current });
             }
         };
 
@@ -852,14 +860,17 @@ export function SoftphoneProvider({ children }: { children: ReactNode }) {
             void locks.request("cp-kavkom-phone", () => new Promise<void>((resolve) => {
                 release = resolve;
                 if (stopped) return resolve();
+                phoneHolderRef.current = true;
                 void run();
             })).catch(() => undefined);
         } else {
+            phoneHolderRef.current = true;
             void run();
         }
 
         return () => {
             stopped = true;
+            phoneHolderRef.current = false;
             channel?.close();
             kavkomChannelRef.current = null;
             const phone = kavkomPhoneRef.current;
