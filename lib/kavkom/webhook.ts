@@ -89,6 +89,8 @@ export function externalNumber(raw: string | null | undefined): string | null {
     if (!s) return null;
     const digits = s.replace(/[^\d]/g, "");
     if (digits.length < 8 || digits.length > 16) return null;
+    // Kavkom's own leg to the SDR's extension shows "0000000000": a placeholder, not a prospect.
+    if (/^0+$/.test(digits)) return null;
     if (s.startsWith("+")) return `+${digits}`;
     if (digits.startsWith("00")) return `+${digits.slice(2)}`;
     if (digits.startsWith("0") && digits.length === 10) return `+33${digits.slice(1)}`; // French national form
@@ -162,7 +164,7 @@ function sides(b: Rec, dir: KavkomDirection | null): { external: string | null; 
     const destination = pickStr(b, "destination_number", "caller_destination", "destination", "dst", "to", "callee");
     const outside = pickStr(b, "outside_number", "outsideNumber", "external_number", "externalNumber", "number", "phone", "remote_number");
     const ext =
-        extensionOf(pickStr(b, "extension", "extension_number", "extensionNumber", "agent_extension", "ext", "presenceId", "presence_id", "user_extension")) ??
+        extensionOf(pickStr(b, "extension", "extension_number", "extensionNumber", "agent_extension", "ext", "presenceId", "presence_id", "user_extension", "referenced_extension")) ??
         (dir === "INBOUND" ? extensionOf(destination) : extensionOf(callerNumber)) ??
         extensionOf(callerNumber) ??
         extensionOf(destination);
@@ -402,7 +404,8 @@ export function parseKavkomEvent(rawBody: unknown, now = new Date()): KavkomEven
             hangupCause,
             status: statusFromHangup(hangupCause, answered),
             recordingUrl,
-            hasRecording: Boolean(recordingUrl || recordName),
+            // cdr/list says it with file: true (a boolean, not a name).
+            hasRecording: Boolean(recordingUrl || recordName || b.file === true || b.file === "true"),
             voicemail,
         };
     }

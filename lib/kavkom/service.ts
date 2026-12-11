@@ -25,7 +25,7 @@ import { isFinalStatus, nextStatus, type TelephonyStatus } from "@/lib/telephony
 import { TelephonyError, resolveCallTarget, syncLinkedAction } from "@/lib/telephony/service";
 import { campaignFor, syncIncomingRow } from "@/lib/telephony/inbound";
 import { kavkomErrorMessage } from "./api";
-import { kavkomCallerIdFor, kavkomClient, normalizeExtension, type KavkomConfig } from "./config";
+import { getKavkomConfig, kavkomCallerIdFor, kavkomClient, normalizeExtension, type KavkomConfig } from "./config";
 import {
     KAVKOM_PROVIDER,
     formatDestination,
@@ -88,27 +88,67 @@ export async function placeKavkomCall(
         },
     });
 
-    const client = kavkomClient(config)!;
-    try {
-        const { callUuid } = await client.originate({
+    // Kavkom answers active_call/call only once the prospect is bridged (15 s and more on real
+    // calls). « Appeler » cannot wait that long: past ORIGINATE_WAIT_MS the row is returned as
+    // ringing and the request carries on; its uuid, or its refusal, lands on the row when it comes.
+    const originate = kavkomClient(config)!
+        .originate({
             extension,
             destination: formatDestination(check.e164, config.dialFormat),
             callerId,
             autoAnswer: config.autoAnswer,
-        });
-        // Without a uuid (older API answers), the row still counts as placed; events match it by number.
-        return await prisma.telephonyCall.update({
-            where: { id: call.id },
-            data: { parentCallSid: kavkomCallSid(callUuid ?? `crm-${call.id}`), status: "RINGING" },
-        });
-    } catch (err) {
-        await prisma.telephonyCall.update({
-            where: { id: call.id },
-            data: { status: "FAILED", errorCode: "kavkom_originate", endedAt: new Date(), durationSec: 0 },
-        });
-        console.error("[kavkom] originate failed", err);
-        throw new TelephonyError(kavkomErrorMessage(err), 502);
+        })
+        .then(
+            (r) => ({ ok: true as const, callUuid: r.callUuid }),
+            (err: unknown) => ({ ok: false as const, err }),
+        );
+    const quick = await Promise.race([originate, new Promise<null>((r) => setTimeout(() => r(null), ORIGINATE_WAIT_MS))]);
+    if (quick) return settleOriginate(call.id, quick, { throwOnError: true });
+
+    const ringing = await prisma.telephonyCall.update({
+        where: { id: call.id },
+        data: { parentCallSid: kavkomCallSid(`crm-${call.id}`), status: "RINGING" },
+    });
+    void originate.then((r) => settleOriginate(call.id, r, { throwOnError: false })).catch((e) => console.error("[kavkom] originate settle", e));
+    return ringing;
+}
+
+/** How long « Appeler » waits for Kavkom before showing the call as ringing. */
+const ORIGINATE_WAIT_MS = 4_000;
+
+/** Kavkom's answer to active_call/call, applied to the row. */
+async function settleOriginate(
+    callId: string,
+    r: { ok: true; callUuid: string | null } | { ok: false; err: unknown },
+    opts: { throwOnError: boolean },
+): Promise<TelephonyCall> {
+    const row = await prisma.telephonyCall.findUniqueOrThrow({ where: { id: callId } });
+    if (r.ok) {
+        const status = nextStatus(row.status, "RINGING");
+        // Without a uuid the row keeps its crm- id; the CDR finds it by SDR + number.
+        const sid = r.callUuid && !row.childCallSid ? kavkomCallSid(r.callUuid) : row.parentCallSid ?? kavkomCallSid(`crm-${callId}`);
+        const updated = await prisma.telephonyCall.update({ where: { id: callId }, data: { parentCallSid: sid, status } });
+        if (!r.callUuid) return updated;
+        // « Raccrocher » came before Kavkom named the call: end it now.
+        if (isFinalStatus(row.status) && !row.answeredAt) {
+            const config = getKavkomConfig();
+            if (config) await kavkomClient(config)!.kill(r.callUuid).catch((e) => console.warn("[kavkom] late kill failed", e));
+        }
+        return updated;
     }
+    // Kavkom too slow to answer is not a refusal: the call may well be on. The CDR settles it.
+    const timedOut = r.err instanceof Error && (r.err.name === "TimeoutError" || r.err.name === "AbortError");
+    console.error("[kavkom] originate failed", r.err);
+    if (timedOut && !opts.throwOnError) return row;
+    const failed = isFinalStatus(row.status)
+        ? row
+        : await prisma.telephonyCall.update({
+              where: { id: callId },
+              data: { status: "FAILED", errorCode: "kavkom_originate", endedAt: new Date(), durationSec: 0 },
+          });
+    if (!opts.throwOnError) await syncLinkedAction(failed);
+    if (opts.throwOnError) throw new TelephonyError(kavkomErrorMessage(r.err), 502);
+    return failed;
 }
 
 /** Kavkom's uuid of a row placed or seen through Kavkom. */

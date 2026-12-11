@@ -5,11 +5,15 @@
 //   Auth   X-API-TOKEN: <KAVKOM_API_TOKEN>; domain_uuid in the query (GET) or the body (POST)
 //
 //   POST active_call/call      { src, destination, src_cid_number?, auto_answer? } → { call_uuid }
-//                              rings `src` (the SDR's extension) first, then bridges `destination`
+//                              rings `src` (the SDR's extension) first, then bridges `destination`;
+//                              answers only once bridged (seen 15 s+), call_uuid = the prospect leg's CDR uuid
 //   POST active_call/kill      { call_uuid }
 //   GET  extension/list        ?limit&page&with_user=1 → { data: [{ extension_uuid, extension, password, user_context, … }] }
 //                              (password + user_context = the SIP login of the in-CRM phone, read for one user only)
 //   GET  cdr/list              ?limit&page  filter[start_date|end_date|extension_uuid|number]
+//                              rows: uuid, direction, referenced_extension, outside_number, start/answer/end_epoch,
+//                              billsec, status (answered|failed…), file (bool). answer_stamp is UTC, start_stamp Paris:
+//                              read the epochs
 //   GET  cdr/get_file_link     ?uuid=<xml_cdr_uuid> → a link to the recording
 // Reference: https://api.kavkom.com/docs/ · https://help.kavkom.com/en/api-integration/kavkom-api/
 //
@@ -114,7 +118,7 @@ export class KavkomClient {
         private timeoutMs = 10_000,
     ) {}
 
-    private async request<T>(method: "GET" | "POST", path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+    private async request<T>(method: "GET" | "POST", path: string, params: Record<string, string | number | undefined> = {}, timeoutMs = this.timeoutMs): Promise<T> {
         const url = new URL(`/api/pbx/v1/${path}`, this.base);
         const all = { domain_uuid: this.domainUuid, ...params };
         let body: string | undefined;
@@ -129,7 +133,7 @@ export class KavkomClient {
                 headers: { "X-API-TOKEN": this.token, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
                 body,
                 cache: "no-store",
-                signal: AbortSignal.timeout(this.timeoutMs),
+                signal: AbortSignal.timeout(timeoutMs),
             });
             const json = (await res.json().catch(() => null)) as Rec | null;
             // GETs are safe to retry; a POST (originate, kill) is never sent twice.
@@ -145,14 +149,19 @@ export class KavkomClient {
         }
     }
 
-    /** Rings the extension, then the destination. Returns Kavkom's call_uuid. */
-    async originate(input: { extension: string; destination: string; callerId?: string | null; autoAnswer?: boolean }): Promise<{ callUuid: string | null }> {
+    /**
+     * Rings the extension, then the destination. Returns Kavkom's call_uuid, which is also the
+     * uuid of the prospect leg's CDR (seen on real calls, 2026-12-10).
+     * Kavkom answers only once the call is bridged (15 s and more on real calls): the timeout
+     * covers the SDR's leg plus the prospect's ringing.
+     */
+    async originate(input: { extension: string; destination: string; callerId?: string | null; autoAnswer?: boolean }, timeoutMs = 90_000): Promise<{ callUuid: string | null }> {
         const r = await this.request<Rec>("POST", "active_call/call", {
             src: input.extension,
             destination: input.destination,
             src_cid_number: input.callerId ?? undefined,
             auto_answer: input.autoAnswer ? "true" : undefined,
-        });
+        }, timeoutMs);
         const data = (r.data && typeof r.data === "object" ? r.data : {}) as Rec;
         return { callUuid: s(r.call_uuid) ?? s(data.call_uuid) ?? s(r.uuid) ?? null };
     }

@@ -42,6 +42,13 @@ export const CRON_JOBS: CronJob[] = [
         run: async (r) => (await import("@/app/api/cron/dialer-sweep/route")).GET(r),
     },
     {
+        id: "kavkom-cdr-sync",
+        schedule: "* * * * *",
+        description: "Kavkom : relit le journal d'appels et met à jour les appels du CRM (issue, durée, enregistrement).",
+        missedRun: "Sans webhook Kavkom, les appels restent « en cours » ou faux jusqu'à ce que le SDR rouvre l'appel.",
+        run: async (r) => (await import("@/app/api/cron/kavkom-cdr-sync/route")).GET(r),
+    },
+    {
         id: "messaging-outbox",
         schedule: "* * * * *",
         description: "Publie dans Slack les notifications en attente (file d'envoi).",

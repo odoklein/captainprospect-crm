@@ -214,3 +214,35 @@ test("file link in any key", () => {
     assert.equal(fileLinkOf({ data: "https://z/r.mp3" }), "https://z/r.mp3");
     assert.equal(fileLinkOf({ data: { link: "http://insecure/r.mp3" } }), null);
 });
+
+// Real cdr/list rows (Suzalink, 2026-12-10, numbers kept: they are our own test lines).
+test("cdr/list: the prospect leg of a CRM call is an answered CDR on extension 901", () => {
+    const row = {
+        direction: "outbound", caller_id_name: "901", caller_id_number: "33757959476",
+        start_epoch: "1796891293", start_stamp: "2026-12-10 09:28:13", answer_stamp: "2026-12-10 08:28:17", answer_epoch: "1796891297",
+        end_epoch: "1796891320", end_stamp: "2026-12-10 09:28:40", duration: "27", billsec: "23",
+        outside_number: "33757902479", referenced_extension: "901", uuid: "30855b6a-144f-4fde-8230-e107e2572710",
+        status: "answered", code: "FR", file: true, did: null,
+    };
+    const ev = parseKavkomEvent(row, new Date("2026-12-10T08:30:00Z"));
+    assert.ok(ev && ev.kind === "cdr");
+    assert.equal(ev.cdrUuid, "30855b6a-144f-4fde-8230-e107e2572710");
+    assert.equal(ev.extension, "901");
+    assert.equal(ev.external, "+33757902479");
+    assert.equal(ev.status, "COMPLETED");
+    assert.equal(ev.talkSec, 23);
+    assert.equal(ev.answeredAt?.toISOString(), "2026-12-10T08:28:17.000Z");
+    assert.equal(ev.hasRecording, true);
+});
+
+test("cdr/list: Kavkom's own leg to the extension (0000000000) names no prospect", () => {
+    const row = {
+        direction: "outbound", caller_id_name: null, caller_id_number: "0000000000",
+        start_epoch: "1796891293", answer_epoch: "0", end_epoch: "1796891297", duration: "4", billsec: "0",
+        outside_number: "0000000000", referenced_extension: "901", uuid: "70be3fa3-7ec1-48e8-947a-86eb6291b6e9", status: "failed", file: false,
+    };
+    const ev = parseKavkomEvent(row, new Date("2026-12-10T08:30:00Z"));
+    assert.ok(ev && ev.kind === "cdr");
+    assert.equal(ev.external, null);
+    assert.equal(ev.answeredAt, null);
+});
