@@ -12,7 +12,7 @@ import { STAGE_RANK, type PortalActivityWeek, type PortalStage, type PortalTreat
 
 const ZONE = "Europe/Paris";
 
-/** Read as « Barrage / mauvais interlocuteur », but this person is not called again. */
+/** This person is not called again (« Mauvais interlocuteur », « Géré par le siège »). */
 const WRONG_PERSON_CODES = ["BAD_CONTACT", "MAUVAIS_INTERLOCUTEUR", "GERE_PAR_SIEGE"];
 
 // Used only when a code is missing from the status config.

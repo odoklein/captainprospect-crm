@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { Prisma, ProjectStatus } from "@prisma/client";
 
 // GET /api/projects/[id] - Get project details with full stats
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -89,10 +90,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         const completedTasks = tasksByStatus.DONE;
         const completionPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
+        // Same rules as PATCH and DELETE below, so the page shows only what will work.
+        const isProjectAdmin = project.members.some(
+            (m) => m.userId === session.user.id && ["owner", "admin"].includes(m.role)
+        );
+        const permissions = {
+            canEdit: isOwner || isProjectAdmin || role === "MANAGER",
+            canDelete: isOwner || role === "MANAGER",
+            canManageMembers: isOwner || isProjectAdmin || role === "MANAGER",
+        };
+
         return NextResponse.json({
             success: true,
             data: {
                 ...project,
+                permissions,
                 taskStats: {
                     byStatus: tasksByStatus,
                     byPriority: tasksByPriority,
@@ -131,20 +143,34 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             return NextResponse.json({ success: false, error: "Projet non trouvé" }, { status: 404 });
         }
 
+        // Who may edit a project: its owner, a member with the owner or admin role, a manager.
+        // Plain members work on tasks and milestones, not on the project itself.
         const isOwner = project.ownerId === session.user.id;
-        const isAdmin = project.members.some((m) => m.userId === session.user.id && m.role === "admin");
+        const isAdmin = project.members.some(
+            (m) => m.userId === session.user.id && ["owner", "admin"].includes(m.role)
+        );
         const isManager = session.user.role === "MANAGER";
-        const isSdr = session.user.role === "SDR";
 
-        if (!isOwner && !isAdmin && !isManager && !isSdr) {
-            return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
+        if (!isOwner && !isAdmin && !isManager) {
+            return NextResponse.json(
+                { success: false, error: "Seuls le propriétaire, un administrateur du projet ou un manager peuvent modifier ce projet" },
+                { status: 403 }
+            );
         }
 
-        const updateData: any = {};
+        if (status && !Object.values(ProjectStatus).includes(status)) {
+            return NextResponse.json({ success: false, error: "Statut inconnu" }, { status: 400 });
+        }
+        if (name !== undefined && !String(name).trim()) {
+            return NextResponse.json({ success: false, error: "Le nom du projet est requis" }, { status: 400 });
+        }
+
+        const updateData: Prisma.ProjectUncheckedUpdateInput = {};
         if (name) updateData.name = name.trim();
         if (description !== undefined) updateData.description = description?.trim() || null;
         if (status) updateData.status = status;
-        if (clientId !== undefined) updateData.clientId = clientId || null;
+        // Linking a project to a client shows it in that client's portal: managers only.
+        if (clientId !== undefined && isManager) updateData.clientId = clientId || null;
         if (startDate !== undefined) updateData.startDate = startDate ? new Date(startDate) : null;
         if (endDate !== undefined) updateData.endDate = endDate ? new Date(endDate) : null;
         if (color !== undefined) updateData.color = color;
@@ -212,8 +238,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
             return NextResponse.json({ success: false, error: "Projet non trouvé" }, { status: 404 });
         }
 
-        if (project.ownerId !== session.user.id && session.user.role !== "MANAGER" && session.user.role !== "SDR") {
-            return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
+        // Only the owner or a manager may delete a project (and all its tasks).
+        if (project.ownerId !== session.user.id && session.user.role !== "MANAGER") {
+            return NextResponse.json(
+                { success: false, error: "Seuls le propriétaire du projet ou un manager peuvent le supprimer" },
+                { status: 403 }
+            );
         }
 
         await prisma.project.delete({ where: { id } });

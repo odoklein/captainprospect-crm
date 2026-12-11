@@ -1,13 +1,13 @@
 "use client";
 
-// What can follow « Barrage / mauvais interlocuteur », both optional: take this
-// person out of the queue, and note the right one. The right contact is added to
-// the company; the person on screen is never overwritten, and the result stays
-// logged on them.
+// What can follow « Barrage » or « Mauvais interlocuteur »: note the right
+// person, optional. The right contact is added to the company; the person on
+// screen is never overwritten, and the result stays logged on them. With
+// « Mauvais interlocuteur » the panel also says who leaves the queue.
 
 import { useId, useState } from "react";
 import { ArrowRight, Check, ChevronDown, UserPlus } from "@/components/icons";
-import { Button, Checkbox, Input } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 const EMPTY = { firstName: "", lastName: "", phone: "", email: "" };
@@ -22,18 +22,14 @@ const FIELDS: { key: keyof Person; label: string; type?: string }[] = [
 
 export function BarragePanel({
     companyId,
-    personName,
-    wrongPerson,
-    onWrongPerson,
+    leaving,
     onDraft,
     onAdded,
     onOpenContact,
 }: {
     companyId: string;
-    /** The contact on screen; null when the call was to the company. */
-    personName: string | null;
-    wrongPerson: boolean;
-    onWrongPerson: (wrong: boolean) => void;
+    /** « Mauvais interlocuteur »: the person on screen, who leaves the queue; null otherwise. */
+    leaving: string | null;
     /** True while a contact is typed but not added yet. */
     onDraft: (pending: boolean) => void;
     onAdded: () => void;
@@ -71,13 +67,10 @@ export function BarragePanel({
 
     return (
         <div className="space-y-3 rounded-card bg-surface-2 p-3.5">
-            {personName && (
-                <Checkbox
-                    checked={wrongPerson}
-                    onChange={(e) => onWrongPerson(e.target.checked)}
-                    label={`Retirer ${personName} de la file`}
-                    description="Ce n'est pas la bonne personne. La société reste à appeler."
-                />
+            {leaving && (
+                <p className="text-[13px] text-ink-2">
+                    <span className="font-medium text-ink">{leaving}</span> sort de la file. La société reste à appeler.
+                </p>
             )}
 
             <p role="status" className={cn("flex items-center gap-2 text-[13px] text-ink-2", !added && "sr-only")}>

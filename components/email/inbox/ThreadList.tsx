@@ -70,7 +70,7 @@ function FolderEmptyState({ folder, search, onClearSearch }: { folder: string; s
     const states: Record<string, { icon: typeof Inbox; title: string; description?: string }> = {
         inbox: {
             icon: Inbox,
-            title: "Boîte de réception vide",
+            title: "Réception vide",
             description: "Les réponses de vos prospects et de vos clients arrivent ici.",
         },
         unread: { icon: MailCheck, title: "Tout est lu", description: "Aucune conversation en attente de lecture." },

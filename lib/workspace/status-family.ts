@@ -54,7 +54,7 @@ const BY_CODE: Record<string, StatusFamily> = {
     NUMERO_KO: "noreach",
     FAUX_NUMERO: "noreach",
     MAIL_ENVOYE: "noreach",
-    // Older codes that now read under « Barrage / mauvais interlocuteur », « Numéro invalide », « Envoi mail ».
+    // « Mauvais interlocuteur », and older codes that read under a status.
     BAD_CONTACT: "noreach",
     MAUVAIS_INTERLOCUTEUR: "noreach",
     GERE_PAR_SIEGE: "noreach",

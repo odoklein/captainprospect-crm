@@ -4,23 +4,29 @@ import { DateTime } from "luxon";
 import type { ActionResult } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { countsAsCallWhere } from "@/lib/actions/no-call";
 import { codesOfFamily } from "@/lib/manager-home/outcomes";
-import { APP_TIMEZONE } from "@/lib/stats/metrics";
+import { APP_TIMEZONE, relativeChange } from "@/lib/stats/metrics";
+import { keptMeetingWhere, personKey } from "@/lib/sdr-stats/rules";
 
 // ============================================
 // GET /api/sdr/stats
 // Fetch SDR performance stats
 //
-// Same definitions as the Statistiques page and the manager home:
-// - only Action.channel = CALL counts as an appel;
+// Same definitions as « Mes stats » (lib/sdr-stats/rules.ts):
+// - an appel is a real call: Action.channel = CALL, not written without a call;
 // - days are Europe/Paris days and the week starts on Monday;
-// - a RDV is MEETING_BOOKED and not cancelled;
-// - leads chauds are the interested + callback families, not one raw code.
+// - a RDV is kept (MEETING_BOOKED, not refused at the SAS), on any channel;
+// - contacts chauds (opportunitiesGenerated) are the distinct people (contact,
+//   else company) whose call this week ended in the interested or callback
+//   family: people, not calls;
+// - weeklyProgress compares this week with last week up to the same moment,
+//   in %, and is null when last week had no call at that moment.
 // ============================================
 
 // The families are plain strings; the Prisma enum only lists the same codes.
 const CALLBACK_CODES = codesOfFamily("callback") as ActionResult[];
-const INTERESTED_CODES = codesOfFamily("interested") as ActionResult[];
+const HOT_CODES = [...codesOfFamily("interested"), ...codesOfFamily("callback")] as ActionResult[];
 
 export async function GET() {
     try {
@@ -41,18 +47,19 @@ export async function GET() {
         const lastWeekStart = weekStart.minus({ weeks: 1 });
         const nowDate = now.toJSDate();
 
-        const callOnly = { sdrId, channel: "CALL" as const };
+        const real = countsAsCallWhere();
+        const callOnly = { sdrId, channel: "CALL" as const, AND: [real] };
 
-        const [actionsToday, meetingsBooked, callbacksPending, opportunitiesGenerated, thisWeekActions, lastWeekActions] =
+        const [actionsToday, meetingsBooked, callbacksPending, hotRows, thisWeekActions, lastWeekActions] =
             await Promise.all([
                 prisma.action.count({
                     where: { ...callOnly, createdAt: { gte: today.toJSDate() } },
                 }),
                 prisma.action.count({
                     where: {
-                        ...callOnly,
-                        result: "MEETING_BOOKED",
-                        confirmationStatus: { not: "CANCELLED" },
+                        sdrId,
+                        ...keptMeetingWhere(),
+                        AND: [real],
                         createdAt: { gte: weekStart.toJSDate() },
                     },
                 }),
@@ -68,12 +75,14 @@ export async function GET() {
                         ],
                     },
                 }),
-                prisma.action.count({
+                prisma.action.findMany({
                     where: {
                         ...callOnly,
-                        result: { in: INTERESTED_CODES },
+                        result: { in: HOT_CODES },
                         createdAt: { gte: weekStart.toJSDate() },
                     },
+                    select: { contactId: true, companyId: true },
+                    distinct: ["contactId", "companyId"],
                 }),
                 prisma.action.count({
                     where: { ...callOnly, createdAt: { gte: weekStart.toJSDate() } },
@@ -81,15 +90,17 @@ export async function GET() {
                 prisma.action.count({
                     where: {
                         ...callOnly,
-                        createdAt: { gte: lastWeekStart.toJSDate(), lt: weekStart.toJSDate() },
+                        // Same stretch: Monday until the same weekday and time.
+                        createdAt: { gte: lastWeekStart.toJSDate(), lte: now.minus({ weeks: 1 }).toJSDate() },
                     },
                 }),
             ]);
 
-        // Keep the real sign: a drop is information, not something to clamp to 0.
-        const weeklyProgress = lastWeekActions > 0
-            ? Math.round(((thisWeekActions - lastWeekActions) / lastWeekActions) * 100)
-            : thisWeekActions > 0 ? 100 : 0;
+        const hotPeople = new Set(hotRows.map((r) => personKey(r.contactId, r.companyId)).filter((k): k is string => k !== null));
+
+        // Keep the real sign: a drop is information. No base, no percentage.
+        const change = relativeChange(thisWeekActions, lastWeekActions);
+        const weeklyProgress = change === null ? null : Math.round(change);
 
         return NextResponse.json({
             success: true,
@@ -97,7 +108,7 @@ export async function GET() {
                 actionsToday,
                 meetingsBooked,
                 callbacksPending,
-                opportunitiesGenerated,
+                opportunitiesGenerated: hotPeople.size,
                 weeklyProgress,
             },
         });

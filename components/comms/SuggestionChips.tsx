@@ -82,7 +82,7 @@ export function SuggestionChips({
                         key={i}
                         onClick={() => handleSelect(suggestion)}
                         className={cn(
-                            "text-xs px-3 py-1.5 rounded-full border transition-all hover:shadow-sm",
+                            "text-xs px-3 py-1.5 rounded-full border transition-[background-color,box-shadow,color] hover:shadow-sm",
                             typeStyles[suggestion.type]
                         )}
                     >

@@ -21,6 +21,10 @@ export interface PaneTab<T extends string> {
     count?: number;
 }
 
+/** Ids that tie a tab to its panel: the panel takes role="tabpanel", this id and aria-labelledby={paneTabId(...)}. */
+export const paneTabId = (prefix: string, id: string) => `${prefix}-tab-${id}`;
+export const paneTabPanelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
+
 export function PaneTabs<T extends string>({
     tabs,
     value,
@@ -77,9 +81,11 @@ export function PaneTabs<T extends string>({
                         key={t.id}
                         type="button"
                         role="tab"
-                        id={`${idPrefix}-tab-${t.id}`}
+                        id={paneTabId(idPrefix, t.id)}
                         data-tab={t.id}
                         aria-selected={active}
+                        // One panel is drawn at a time: the selected tab points at it (id from paneTabPanelId).
+                        aria-controls={active ? paneTabPanelId(idPrefix, t.id) : undefined}
                         tabIndex={active ? 0 : -1}
                         onClick={() => onChange(t.id)}
                         className={cn(
@@ -91,9 +97,10 @@ export function PaneTabs<T extends string>({
                         <Icon className={cn("size-[15px] shrink-0", active ? "text-primary" : "text-ink-4 group-hover:text-ink-3")} aria-hidden />
                         {t.label}
                         {t.live && (
-                            <span className="relative flex size-1.5" aria-label="en appel">
-                                <span className="absolute inset-0 animate-ping rounded-full bg-success opacity-60" />
-                                <span className="relative size-1.5 rounded-full bg-success" />
+                            <span className="relative flex size-1.5">
+                                <span className="absolute inset-0 rounded-full bg-success opacity-60 motion-safe:animate-ping" aria-hidden />
+                                <span className="relative size-1.5 rounded-full bg-success" aria-hidden />
+                                <span className="sr-only">, en appel</span>
                             </span>
                         )}
                         {!!t.count && (

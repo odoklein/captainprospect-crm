@@ -19,10 +19,16 @@ function monthRange(period: SdrMeetingsPeriod): { start: Date; end: Date } | nul
     return { start: new Date(year, month, 1), end: new Date(year, month + 1, 1) };
 }
 
+interface SdrMeetingsQueryOptions {
+    /** Add every RDV still to come, whatever month it was booked in. */
+    withUpcoming?: boolean;
+}
+
 /** `sdrId` (manager only, enforced server-side) reads another SDR's meetings. */
-export function useSdrMeetingsQuery(period: SdrMeetingsPeriod, sdrId?: string) {
+export function useSdrMeetingsQuery(period: SdrMeetingsPeriod, sdrId?: string, options: SdrMeetingsQueryOptions = {}) {
+    const withUpcoming = !!options.withUpcoming;
     return useQuery({
-        queryKey: [...SDR_MEETINGS_QUERY_KEY, period, sdrId ?? "me"],
+        queryKey: [...SDR_MEETINGS_QUERY_KEY, period, sdrId ?? "me", withUpcoming ? "upcoming" : "month"],
         queryFn: async () => {
             const range = monthRange(period);
             const params = new URLSearchParams();
@@ -32,6 +38,7 @@ export function useSdrMeetingsQuery(period: SdrMeetingsPeriod, sdrId?: string) {
                 params.set("dateField", "createdAt");
                 params.set("startDate", range.start.toISOString());
                 params.set("endDate", range.end.toISOString());
+                if (withUpcoming) params.set("withUpcoming", "1");
             }
             const qs = params.toString();
             return fetchJson<Meeting[]>(`/api/sdr/meetings${qs ? `?${qs}` : ""}`);

@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import {
     successResponse,
@@ -71,6 +71,19 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         where.contact = {
             company: { list: { missionId: { in: missionIds } } },
         };
+    } else if (session.user.role === 'SDR') {
+        // An SDR sees the opportunities their own calls created: ActionService
+        // opens one when an SDR records « Intéressé » or « RDV pris » with a note
+        // on that contact. Opportunity has no author column, so the link is that
+        // action.
+        where.contact = {
+            actions: {
+                some: {
+                    sdrId: session.user.id,
+                    result: { in: ['INTERESTED', 'MEETING_BOOKED'] },
+                },
+            },
+        };
     }
 
     // Filters
@@ -113,6 +126,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
                         name: true,
                         industry: true,
                         country: true,
+                        list: { select: { mission: { select: { id: true, name: true } } } },
                     },
                 },
             },
@@ -127,7 +141,47 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         prisma.opportunity.count({ where }),
     ]);
 
-    return paginatedResponse(opportunities, total, page, limit);
+    if (session.user.role !== 'SDR') {
+        return paginatedResponse(opportunities, total, page, limit);
+    }
+
+    // The SDR page shows counts and a value for every opportunity, not only
+    // the loaded page, whatever tab is open (so the handedOff filter is left
+    // out). A range counts as its middle, a single bound as itself.
+    const summaryWhere = { ...where };
+    delete summaryWhere.handedOff;
+    const bounds = await prisma.opportunity.findMany({
+        where: summaryWhere,
+        select: { handedOff: true, estimatedMin: true, estimatedMax: true },
+    });
+    let estimatedValue = 0;
+    let handedOffCount = 0;
+    for (const b of bounds) {
+        if (b.handedOff) handedOffCount += 1;
+        const min = b.estimatedMin ?? null;
+        const max = b.estimatedMax ?? null;
+        if (min !== null && max !== null) estimatedValue += (min + max) / 2;
+        else if (min !== null) estimatedValue += min;
+        else if (max !== null) estimatedValue += max;
+    }
+
+    return NextResponse.json({
+        success: true,
+        data: opportunities,
+        pagination: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+            hasMore: page * limit < total,
+        },
+        summary: {
+            total: bounds.length,
+            pending: bounds.length - handedOffCount,
+            handedOff: handedOffCount,
+            estimatedValue,
+        },
+    });
 });
 
 // ============================================

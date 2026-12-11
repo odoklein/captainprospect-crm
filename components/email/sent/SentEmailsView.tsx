@@ -389,7 +389,7 @@ function SentEmailsInner({ scope, actions, emptyHint, frame }: SentEmailsViewPro
                             placeholder="Toutes les missions"
                             value={f.mission ?? ""}
                             onChange={(v) => setParams({ mission: v || null })}
-                            options={[{ value: "", label: "Toutes les missions" }, ...(options?.missions ?? []).map((m) => ({ value: m.id, label: m.hint ? `${m.label} · ${m.hint}` : m.label }))]}
+                            options={[{ value: "", label: "Toutes les missions" }, ...(options?.missions ?? []).map((m) => ({ value: m.id, label: m.hint ? `${m.label}, ${m.hint}` : m.label }))]}
                         />
                     </div>
                     {scope === "manager" && (
@@ -404,7 +404,7 @@ function SentEmailsInner({ scope, actions, emptyHint, frame }: SentEmailsViewPro
                         </div>
                     )}
                     {f.mailbox && <Chip onRemove={() => setParams({ mailbox: null })}>Boîte : {label(options?.mailboxes, f.mailbox)}</Chip>}
-                    {f.template && <Chip onRemove={() => setParams({ template: null })}>Template : {label(options?.templates, f.template)}</Chip>}
+                    {f.template && <Chip onRemove={() => setParams({ template: null })}>Modèle : {label(options?.templates, f.template)}</Chip>}
                     {f.sequence && <Chip onRemove={() => setParams({ sequence: null })}>Séquence : {label(options?.sequences, f.sequence)}</Chip>}
                     {activeFilters && (
                         <Button variant="ghost" size="sm" leftIcon={<X className="size-3.5" />} onClick={clearAll}>
@@ -436,16 +436,17 @@ function SentEmailsInner({ scope, actions, emptyHint, frame }: SentEmailsViewPro
                         <EmptyState icon={Send} title={emptyHint.title} description={emptyHint.description} action={emptyHint.action} />
                     )
                 ) : (
-                    <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+                    <div className="overflow-hidden rounded-card border border-transparent bg-surface shadow-edge">
                         {error && (
                             <Callout tone="warning" className="m-3" title="Liste peut-être obsolète" action={<Button size="xs" variant="secondary" onClick={() => setReloadKey((k) => k + 1)}>Réessayer</Button>}>
                                 {error}
                             </Callout>
                         )}
-                        <div className={cn("max-h-[calc(100vh-320px)] min-h-[240px] overflow-auto", loading && "opacity-60")} aria-busy={loading || undefined}>
+                        {/* No inner height: the page is the one scroll area (the table scrolls sideways only). */}
+                        <div className={cn("overflow-x-auto transition-opacity duration-150 motion-reduce:transition-none", loading && "opacity-60")} aria-busy={loading || undefined}>
                             <table className="bui-table w-full min-w-[860px] border-collapse text-left text-[13px]">
-                                <thead className="sticky top-0 z-10 bg-surface-2">
-                                    <tr className="text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3">
+                                <thead className="bg-surface-2">
+                                    <tr className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3">
                                         <SortTh label="Date" col="sentAt" f={f} onSort={sortBy} className="w-[120px] pl-4" />
                                         <th scope="col" className="border-b border-line px-3 py-2.5">Destinataire</th>
                                         <SortTh label="Objet" col="subject" f={f} onSort={sortBy} />
@@ -495,7 +496,7 @@ function SentEmailsInner({ scope, actions, emptyHint, frame }: SentEmailsViewPro
 
 function TableSkeletonBlock() {
     return (
-        <div className="space-y-2 rounded-card border border-line bg-surface p-4 shadow-card" aria-busy aria-label="Chargement des emails">
+        <div className="space-y-2 rounded-card border border-transparent bg-surface p-4 shadow-edge" aria-busy aria-label="Chargement des emails">
             {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="h-9 w-full" />
             ))}
@@ -556,14 +557,14 @@ function SentTableRow({ e, scope, open, onToggle }: { e: SentRow; scope: Scope; 
                 <time dateTime={e.sentAt ?? e.createdAt} title={formatDateTime(e.sentAt ?? e.createdAt)}>{formatWhen(e.sentAt ?? e.createdAt)}</time>
             </td>
             <td className={cn(cell, "max-w-[220px]")}>
-                <p className="truncate font-semibold text-ink">{name || to}</p>
-                <p className="truncate text-xs text-ink-3">{[e.contact?.company?.name, name ? to : null].filter(Boolean).join(" · ") || " "}</p>
+                <p className="truncate font-semibold text-ink" title={name || to}>{name || to}</p>
+                <p className="truncate text-xs text-ink-3">{[e.contact?.company?.name, name ? to : null].filter(Boolean).join(", ") || " "}</p>
             </td>
             <td className={cn(cell, "max-w-[320px]")}>
-                <p className="truncate text-ink">{e.subject || "(sans objet)"}</p>
+                <p className="truncate text-ink" title={e.subject || undefined}>{e.subject || "(sans objet)"}</p>
                 {(e.sequenceStep || e.template) && (
                     <p className="truncate text-xs text-ink-3">
-                        {e.sequenceStep ? `${e.sequenceStep.sequence.name} · étape ${e.sequenceStep.order + 1}` : `Template ${e.template?.name}`}
+                        {e.sequenceStep ? `${e.sequenceStep.sequence.name}, étape ${e.sequenceStep.order + 1}` : `Modèle ${e.template?.name}`}
                     </p>
                 )}
             </td>
@@ -599,7 +600,7 @@ function Pager({ page, totalPages, total, limit, onPage }: { page: number; total
     return (
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-xs text-ink-3">
             <span className="tabular-nums">
-                {formatInt(start)}–{formatInt(end)} sur {formatInt(total)} email{total > 1 ? "s" : ""}
+                {formatInt(start)} à {formatInt(end)} sur {formatInt(total)} email{total > 1 ? "s" : ""}
             </span>
             <div className="flex items-center gap-1">
                 <IconButton icon={ChevronLeft} label="Page précédente" size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)} />
@@ -688,7 +689,7 @@ function SentDetailPanel({ id, api, scope, onResent }: { id: string; api: string
         { href: inboxThreadHref(d.threadId, scope), icon: MessageSquare, label: d.replies > 0 ? `Ouvrir la conversation (${d.replies} réponse${d.replies > 1 ? "s" : ""})` : "Ouvrir la conversation" },
         ...(cHref && d.contact ? [{ href: cHref, icon: User, label: personName(d.contact) || "Fiche contact" }] : []),
         ...(scope === "manager" && d.mission ? [{ href: `/manager/missions/${d.mission.id}`, icon: Target, label: `Mission ${d.mission.name}` }] : []),
-        ...(scope === "manager" && d.template ? [{ href: `/manager/emails/templates?template=${d.template.id}`, icon: FileText, label: `Template ${d.template.name}` }] : []),
+        ...(scope === "manager" && d.template ? [{ href: `/manager/emails/templates?template=${d.template.id}`, icon: FileText, label: `Modèle ${d.template.name}` }] : []),
         ...(scope === "manager" && d.sequenceStep ? [{ href: `/manager/emails/sequences/${d.sequenceStep.sequence.id}`, icon: Workflow, label: `Séquence ${d.sequenceStep.sequence.name}` }] : []),
     ];
 
@@ -750,7 +751,7 @@ function SentDetailPanel({ id, api, scope, onResent }: { id: string; api: string
                 )}
             </div>
             <nav aria-label="Liens" className="space-y-1">
-                <p className="mb-1 text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3">Aller à</p>
+                <p className="mb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3">Aller à</p>
                 {links.map((l) => (
                     <Link key={l.href} href={l.href} className={cn("flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink-2 hover:bg-surface hover:text-ink", FOCUS_RING)}>
                         <l.icon className="size-4 shrink-0 text-ink-4" aria-hidden />
@@ -761,7 +762,7 @@ function SentDetailPanel({ id, api, scope, onResent }: { id: string; api: string
                 {scope === "sdr" && (
                     <Link href="/sdr/action" className={cn("flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink-2 hover:bg-surface hover:text-ink", FOCUS_RING)}>
                         <PhoneCall className="size-4 shrink-0 text-ink-4" aria-hidden />
-                        <span className="flex-1">Écran d&apos;appel</span>
+                        <span className="flex-1">Poste d&apos;appel</span>
                     </Link>
                 )}
             </nav>

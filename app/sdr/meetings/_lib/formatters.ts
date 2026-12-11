@@ -1,21 +1,39 @@
 import type { Meeting, RdvStatus } from "../_types";
 
 /**
- * An absence still to deal with: flagged NO_SHOW and not yet closed. Once the
- * RDV has been replaced it is cancelled with the "replaced" reason, and it
- * drops off the absence boards instead of sitting there for good.
+ * Cancelled, whoever did it: the SDR sets result MEETING_CANCELLED, a manager
+ * or the client only sets confirmationStatus CANCELLED.
+ */
+export function isCancelledRdv(m: Pick<Meeting, "result" | "confirmationStatus">): boolean {
+    return m.result === "MEETING_CANCELLED" || m.confirmationStatus === "CANCELLED";
+}
+
+/**
+ * An absence on record (the « Absents » filter): flagged NO_SHOW, not cancelled
+ * or replaced, not set aside by a manager. Includes the ones not to call back
+ * and the ones already called: see isAbsentToCallBack for the work list.
  *
- * A manager can also park one ("absent en stand by") or retire it for good
- * ("hors scope") from /manager/rdv-absences: it stays recorded, but it is not
- * the SDR's to call back, so it leaves here too.
+ * Once the RDV has been replaced it is cancelled with the "replaced" reason,
+ * and it drops off here instead of sitting there for good. A manager can also
+ * park one ("absent en stand by") or retire it ("hors scope"): it stays
+ * recorded, but it is not the SDR's to call back, so it leaves here too.
  */
 export function isOpenNoShow(m: Meeting): boolean {
     return (
         m.meetingFeedback?.outcome === "NO_SHOW"
         && !m.meetingFeedback.standByAt
         && !m.meetingFeedback.outOfScopeAt
-        && m.result !== "MEETING_CANCELLED"
+        && !isCancelledRdv(m)
     );
+}
+
+/**
+ * An absence still to call back: the server's rule (absenceState "toCall",
+ * same as GET /api/sdr/absent-rdvs): recontact asked, mission running, nothing
+ * logged on the prospect since.
+ */
+export function isAbsentToCallBack(m: Meeting): boolean {
+    return m.absenceState === "toCall";
 }
 
 /**
@@ -26,7 +44,7 @@ export function isOpenNoShow(m: Meeting): boolean {
 export function isSetAsideNoShow(m: Meeting): boolean {
     return (
         m.meetingFeedback?.outcome === "NO_SHOW"
-        && m.result !== "MEETING_CANCELLED"
+        && !isCancelledRdv(m)
         && (!!m.meetingFeedback.standByAt || !!m.meetingFeedback.outOfScopeAt)
     );
 }
@@ -62,7 +80,7 @@ export function getDisplayNote(m: Meeting): string | null {
 }
 
 /**
- * "Valides" — the RDV an SDR is actually paid a prime on: the date has passed
+ * « Valides »: the RDV an SDR is actually paid a prime on: the date has passed
  * AND the client came back neutral or positive. A negative verdict, a no-show
  * or a RDV nobody has given feedback on yet is not prime-eligible, so it stays
  * out. Deliberately narrower than "Passés", which is date-only.
@@ -74,7 +92,7 @@ export function isPrimeEligible(m: Meeting): boolean {
 }
 
 export function getRdvStatus(m: Meeting): RdvStatus {
-    if (m.result === "MEETING_CANCELLED") return "cancelled";
+    if (isCancelledRdv(m)) return "cancelled";
     if (!m.callbackDate) return "upcoming";
     return new Date(m.callbackDate) > new Date() ? "upcoming" : "past";
 }
@@ -94,6 +112,35 @@ export function toLocalDatetimeInput(date: Date): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** The next Monday to Friday (after today) at the given local hour. */
+export function nextWorkingDayAt(hour: number, now: Date = new Date()): Date {
+    const d = new Date(now);
+    d.setDate(d.getDate() + 1);
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+    d.setHours(hour, 0, 0, 0);
+    return d;
+}
+
+/** Next Monday at the given local hour (a week ahead when today is Monday). */
+export function nextMondayAt(hour: number, now: Date = new Date()): Date {
+    const d = new Date(now);
+    const day = d.getDay();
+    d.setDate(d.getDate() + (day === 0 ? 1 : 8 - day));
+    d.setHours(hour, 0, 0, 0);
+    return d;
+}
+
+/** Quick picks offered when a RDV or a rappel moves: weekends are skipped. */
+export function rescheduleShortcuts(now: Date = new Date()): { label: string; date: Date }[] {
+    return [
+        { label: "Dans 1 h", date: new Date(now.getTime() + 60 * 60 * 1000) },
+        { label: "Dans 2 h", date: new Date(now.getTime() + 2 * 60 * 60 * 1000) },
+        { label: "Prochain jour ouvré 9 h", date: nextWorkingDayAt(9, now) },
+        { label: "Prochain jour ouvré 14 h", date: nextWorkingDayAt(14, now) },
+        { label: "Lundi 9 h", date: nextMondayAt(9, now) },
+    ];
+}
+
 export function getInitials(m: Meeting): string {
     const f = m.contact.firstName?.[0] ?? "";
     const l = m.contact.lastName?.[0] ?? "";
@@ -108,7 +155,7 @@ export function getAvatarColor(m: Meeting): string {
     return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
 }
 
-export function formatScheduledDate(meeting: Meeting): string {
+export function formatScheduledDate(meeting: Pick<Meeting, "callbackDate">): string {
     if (!meeting.callbackDate) return "Date à confirmer";
     return new Date(meeting.callbackDate).toLocaleDateString("fr-FR", {
         weekday: "short",

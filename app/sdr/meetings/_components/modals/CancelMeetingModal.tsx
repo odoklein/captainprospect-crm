@@ -1,6 +1,9 @@
-import { Loader2, XCircle } from "@/components/icons";
-import { Button, Modal, Select } from "@/components/ui";
+import { useId, useState } from "react";
+import { XCircle } from "@/components/icons";
+import { Button, Modal, ModalFooter, Textarea } from "@/components/ui";
+import { FIELD_BASE, FIELD_ERROR } from "@/components/ui/recipes";
 import { MEETING_CANCELLATION_REASONS } from "@/lib/constants/meetingCancellationReasons";
+import { cn } from "@/lib/utils";
 
 interface CancelMeetingModalProps {
     isOpen: boolean;
@@ -14,49 +17,75 @@ interface CancelMeetingModalProps {
 }
 
 export function CancelMeetingModal({ isOpen, reason, onReasonChange, note, onNoteChange, submitting, onClose, onConfirm }: CancelMeetingModalProps) {
+    const id = useId();
+    const [error, setError] = useState<string | null>(null);
+
+    const submit = () => {
+        if (!reason.trim()) {
+            setError("Choisissez la raison de l'annulation.");
+            return;
+        }
+        setError(null);
+        onConfirm();
+    };
+
+    const close = () => {
+        setError(null);
+        onClose();
+    };
+
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Annuler le rendez-vous" size="sm">
+        <Modal isOpen={isOpen} onClose={close} title="Annuler le RDV" size="sm">
             <div className="space-y-4">
-                <p className="text-slate-600 text-sm">
-                    Indiquez la raison de l&apos;annulation. Le contact redevient disponible dans la file de prospection.
+                <p className="text-[14px] text-ink-2">
+                    Le RDV passe en « Annulé » et le contact redevient disponible dans la file de prospection.
                 </p>
                 <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Raison d&apos;annulation *</label>
-                    <Select
+                    <label htmlFor={`${id}-reason`} className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                        Raison de l&apos;annulation
+                        <span className="ml-0.5 text-accent" aria-hidden>*</span>
+                    </label>
+                    <select
+                        id={`${id}-reason`}
                         value={reason}
-                        onChange={onReasonChange}
-                        options={[
-                            { value: "", label: "Choisir une raison..." },
-                            ...MEETING_CANCELLATION_REASONS.map((r) => ({ value: r.code, label: r.label })),
-                        ]}
-                        className="w-full border border-slate-200 rounded-xl"
-                    />
+                        onChange={(e) => {
+                            onReasonChange(e.target.value);
+                            setError(null);
+                        }}
+                        required
+                        aria-invalid={!!error || undefined}
+                        aria-describedby={error ? `${id}-error` : undefined}
+                        className={cn(FIELD_BASE, "h-10 px-3 text-[14px]", error && FIELD_ERROR)}
+                    >
+                        <option value="">Choisir une raison</option>
+                        {MEETING_CANCELLATION_REASONS.map((r) => (
+                            <option key={r.code} value={r.code}>{r.label}</option>
+                        ))}
+                    </select>
+                    {error && (
+                        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[12px] font-medium text-danger-ink">
+                            {error}
+                        </p>
+                    )}
                 </div>
-                <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Note (optionnel)</label>
-                    <textarea
-                        value={note}
-                        onChange={(e) => onNoteChange(e.target.value)}
-                        placeholder="Précision..."
-                        className="w-full min-h-[80px] px-3 py-2 border border-slate-200 rounded-xl text-slate-700 focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                        rows={2}
-                    />
-                </div>
+                <Textarea
+                    label="Note (facultatif)"
+                    value={note}
+                    onChange={(e) => onNoteChange(e.target.value)}
+                    placeholder="Ce que le prospect a dit"
+                    rows={2}
+                    maxLength={500}
+                />
             </div>
-            <div className="flex justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
-                <Button variant="ghost" onClick={onClose}>
-                    Fermer
+            <ModalFooter>
+                <Button variant="ghost" onClick={close}>
+                    Garder le RDV
                 </Button>
-                <Button
-                    variant="secondary"
-                    className="bg-red-600 hover:bg-red-700 text-white"
-                    onClick={onConfirm}
-                    disabled={!reason.trim() || submitting}
-                >
-                    {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
-                    Confirmer l&apos;annulation
+                <Button variant="danger" onClick={submit} isLoading={submitting} disabled={submitting} className="gap-2">
+                    <XCircle className="size-4" absoluteStrokeWidth aria-hidden />
+                    Annuler le RDV
                 </Button>
-            </div>
+            </ModalFooter>
         </Modal>
     );
 }

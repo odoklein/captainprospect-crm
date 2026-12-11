@@ -2,8 +2,9 @@ import { prisma } from "@/lib/prisma";
 import { PACE_DEFAULTS, PACE_LIMITS } from "./pace";
 
 // Manager-editable, applies to every SDR. Stored in SystemConfig (key/value), so
-// no migration. Deliberately separate from HrProfile.dailyQuota, which is the
-// per-person payroll quota.
+// no migration. An SDR whose HrProfile sets a daily quota (above 0, the column's
+// default) is paced on that personal quota instead: see getPersonalDailyQuota
+// and lib/sdr-pace/server.ts (`quotaSource`).
 export const PACE_CONFIG_KEYS = {
   dailyQuota: "sdrPaceDailyQuota",
   targetHours: "sdrPaceTargetHours",
@@ -56,4 +57,11 @@ export async function savePaceConfig(config: PaceConfig): Promise<void> {
       create: { key: PACE_CONFIG_KEYS.targetHours, value: String(config.targetHours) },
     }),
   ]);
+}
+
+/** The SDR's own daily call quota (HrProfile.dailyQuota) when one is set and within bounds, else null. */
+export async function getPersonalDailyQuota(sdrId: string): Promise<number | null> {
+  const profile = await prisma.hrProfile.findUnique({ where: { userId: sdrId }, select: { dailyQuota: true } });
+  const quota = profile?.dailyQuota ?? 0;
+  return quota >= PACE_LIMITS.dailyQuota.min && quota <= PACE_LIMITS.dailyQuota.max ? quota : null;
 }

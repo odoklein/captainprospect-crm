@@ -183,8 +183,8 @@ export class ActionService {
             if (!noteToStore?.trim()) {
                 const resultLabels: Record<string, string> = {
                     NO_RESPONSE: 'Pas de réponse',
-                    BAD_CONTACT: 'Mauvais contact — pas la bonne personne',
-                    BARRAGE_STANDARD: 'Barrage ou mauvais interlocuteur',
+                    BAD_CONTACT: 'Mauvais interlocuteur — pas la bonne personne',
+                    BARRAGE_STANDARD: 'Barrage standard ou secrétaire',
                     NUMERO_KO: 'Numéro invalide / hors service',
                     INTERESTED: 'Contact intéressé',
                     CALLBACK_REQUESTED: 'Rappel demandé',

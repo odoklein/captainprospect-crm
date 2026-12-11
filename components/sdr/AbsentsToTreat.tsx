@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, RotateCcw, UserX } from "@/components/icons";
-import { Modal } from "@/components/ui";
+import { LoadError, Modal } from "@/components/ui";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
 
 export interface AbsentToTreat {
@@ -33,6 +34,27 @@ export interface AbsentToTreat {
 
 export const ABSENTS_TO_TREAT_QUERY_KEY = ["sdr-absent-rdvs"] as const;
 
+/**
+ * The absences this SDR still has to call back (GET /api/sdr/absent-rdvs, rule
+ * in app/sdr/meetings/_lib/absence.ts). One query, shared by this button and
+ * the banner of Mes RDV, so both always show the same number.
+ */
+export function useAbsentsToTreat() {
+    return useQuery({
+        queryKey: ABSENTS_TO_TREAT_QUERY_KEY,
+        queryFn: async () => {
+            const res = await fetch("/api/sdr/absent-rdvs", { cache: "no-store" });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) {
+                throw new Error(json?.error || "Les absents à rappeler n'ont pas pu être chargés. Réessayez dans un instant.");
+            }
+            return (json.data?.items ?? []) as AbsentToTreat[];
+        },
+        staleTime: 30_000,
+        refetchOnWindowFocus: true,
+    });
+}
+
 function ageLabel(iso: string | null): string | null {
     if (!iso) return null;
     const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
@@ -60,17 +82,7 @@ interface AbsentsToTreatButtonProps {
  */
 export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWhenEmpty = false, compact = false }: AbsentsToTreatButtonProps) {
     const [open, setOpen] = useState(false);
-    const { data: items = [], isLoading } = useQuery({
-        queryKey: ABSENTS_TO_TREAT_QUERY_KEY,
-        queryFn: async () => {
-            const res = await fetch("/api/sdr/absent-rdvs", { cache: "no-store" });
-            const json = await res.json();
-            if (!res.ok || !json.success) throw new Error(json.error || "Erreur");
-            return (json.data?.items ?? []) as AbsentToTreat[];
-        },
-        staleTime: 30_000,
-        refetchOnWindowFocus: true,
-    });
+    const { data: items = [], isLoading, isError, refetch, isFetching } = useAbsentsToTreat();
 
     const count = items.length;
     const hot = count > 0;
@@ -90,22 +102,23 @@ export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWh
                               hot ? "bg-danger-soft text-danger-ink hover:bg-danger-soft/70" : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
                           )
                         : cn(
-                              "inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-[13px] font-semibold shadow-2xs transition-colors",
+                              "inline-flex h-9 items-center gap-1.5 rounded-control border border-transparent px-3 text-[13px] font-semibold shadow-edge transition-[background-color,color,transform] duration-150 active:scale-[0.96] motion-reduce:transition-none",
+                              FOCUS_RING,
                               hot
-                                  ? "border-danger-line bg-danger-soft text-danger-ink hover:border-danger"
+                                  ? "bg-danger-soft text-danger-ink hover:bg-danger-soft/70"
                                   : tone === "dark"
-                                      ? "border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
-                                      : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+                                      ? "bg-white/5 text-white/70 hover:bg-white/10"
+                                      : "bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
                           ),
                     className,
                 )}
             >
-                <UserX className="size-3.5" aria-hidden />
+                <UserX className="size-3.5" absoluteStrokeWidth aria-hidden />
                 {compact ? "Absents" : "Les absents à traiter"}
                 <span
                     className={cn(
-                        compact ? "rounded-full px-1.5 py-0.5 text-[12px] font-semibold leading-none tabular-nums" : "rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
-                        hot ? "bg-danger text-white" : "bg-slate-200 text-slate-600",
+                        compact ? "rounded-full px-1.5 py-0.5 text-[12px] font-semibold leading-none tabular-nums" : "rounded-full px-1.5 py-0.5 text-[12px] font-bold tabular-nums",
+                        hot ? "bg-danger text-white" : "bg-surface-3 text-ink-2",
                     )}
                 >
                     {isLoading ? "…" : count}
@@ -119,10 +132,14 @@ export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWh
                 description="Vos RDV dont le prospect ne s'est pas présenté, toutes listes confondues. Les missions arrêtées n'y figurent plus."
                 size="lg"
             >
-                {count === 0 ? (
-                    <p className="py-8 text-center text-sm text-slate-500">Aucun absent à traiter pour le moment.</p>
+                {isError ? (
+                    <LoadError what="les absents à rappeler" onRetry={() => refetch()} retrying={isFetching} variant="inline" />
+                ) : count === 0 ? (
+                    <p className="py-8 text-center text-[14px] text-ink-3 text-pretty">
+                        Aucun absent à rappeler pour le moment. Quand un client signale un prospect absent à son RDV, il apparaît ici.
+                    </p>
                 ) : (
-                    <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1">
+                    <div className="flex flex-col gap-2">
                         {items.map((item) => {
                             const name = [item.contact?.firstName, item.contact?.lastName].filter(Boolean).join(" ") || item.company.name;
                             const age = ageLabel(item.rdvDate);
@@ -134,32 +151,34 @@ export function AbsentsToTreatButton({ onOpen, className, tone = "light", hideWh
                                         setOpen(false);
                                         onOpen(item);
                                     }}
-                                    className="flex w-full flex-col gap-1.5 rounded-xl border border-red-100 bg-red-50/40 px-3 py-2.5 text-left transition hover:bg-red-50"
+                                    className={cn(
+                                        "flex w-full flex-col gap-1.5 rounded-panel border border-transparent bg-danger-soft/50 px-3 py-2.5 text-left shadow-edge transition-colors duration-150 hover:bg-danger-soft active:scale-[0.99] motion-reduce:active:scale-100",
+                                        FOCUS_RING,
+                                    )}
                                 >
                                     <div className="flex items-center gap-3">
                                         <div className="min-w-0 flex-1">
-                                            <div className="truncate text-sm font-semibold text-slate-900">
+                                            <div className="truncate text-[14px] font-semibold text-ink" title={`${name}, ${item.company.name}`}>
                                                 {name}
-                                                <span className="ml-2 text-xs font-normal text-slate-500">{item.company.name}</span>
+                                                <span className="ml-2 text-[12px] font-normal text-ink-3">{item.company.name}</span>
                                             </div>
-                                            <div className="truncate text-[11px] text-slate-500">
-                                                {item.missionName}
-                                                {age && <> · manqué {age}</>}
+                                            <div className="truncate text-[12px] text-ink-3" title={item.missionName}>
+                                                {[item.missionName, age && `manqué ${age}`].filter(Boolean).join(", ")}
                                             </div>
                                         </div>
                                         {item.recontact === "YES" ? (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                                                <RotateCcw className="h-3 w-3" /> À recontacter
+                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-line bg-warning-soft px-2 py-0.5 text-[12px] font-semibold text-warning-ink">
+                                                <RotateCcw className="size-3" absoluteStrokeWidth aria-hidden /> À recontacter
                                             </span>
                                         ) : (
-                                            <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                                                Peut-être
+                                            <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[12px] font-semibold text-ink-2">
+                                                Recontact possible
                                             </span>
                                         )}
-                                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                        <ArrowRight className="size-3.5 shrink-0 text-ink-3" absoluteStrokeWidth aria-hidden />
                                     </div>
                                     {item.clientNote && (
-                                        <p className="line-clamp-2 border-l-2 border-red-200 pl-2.5 text-xs italic text-slate-600">
+                                        <p className="whitespace-pre-wrap break-words border-l-2 border-danger-line pl-2.5 text-[12px] italic text-ink-2">
                                             &ldquo;{item.clientNote}&rdquo;
                                         </p>
                                     )}

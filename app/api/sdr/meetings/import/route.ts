@@ -4,59 +4,48 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { actionService } from "@/lib/services/ActionService";
 import { parseRdvImportDate } from "@/lib/rdv-import-parse-date";
+import { readDelimitedTable, readWorkbook, type ImportTable } from "@/lib/import/table";
+import { noCallNote } from "@/lib/actions/no-call";
 
 // ============================================
 // SDR RDV IMPORT – Create MEETING_BOOKED actions from CSV/XLSX
 // ============================================
-// FormData: file (CSV/XLSX), missionId, listId (optional), mappings (JSON).
-// Mappings: { dateColumn, statusColumn?, contactEmailColumn?, companyNameColumn?, firstNameColumn?, lastNameColumn?, 
-//             meetingTypeColumn?, meetingCategoryColumn?, noteColumn?, meetingAddressColumn?, meetingJoinUrlColumn?, 
+// FormData: file (CSV, TXT or XLSX), missionId, listId (optional), mappings (JSON).
+// Mappings: { dateColumn, statusColumn?, contactEmailColumn?, companyNameColumn?, firstNameColumn?, lastNameColumn?,
+//             meetingTypeColumn?, meetingCategoryColumn?, noteColumn?, meetingAddressColumn?, meetingJoinUrlColumn?,
 //             meetingPhoneColumn?, campaignColumn?, mobileColumn?, functionColumn? }
-// Only creates RDV actions; contact/company must exist in mission lists.
+// Only creates RDV actions; contact/company must exist in mission lists, and the
+// SDR must be assigned to the mission.
+//
+// The file is read with the same reader as the list import (lib/import/table):
+// an .xlsx is read as a workbook (first sheet holding data), anything else as
+// delimited text, whatever its encoding. The import screen reads it the same way.
+//
+// An imported RDV was not booked on a call in the CRM: its note goes through
+// noCallNote() so it counts neither as a call nor as a « RDV pris » of the week.
 // ============================================
-
-function parseCSVLine(line: string, delimiter: string = ","): string[] {
-    const result: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        const nextChar = line[i + 1];
-        if (char === '"') {
-            if (inQuotes && nextChar === '"') {
-                current += '"';
-                i++;
-            } else {
-                inQuotes = !inQuotes;
-            }
-        } else if (char === delimiter && !inQuotes) {
-            result.push(current.trim());
-            current = "";
-        } else {
-            current += char;
-        }
-    }
-    result.push(current.trim());
-    return result;
-}
-
-function detectDelimiter(firstLine: string): string {
-    const delimiters = [",", ";", "\t", "|"];
-    let maxCount = 0;
-    let detected = ",";
-    for (const d of delimiters) {
-        const count = (firstLine.match(new RegExp(`\\${d}`, "g")) || []).length;
-        if (count > maxCount) {
-            maxCount = count;
-            detected = d;
-        }
-    }
-    return detected;
-}
 
 const MEETING_TYPES = ["VISIO", "PHYSIQUE", "TELEPHONIQUE"] as const;
 const MEETING_CATEGORIES = ["EXPLORATOIRE", "BESOIN"] as const;
-const MEETING_STATUSES = ["Planifié", "Réalisé", "Absent", "Annulé", "Replanifié par l'équipe"] as const;
+
+/** First sheet with data for an .xlsx (zip signature), delimited text otherwise. */
+async function readImportFile(file: File): Promise<ImportTable | { error: string }> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length === 0) return { error: "Le fichier est vide. Vérifiez qu'il s'ouvre dans votre tableur, puis réessayez." };
+    if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+        return { error: "C'est un ancien fichier Excel (.xls). Enregistrez-le en .xlsx ou en .csv, puis réessayez." };
+    }
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+        try {
+            const sheets = await readWorkbook(bytes);
+            if (sheets.length === 0) return { error: "Le fichier Excel ne contient aucune ligne de données." };
+            return sheets[0].table;
+        } catch {
+            return { error: "Le fichier Excel n'a pas pu être lu. Enregistrez-le à nouveau en .xlsx, puis réessayez." };
+        }
+    }
+    return readDelimitedTable(bytes);
+}
 
 export interface RdvImportMappings {
     dateColumn: string;
@@ -141,9 +130,25 @@ export async function POST(request: NextRequest) {
             },
         });
         if (!mission) {
-            return NextResponse.json({ success: false, error: "Mission non trouvée" }, { status: 404 });
+            return NextResponse.json({ success: false, error: "Mission introuvable. Choisissez une autre mission, puis réessayez." }, { status: 404 });
         }
-        
+        const assignment = await prisma.sDRAssignment.findUnique({
+            where: { missionId_sdrId: { missionId, sdrId: session.user.id } },
+            select: { id: true },
+        });
+        if (!assignment) {
+            return NextResponse.json(
+                { success: false, error: "Vous n'êtes pas affecté à cette mission. Choisissez une de vos missions ou demandez l'accès à votre manager." },
+                { status: 403 }
+            );
+        }
+        if (listIdParam && !mission.lists.some((l) => l.id === listIdParam)) {
+            return NextResponse.json(
+                { success: false, error: "Cette liste n'appartient pas à la mission choisie. Choisissez une liste de la mission." },
+                { status: 400 }
+            );
+        }
+
         const campaignId = mission.campaigns[0]?.id;
         if (!campaignId) {
             return NextResponse.json(
@@ -163,31 +168,32 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const text = await file.text();
-        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        if (lines.length < 2) {
+        const table = await readImportFile(file);
+        if ("error" in table) {
+            return NextResponse.json({ success: false, error: table.error }, { status: 400 });
+        }
+        if (table.headers.length === 0 || table.rows.length === 0) {
             return NextResponse.json(
-                { success: false, error: "Le fichier doit contenir une ligne d'en-tête et au moins une ligne de données" },
+                { success: false, error: "Le fichier doit contenir une ligne d'en-tête et au moins une ligne de données." },
                 { status: 400 }
             );
         }
-        const delimiter = detectDelimiter(lines[0]);
-        const headers = parseCSVLine(lines[0], delimiter).map((h) => h.replace(/^"|"$/g, ""));
+        const headers = table.headers;
 
         const getVal = (row: Record<string, string>, col: string | undefined): string =>
             (col && row[col] !== undefined ? row[col] : "").trim();
 
         let created = 0;
-        let skipped = 0;
+        const skipped = 0;
         const errors: { row: number; message: string }[] = [];
 
-        for (let i = 1; i < lines.length; i++) {
-            const values = parseCSVLine(lines[i], delimiter).map((v) => v.replace(/^"|"$/g, ""));
+        for (let i = 0; i < table.rows.length; i++) {
+            const values = table.rows[i];
             const row: Record<string, string> = {};
             headers.forEach((h, j) => {
                 row[h] = values[j] ?? "";
             });
-            const rowNum = i + 1;
+            const rowNum = table.lines[i] ?? i + 2;
 
             // Check status if mapped - skip cancelled/no-show meetings based on status
             const statusRaw = mappings.statusColumn ? getVal(row, mappings.statusColumn) : "";
@@ -196,8 +202,6 @@ export async function POST(request: NextRequest) {
             // Skip rows with certain statuses (Annulé/Absent may be handled differently)
             // We'll still import them but mark them appropriately
             const isCancelled = /annul|cancel/.test(normalizedStatus);
-            const isNoShow = /absent|no.show/.test(normalizedStatus);
-            const isCompleted = /realis|done|complete/.test(normalizedStatus);
 
             const dateRaw = getVal(row, mappings.dateColumn);
             const callbackDate = dateRaw ? parseRdvImportDate(dateRaw) : undefined;
@@ -302,8 +306,9 @@ export async function POST(request: NextRequest) {
                 noteParts.push(`Statut importé: ${statusRaw}`);
             }
             
-            const note = noteParts.length > 0 ? noteParts.join(" | ") : undefined;
-            
+            // Never a call: the prefix keeps it out of call counts and weekly « RDV pris ».
+            const note = noCallNote(noteParts.length > 0 ? `RDV importé. ${noteParts.join(" | ")}` : "RDV importé.");
+
             const meetingAddress = addressRaw || undefined;
             const meetingJoinUrl = joinUrlRaw || undefined;
             const meetingPhone = mappings.meetingPhoneColumn ? getVal(row, mappings.meetingPhoneColumn) || undefined : undefined;
@@ -337,12 +342,12 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({
             success: true,
-            data: { created, skipped, totalRows: lines.length - 1, errors },
+            data: { created, skipped, totalRows: table.rows.length, errors },
         });
     } catch (error) {
         console.error("Error importing SDR meetings:", error);
         return NextResponse.json(
-            { success: false, error: "Erreur serveur" },
+            { success: false, error: "L'import n'a pas pu se terminer côté serveur. Réessayez ; si cela continue, prévenez votre manager." },
             { status: 500 }
         );
     }

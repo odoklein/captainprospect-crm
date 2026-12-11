@@ -398,7 +398,7 @@ export function NewThreadModal({
                                 <button
                                     key={opt.type}
                                     onClick={() => handleSelectType(opt.type)}
-                                    className="flex items-center gap-4 p-4 rounded-xl border border-slate-200 hover:border-primary-300 hover:bg-primary-50/50 transition-all text-left group"
+                                    className="flex items-center gap-4 p-4 rounded-xl border border-slate-200 hover:border-primary-300 hover:bg-primary-50/50 transition-[background-color,border-color] text-left group"
                                 >
                                     <div className={cn(
                                         "w-12 h-12 rounded-xl flex items-center justify-center transition-colors",

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
@@ -128,8 +129,12 @@ export function ThreadList({
                 return (
                     <button
                         key={thread.id}
+                        type="button"
                         onClick={() => onSelect(thread)}
+                        aria-current={isSelected ? "true" : undefined}
                         className={cn(
+                            FOCUS_RING,
+                            "focus-visible:ring-inset focus-visible:ring-offset-0",
                             "w-full text-left flex items-start gap-3 p-4 border-b border-slate-100 dark:border-slate-800",
                             "hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer relative group transition-colors",
                             isSelected && "bg-primary-500/5 dark:bg-indigo-500/10",
@@ -171,7 +176,7 @@ export function ThreadList({
                                     {displayName}
                                 </p>
                                 {hasUnread ? (
-                                    <span className="size-2 rounded-full bg-emerald-500 shrink-0 mt-1.5" />
+                                    <span className="size-2 rounded-full bg-emerald-500 shrink-0 mt-1.5" aria-hidden />
                                 ) : (
                                     <span
                                         className={cn(
@@ -202,17 +207,17 @@ export function ThreadList({
                             {/* Tags - small pills like inspo */}
                             <div className="mt-2 flex items-center gap-2 flex-wrap">
                                 {thread.channelType !== "DIRECT" && (
-                                    <span className="text-[10px] bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded px-1.5 py-0.5 text-slate-500 dark:text-slate-400">
+                                    <span className="text-[12px] bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded px-1.5 py-0.5 text-slate-500 dark:text-slate-400">
                                         {CHANNEL_TAGS[thread.channelType]}
                                     </span>
                                 )}
                                 {thread.isBroadcast && (
-                                    <span className="text-[10px] bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded px-1.5 py-0.5 font-medium">
+                                    <span className="text-[12px] bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded px-1.5 py-0.5 font-medium">
                                         Annonce
                                     </span>
                                 )}
                                 {thread.status === "OPEN" && thread.unreadCount > 0 && (
-                                    <span className="text-[10px] bg-primary-100 dark:bg-indigo-900/30 text-primary-600 dark:text-indigo-400 rounded px-1.5 py-0.5 font-medium">
+                                    <span className="text-[12px] bg-primary-100 dark:bg-indigo-900/30 text-primary-600 dark:text-indigo-400 rounded px-1.5 py-0.5 font-medium">
                                         Non lu
                                     </span>
                                 )}
@@ -221,8 +226,9 @@ export function ThreadList({
 
                         {/* Unread count badge */}
                         {hasUnread && (
-                            <span className="flex-shrink-0 min-w-[1.25rem] h-5 px-1.5 flex items-center justify-center rounded-full text-[10px] font-bold bg-primary-500 text-white mt-1">
+                            <span className="flex-shrink-0 min-w-[1.25rem] h-5 px-1.5 flex items-center justify-center rounded-full text-[12px] font-semibold tabular-nums bg-primary-500 text-white mt-1">
                                 {thread.unreadCount > 99 ? "99+" : thread.unreadCount}
+                                <span className="sr-only"> non lus</span>
                             </span>
                         )}
                     </button>

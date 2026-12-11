@@ -25,9 +25,9 @@ interface AbsentTarget {
 }
 
 const RECONTACT: Record<AbsentTarget["recontactRequested"], { label: string; className: string }> = {
-    YES: { label: "À recontacter", className: "bg-red-600 text-white" },
-    MAYBE: { label: "Peut-être", className: "bg-white text-red-700 ring-1 ring-inset ring-red-200" },
-    NO: { label: "Ne pas recontacter", className: "bg-slate-800 text-white" },
+    YES: { label: "À recontacter", className: "bg-danger text-white" },
+    MAYBE: { label: "Recontact possible", className: "bg-surface text-danger-ink ring-1 ring-inset ring-danger-line" },
+    NO: { label: "Ne pas recontacter", className: "bg-ink text-surface" },
 };
 
 const SOURCE: Record<NonNullable<AbsentTarget["source"]>, string> = {
@@ -61,40 +61,40 @@ export function AbsentRdvAlert({ contactId, companyId }: { contactId?: string | 
         <section
             role="alert"
             aria-label="RDV absent"
-            className="overflow-hidden rounded-2xl border border-red-200 bg-red-50 shadow-[inset_4px_0_0_var(--color-red-600)]"
+            className="overflow-hidden rounded-panel border border-transparent bg-danger-soft shadow-edge"
         >
             <div className="flex items-start gap-3 px-4 py-3.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white">
-                    <CalendarX className="h-4.5 w-4.5" />
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-control bg-danger text-white" aria-hidden>
+                    <CalendarX className="size-4.5" absoluteStrokeWidth />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-red-900">RDV absent</h3>
-                        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", recontact.className)}>
-                            {data.recontactRequested === "YES" && <RotateCcw className="h-3 w-3" />}
+                        <h3 className="text-[14px] font-semibold text-danger-ink">RDV absent</h3>
+                        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold", recontact.className)}>
+                            {data.recontactRequested === "YES" && <RotateCcw className="size-3" absoluteStrokeWidth aria-hidden />}
                             {recontact.label}
                         </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-red-800/90">
+                    <p className="text-[12px] leading-relaxed text-danger-ink">
                         {data.rdvDate ? <>Absent au RDV du <span className="font-semibold">{fmt(data.rdvDate)}</span></> : "Absent au RDV"}
-                        {reporter && <> · signalé par {reporter} le {fmt(data.reportedAt)}</>}
+                        {reporter && <>, signalé par {reporter} le {fmt(data.reportedAt)}</>}
                     </p>
                     {(data.missionName || data.bookedBy) && (
-                        <p className="text-[11px] text-red-700/70">
-                            {[data.missionName, data.bookedBy && `RDV pris par ${data.bookedBy}`].filter(Boolean).join(" · ")}
+                        <p className="text-[12px] text-ink-2">
+                            {[data.missionName, data.bookedBy && `RDV pris par ${data.bookedBy}`].filter(Boolean).join(", ")}
                         </p>
                     )}
                 </div>
             </div>
 
             {data.clientNote && (
-                <p className="mx-4 mb-3 whitespace-pre-wrap break-words rounded-xl border border-red-100 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-700">
+                <p className="mx-4 mb-3 whitespace-pre-wrap break-words rounded-control bg-surface px-3 py-2 text-[12px] italic leading-relaxed text-ink-2 shadow-edge">
                     « {data.clientNote} »
                 </p>
             )}
 
             {data.recontactRequested !== "NO" && (
-                <p className="border-t border-red-100 bg-white/60 px-4 py-2 text-[11px] text-red-800/80">
+                <p className="bg-surface/60 px-4 py-2 text-[12px] text-ink-2">
                     Reprenez un RDV via « RDV planifié » : le même RDV est replanifié et repasse « À venir », sans passer par le SAS.
                 </p>
             )}

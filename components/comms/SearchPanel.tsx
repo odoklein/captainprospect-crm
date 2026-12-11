@@ -9,11 +9,12 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
+import { Button, Modal } from "@/components/ui";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import {
     Search,
     X,
     Filter,
-    Star,
     Loader2,
     MessageSquare,
     FileText,
@@ -95,6 +96,7 @@ export function SearchPanel({
     const [hasMore, setHasMore] = useState(false);
     const [page, setPage] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
+    const [searchFailed, setSearchFailed] = useState(false);
 
     // Filters
     const [showFilters, setShowFilters] = useState(false);
@@ -149,6 +151,7 @@ export function SearchPanel({
             }
 
             setIsLoading(true);
+            setSearchFailed(false);
 
             try {
                 const params = new URLSearchParams({
@@ -174,15 +177,25 @@ export function SearchPanel({
                     setTotal(data.total);
                     setHasMore(data.hasMore);
                     setPage(pageNum);
+                } else {
+                    setSearchFailed(true);
                 }
             } catch (error) {
                 console.error("Search error:", error);
+                setSearchFailed(true);
             } finally {
                 setIsLoading(false);
             }
         },
         [channelType, status, fromDate, toDate]
     );
+
+    // A filter changed: search again with it (performSearch is rebuilt with the new filter).
+    const queryRef = useRef(query);
+    queryRef.current = query;
+    useEffect(() => {
+        if (isOpen && queryRef.current.trim().length >= 2) void performSearch(queryRef.current);
+    }, [performSearch, isOpen]);
 
     // Debounced search
     const handleQueryChange = (value: string) => {
@@ -271,299 +284,239 @@ export function SearchPanel({
         setToDate("");
     };
 
-    if (!isOpen) return null;
+    const ICON_BUTTON = cn("inline-flex size-9 items-center justify-center rounded-control transition-colors active:scale-[0.96]", FOCUS_RING);
+    const FIELD = cn("h-9 w-full rounded-control border border-transparent bg-surface-2 px-3 text-[13px] text-ink transition-colors hover:bg-surface-3", FOCUS_RING);
 
     return (
-        <div
-            className={cn(
-                "fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-20",
-                className
-            )}
-            onClick={onClose}
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Rechercher dans les messages"
+            size="lg"
+            className={className}
+            contentClassName="p-0"
         >
-            <div
-                className="bg-white rounded-xl shadow-2xl w-full max-w-2xl mx-4 overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className="p-4 border-b border-slate-200">
-                    <div className="flex items-center gap-3">
-                        <Search className="w-5 h-5 text-slate-400" />
+            {/* Search field and its tools */}
+            <div className="border-b border-line-subtle px-6 py-4">
+                <div className="flex items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                        <label htmlFor="comms-search-input" className="sr-only">
+                            Mots à rechercher
+                        </label>
+                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" absoluteStrokeWidth aria-hidden />
                         <input
+                            id="comms-search-input"
                             ref={inputRef}
-                            type="text"
+                            type="search"
                             value={query}
                             onChange={(e) => handleQueryChange(e.target.value)}
-                            placeholder="Rechercher dans les messages..."
-                            className="flex-1 bg-transparent outline-none text-slate-900 placeholder:text-slate-400"
+                            placeholder="2 caractères au moins"
+                            className={cn("h-10 w-full rounded-control border border-transparent bg-surface-2 pl-9 pr-9 text-[14px] text-ink placeholder:text-ink-4 transition-colors hover:bg-surface-3", FOCUS_RING)}
                         />
-                        {isLoading && <Loader2 className="w-5 h-5 text-slate-400 animate-spin" />}
-                        {query && (
-                            <button
-                                onClick={handleClear}
-                                className="p-1 rounded hover:bg-slate-100"
-                            >
-                                <X className="w-4 h-4 text-slate-400" />
-                            </button>
-                        )}
-                        <button
-                            onClick={() => setShowFilters(!showFilters)}
-                            className={cn(
-                                "p-2 rounded-lg transition-colors",
-                                showFilters
-                                    ? "bg-primary-100 text-primary-600"
-                                    : "hover:bg-slate-100 text-slate-500"
-                            )}
-                        >
-                            <Filter className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={() => setShowSaved(!showSaved)}
-                            className={cn(
-                                "p-2 rounded-lg transition-colors",
-                                showSaved
-                                    ? "bg-amber-100 text-amber-600"
-                                    : "hover:bg-slate-100 text-slate-500"
-                            )}
-                        >
-                            <Bookmark className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="p-2 rounded-lg hover:bg-slate-100 text-slate-500"
-                        >
-                            <X className="w-4 h-4" />
-                        </button>
+                        {isLoading && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-ink-3 motion-reduce:animate-none" aria-hidden />}
                     </div>
-
-                    {/* Filters */}
-                    {showFilters && (
-                        <div className="mt-4 grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Canal</label>
-                                <select
-                                    value={channelType}
-                                    onChange={(e) => {
-                                        setChannelType(e.target.value as CommsChannelType | "");
-                                        if (query) performSearch(query);
-                                    }}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                                >
-                                    {CHANNEL_OPTIONS.map((opt) => (
-                                        <option key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Statut</label>
-                                <select
-                                    value={status}
-                                    onChange={(e) => {
-                                        setStatus(e.target.value as CommsThreadStatus | "");
-                                        if (query) performSearch(query);
-                                    }}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                                >
-                                    {STATUS_OPTIONS.map((opt) => (
-                                        <option key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Du</label>
-                                <DateInput
-                                    value={fromDate}
-                                    onChange={(e) => {
-                                        setFromDate(e.target.value);
-                                        if (query) performSearch(query);
-                                    }}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Au</label>
-                                <DateInput
-                                    value={toDate}
-                                    onChange={(e) => {
-                                        setToDate(e.target.value);
-                                        if (query) performSearch(query);
-                                    }}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-                                />
-                            </div>
-                        </div>
+                    {(query || channelType || status || fromDate || toDate) && (
+                        <button type="button" onClick={handleClear} aria-label="Effacer la recherche et les filtres" className={cn(ICON_BUTTON, "text-ink-3 hover:bg-surface-3 hover:text-ink")}>
+                            <X className="size-4" absoluteStrokeWidth aria-hidden />
+                        </button>
                     )}
-
-                    {/* Saved searches dropdown */}
-                    {showSaved && (
-                        <div className="mt-4 border border-slate-200 rounded-lg overflow-hidden">
-                            <div className="px-3 py-2 bg-slate-50 text-xs font-medium text-slate-600 flex items-center justify-between">
-                                <span>Recherches sauvegardées</span>
-                                {query && (
-                                    <button
-                                        onClick={() => setShowSaveDialog(true)}
-                                        className="text-primary-600 hover:text-primary-700"
-                                    >
-                                        + Sauvegarder
-                                    </button>
-                                )}
-                            </div>
-                            {savedSearches.length === 0 ? (
-                                <div className="px-3 py-4 text-sm text-slate-400 text-center">
-                                    Aucune recherche sauvegardée
-                                </div>
-                            ) : (
-                                <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">
-                                    {savedSearches.map((saved) => (
-                                        <div
-                                            key={saved.id}
-                                            className="px-3 py-2 flex items-center justify-between hover:bg-slate-50"
-                                        >
-                                            <button
-                                                onClick={() => handleLoadSavedSearch(saved)}
-                                                className="flex-1 text-left"
-                                            >
-                                                <div className="text-sm font-medium text-slate-700">
-                                                    {saved.name}
-                                                </div>
-                                                <div className="text-xs text-slate-400">{saved.query}</div>
-                                            </button>
-                                            <button
-                                                onClick={() => handleDeleteSavedSearch(saved.id)}
-                                                className="p-1 text-slate-400 hover:text-red-500"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                            {showSaveDialog && (
-                                <div className="p-3 border-t border-slate-200 bg-slate-50">
-                                    <input
-                                        type="text"
-                                        value={saveName}
-                                        onChange={(e) => setSaveName(e.target.value)}
-                                        placeholder="Nom de la recherche..."
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm mb-2"
-                                        autoFocus
-                                    />
-                                    <div className="flex gap-2">
-                                        <button
-                                            onClick={() => setShowSaveDialog(false)}
-                                            className="flex-1 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-200 rounded"
-                                        >
-                                            Annuler
-                                        </button>
-                                        <button
-                                            onClick={handleSaveSearch}
-                                            disabled={!saveName.trim()}
-                                            className="flex-1 px-3 py-1.5 text-sm bg-primary-600 text-white rounded disabled:opacity-50"
-                                        >
-                                            Sauvegarder
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
+                    <button
+                        type="button"
+                        onClick={() => setShowFilters(!showFilters)}
+                        aria-pressed={showFilters}
+                        aria-label="Filtres"
+                        className={cn(ICON_BUTTON, showFilters ? "bg-primary-50 text-primary-700" : "text-ink-3 hover:bg-surface-3 hover:text-ink")}
+                    >
+                        <Filter className="size-4" absoluteStrokeWidth aria-hidden />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowSaved(!showSaved)}
+                        aria-pressed={showSaved}
+                        aria-label="Recherches enregistrées"
+                        className={cn(ICON_BUTTON, showSaved ? "bg-primary-50 text-primary-700" : "text-ink-3 hover:bg-surface-3 hover:text-ink")}
+                    >
+                        <Bookmark className="size-4" absoluteStrokeWidth aria-hidden />
+                    </button>
                 </div>
 
-                {/* Results */}
-                <div className="max-h-[60vh] overflow-y-auto">
-                    {results.length === 0 && query.length >= 2 && !isLoading ? (
-                        <div className="p-8 text-center text-slate-400">
-                            <Search className="w-12 h-12 mx-auto mb-3 opacity-40" />
-                            <p>Aucun résultat pour "{query}"</p>
-                        </div>
-                    ) : results.length === 0 && query.length < 2 ? (
-                        <div className="p-8 text-center text-slate-400">
-                            <Search className="w-12 h-12 mx-auto mb-3 opacity-40" />
-                            <p>Tapez au moins 2 caractères pour rechercher</p>
-                        </div>
-                    ) : (
-                        <>
-                            {total > 0 && (
-                                <div className="px-4 py-2 text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
-                                    {total} résultat{total > 1 ? "s" : ""}
-                                </div>
-                            )}
-                            <div className="divide-y divide-slate-100">
-                                {results.map((result) => (
-                                    <button
-                                        key={`${result.type}-${result.id}`}
-                                        onClick={() => handleResultClick(result)}
-                                        className="w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors"
-                                    >
-                                        <div className="flex items-start gap-3">
-                                            <div
-                                                className={cn(
-                                                    "w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0",
-                                                    result.type === "thread"
-                                                        ? "bg-primary-100 text-primary-600"
-                                                        : "bg-slate-100 text-slate-600"
-                                                )}
-                                            >
-                                                {result.type === "thread" ? (
-                                                    <FileText className="w-4 h-4" />
-                                                ) : (
-                                                    <MessageSquare className="w-4 h-4" />
-                                                )}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <span className="text-sm font-medium text-slate-900 truncate">
-                                                        {result.threadSubject}
-                                                    </span>
-                                                    <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">
-                                                        {result.channelName}
-                                                    </span>
-                                                </div>
-                                                <div
-                                                    className="text-sm text-slate-600 line-clamp-2"
-                                                    dangerouslySetInnerHTML={{
-                                                        __html: result.highlightedContent,
-                                                    }}
-                                                />
-                                                <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
-                                                    <span>{result.author.name}</span>
-                                                    <span>•</span>
-                                                    <span>
-                                                        {format(new Date(result.createdAt), "d MMM yyyy", {
-                                                            locale: fr,
-                                                        })}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </button>
+                {/* Filters */}
+                {showFilters && (
+                    <div className="mt-4 grid grid-cols-2 gap-3">
+                        <div>
+                            <label htmlFor="comms-search-channel" className="mb-1 block text-[12px] text-ink-3">Canal</label>
+                            <select
+                                id="comms-search-channel"
+                                value={channelType}
+                                onChange={(e) => setChannelType(e.target.value as CommsChannelType | "")}
+                                className={FIELD}
+                            >
+                                {CHANNEL_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
                                 ))}
-                            </div>
-                            {hasMore && (
-                                <div className="p-4 text-center">
-                                    <button
-                                        onClick={handleLoadMore}
-                                        disabled={isLoading}
-                                        className="px-4 py-2 text-sm text-primary-600 hover:text-primary-700 disabled:opacity-50"
-                                    >
-                                        {isLoading ? (
-                                            <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                                        ) : (
-                                            <ChevronDown className="w-4 h-4 inline mr-1" />
-                                        )}
-                                        Charger plus
-                                    </button>
-                                </div>
+                            </select>
+                        </div>
+                        <div>
+                            <label htmlFor="comms-search-status" className="mb-1 block text-[12px] text-ink-3">Statut</label>
+                            <select
+                                id="comms-search-status"
+                                value={status}
+                                onChange={(e) => setStatus(e.target.value as CommsThreadStatus | "")}
+                                className={FIELD}
+                            >
+                                {STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label htmlFor="comms-search-from" className="mb-1 block text-[12px] text-ink-3">Du</label>
+                            <DateInput id="comms-search-from" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={FIELD} />
+                        </div>
+                        <div>
+                            <label htmlFor="comms-search-to" className="mb-1 block text-[12px] text-ink-3">Au</label>
+                            <DateInput id="comms-search-to" value={toDate} onChange={(e) => setToDate(e.target.value)} className={FIELD} />
+                        </div>
+                    </div>
+                )}
+
+                {/* Saved searches */}
+                {showSaved && (
+                    <div className="mt-4 overflow-hidden rounded-panel bg-surface-2">
+                        <div className="flex items-center justify-between px-3 py-2 text-[12px] font-medium text-ink-2">
+                            <span>Recherches enregistrées</span>
+                            {query && (
+                                <button type="button" onClick={() => setShowSaveDialog(true)} className={cn("rounded-[6px] text-link hover:underline underline-offset-2", FOCUS_RING)}>
+                                    Enregistrer cette recherche
+                                </button>
                             )}
-                        </>
-                    )}
-                </div>
+                        </div>
+                        {savedSearches.length === 0 ? (
+                            <p className="px-3 pb-4 pt-1 text-center text-[13px] text-ink-3">
+                                Aucune recherche enregistrée. Tapez une recherche, puis « Enregistrer cette recherche ».
+                            </p>
+                        ) : (
+                            <ul className="max-h-48 overflow-y-auto">
+                                {savedSearches.map((saved) => (
+                                    <li key={saved.id} className="flex items-center justify-between gap-2 px-3 py-1.5 transition-colors hover:bg-surface-3">
+                                        <button type="button" onClick={() => handleLoadSavedSearch(saved)} className={cn("min-w-0 flex-1 rounded-[6px] text-left", FOCUS_RING)}>
+                                            <span className="block truncate text-[13px] font-medium text-ink">{saved.name}</span>
+                                            <span className="block truncate text-[12px] text-ink-3">{saved.query}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeleteSavedSearch(saved.id)}
+                                            aria-label={`Supprimer la recherche « ${saved.name} »`}
+                                            className={cn(ICON_BUTTON, "size-8 text-ink-3 hover:bg-danger-soft hover:text-danger-ink")}
+                                        >
+                                            <Trash2 className="size-4" absoluteStrokeWidth aria-hidden />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {showSaveDialog && (
+                            <div className="border-t border-line-subtle p-3">
+                                <label htmlFor="comms-search-save-name" className="mb-1 block text-[12px] text-ink-3">
+                                    Nom de la recherche
+                                </label>
+                                <input
+                                    id="comms-search-save-name"
+                                    type="text"
+                                    value={saveName}
+                                    onChange={(e) => setSaveName(e.target.value)}
+                                    className={cn(FIELD, "mb-2 bg-surface")}
+                                    autoFocus
+                                />
+                                <div className="flex gap-2">
+                                    <Button variant="ghost" size="sm" className="flex-1" onClick={() => setShowSaveDialog(false)}>
+                                        Annuler
+                                    </Button>
+                                    <Button variant="primary" size="sm" className="flex-1" onClick={handleSaveSearch} disabled={!saveName.trim()}>
+                                        Enregistrer
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
-        </div>
+
+            {/* Results */}
+            <p role="status" className="sr-only">
+                {isLoading ? "Recherche en cours" : query.trim().length >= 2 ? `${total} résultat${total > 1 ? "s" : ""}` : ""}
+            </p>
+            <div className="max-h-[50vh] overflow-y-auto">
+                {searchFailed ? (
+                    <p className="px-6 py-8 text-center text-[13px] text-danger-ink" role="alert">
+                        La recherche n&apos;a pas abouti. Vérifiez votre connexion, puis modifiez la recherche pour réessayer.
+                    </p>
+                ) : results.length === 0 && query.trim().length >= 2 && !isLoading ? (
+                    <div className="px-6 py-8 text-center text-[13px] text-ink-3">
+                        <p>Aucun résultat pour « {query} ».</p>
+                        <p className="mt-1">Essayez un autre mot ou retirez des filtres.</p>
+                    </div>
+                ) : results.length === 0 && query.trim().length < 2 ? (
+                    <p className="px-6 py-8 text-center text-[13px] text-ink-3">Tapez au moins 2 caractères pour rechercher.</p>
+                ) : (
+                    <>
+                        {total > 0 && (
+                            <div className="px-6 py-2 text-[12px] text-ink-3 tabular-nums">
+                                {total} résultat{total > 1 ? "s" : ""}
+                            </div>
+                        )}
+                        <ul>
+                            {results.map((result) => (
+                                <li key={`${result.type}-${result.id}`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleResultClick(result)}
+                                        className={cn("w-full px-6 py-3 text-left transition-colors hover:bg-surface-2", FOCUS_RING)}
+                                    >
+                                        <span className="flex items-start gap-3">
+                                            <span
+                                                aria-hidden
+                                                className={cn(
+                                                    "flex size-8 shrink-0 items-center justify-center rounded-control",
+                                                    result.type === "thread" ? "bg-primary-50 text-primary-700" : "bg-surface-3 text-ink-2",
+                                                )}
+                                            >
+                                                {result.type === "thread" ? <FileText className="size-4" absoluteStrokeWidth /> : <MessageSquare className="size-4" absoluteStrokeWidth />}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="mb-1 flex items-center gap-2">
+                                                    <span className="truncate text-[14px] font-medium text-ink">{result.threadSubject}</span>
+                                                    <span className="rounded-[6px] bg-surface-3 px-1.5 py-0.5 text-[12px] text-ink-2">{result.channelName}</span>
+                                                </span>
+                                                <span
+                                                    className="line-clamp-2 block text-[13px] text-ink-2"
+                                                    dangerouslySetInnerHTML={{ __html: result.highlightedContent }}
+                                                />
+                                                <span className="mt-1 block text-[12px] text-ink-3">
+                                                    {result.author.name}, le {format(new Date(result.createdAt), "d MMM yyyy", { locale: fr })}
+                                                </span>
+                                            </span>
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                        {hasMore && (
+                            <div className="p-4 text-center">
+                                <Button variant="secondary" size="sm" onClick={handleLoadMore} isLoading={isLoading}>
+                                    <ChevronDown className="size-4" absoluteStrokeWidth aria-hidden />
+                                    Charger plus
+                                </Button>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </Modal>
     );
 }
 

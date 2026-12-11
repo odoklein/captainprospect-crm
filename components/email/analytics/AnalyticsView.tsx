@@ -250,7 +250,7 @@ function AnalyticsBody({ data }: { data: AnalyticsData }) {
             <EmptyState
                 icon={BarChart3}
                 title="Pas encore de données d'envoi"
-                description="Les statistiques se remplissent avec les emails envoyés depuis le CRM : écran d'appel (résultat « Envoie mail »), réponses depuis la Réception et séquences. Les campagnes ReachInbox ont leurs propres chiffres dans l'onglet Campagnes."
+                description="Les statistiques se remplissent avec les emails envoyés depuis le CRM : poste d'appel (résultat « Mail envoyé »), réponses depuis la Réception et séquences. Les campagnes ReachInbox ont leurs propres chiffres dans l'onglet Campagnes."
                 action={
                     <Link href="/manager/emails/campaigns" className={cn("rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2 hover:border-line-strong hover:text-ink", FOCUS_RING)}>
                         Voir les campagnes

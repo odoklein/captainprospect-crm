@@ -3,8 +3,7 @@
 // ============================================
 // PROSPECT FICHE — the docked pane's « who am I calling » block.
 //
-// One card, read top to bottom: how to reach them (the call strip), then the
-// facts an SDR glances at mid-call — role, company, size, country — as dense
+// One card, read top to bottom: the facts an SDR glances at mid-call — role, company, size, country — as dense
 // label/value rows. Nothing the strip already shows (dialled number, email,
 // LinkedIn, website) is repeated. The other contacts of the account fold into
 // one line. Editing still opens the full sections (rendered by the drawer).
@@ -66,7 +65,7 @@ export function phoneFact(label: string, raw: string, opts: { note?: string | nu
     const value = (
         <>
             <span className="tabular-nums">{displayPhone(raw)?.text ?? raw}</span>
-            {opts.note && <span className="ml-1.5 text-ink-4">· {opts.note}</span>}
+            {opts.note && <span className="ml-1.5 text-ink-4">({opts.note})</span>}
         </>
     );
     // With a dial handler the row is a button; the tel: link stays the fallback of that handler.
@@ -76,7 +75,6 @@ export function phoneFact(label: string, raw: string, opts: { note?: string | nu
 }
 
 export function ProspectFiche({
-    callStrip,
     facts,
     extras,
     note,
@@ -91,7 +89,6 @@ export function ProspectFiche({
     onAddContact,
     onNewCompany,
 }: {
-    callStrip: ReactNode;
     facts: FicheFact[];
     /** Imported columns (« infos supplémentaires »), shown after the facts. */
     extras: { label: string; value: string }[];
@@ -115,13 +112,11 @@ export function ProspectFiche({
 
     return (
         <section aria-label="Contact et société" className="overflow-hidden rounded-xl border border-line bg-surface">
-            {callStrip}
-
-            <div className={cn(callStrip ? "border-t border-line-subtle" : undefined)}>
+            <div>
                 <div className="flex items-center gap-1 py-1 pl-3.5 pr-1.5">
                     <h3 className="flex-1 text-[11.5px] font-medium text-ink-3">Contact &amp; société</h3>
                     {onBadContact && (
-                        <IconAction label="Marquer comme mauvais contact" onClick={onBadContact} tone="danger">
+                        <IconAction label="Mauvais interlocuteur : retirer ce contact de la file" onClick={onBadContact} tone="danger">
                             <UserX className="size-3.5" aria-hidden />
                         </IconAction>
                     )}
@@ -136,7 +131,7 @@ export function ProspectFiche({
                         </IconAction>
                     )}
                     {onBlacklist && (
-                        <IconAction label="Blacklister ce contact ou la société" onClick={onBlacklist} tone="danger">
+                        <IconAction label="Ne plus appeler ce contact ou la société" onClick={onBlacklist} tone="danger">
                             <Ban className="size-3.5" aria-hidden />
                         </IconAction>
                     )}
@@ -207,7 +202,7 @@ export function ProspectFiche({
                     <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2 text-[12.5px] text-ink-2 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus [&::-webkit-details-marker]:hidden">
                         <Users className="size-3.5 text-ink-4" aria-hidden />
                         <span className="flex-1">
-                            Contacts du compte <span className="tabular-nums text-ink-4">· {accountCount}</span>
+                            Contacts de la société <span className="tabular-nums text-ink-4">({accountCount})</span>
                         </span>
                         <ChevronDown className="size-3.5 text-ink-4 transition-transform group-open/acc:rotate-180" aria-hidden />
                     </summary>

@@ -34,17 +34,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             (m) => m.userId === session.user.id && ["owner", "admin"].includes(m.role)
         );
         const isManager = session.user.role === "MANAGER";
-        const isSdr = session.user.role === "SDR";
 
-        if (!isOwner && !isAdmin && !isManager && !isSdr) {
-            return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
+        // Same rule as editing the project: owner, project admin or manager.
+        if (!isOwner && !isAdmin && !isManager) {
+            return NextResponse.json(
+                { success: false, error: "Seuls le propriétaire, un administrateur du projet ou un manager peuvent ajouter un membre" },
+                { status: 403 }
+            );
         }
+
+        // Only an owner or a manager hands out the admin or owner role.
+        const memberRole = role === "admin" && (isOwner || isManager) ? "admin" : "member";
 
         const member = await prisma.projectMember.create({
             data: {
                 projectId: id,
                 userId,
-                role: role || "member",
+                role: memberRole,
             },
             include: {
                 user: { select: { id: true, name: true, email: true } },
@@ -57,7 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 projectId: id,
                 userId: session.user.id,
                 action: "member_added",
-                details: { addedUserId: userId, memberRole: role || "member" },
+                details: { addedUserId: userId, memberRole },
             },
         });
 
@@ -106,11 +112,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
             (m) => m.userId === session.user.id && ["owner", "admin"].includes(m.role)
         );
         const isManager = session.user.role === "MANAGER";
-        const isSdr = session.user.role === "SDR";
         const isSelf = userId === session.user.id;
 
-        if (!isOwner && !isAdmin && !isManager && !isSdr && !isSelf) {
-            return NextResponse.json({ success: false, error: "Accès refusé" }, { status: 403 });
+        // Owner, project admin or manager; anyone may leave a project.
+        if (!isOwner && !isAdmin && !isManager && !isSelf) {
+            return NextResponse.json(
+                { success: false, error: "Seuls le propriétaire, un administrateur du projet ou un manager peuvent retirer un membre" },
+                { status: 403 }
+            );
         }
 
         await prisma.projectMember.deleteMany({

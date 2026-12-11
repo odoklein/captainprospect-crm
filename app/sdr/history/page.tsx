@@ -1,42 +1,33 @@
 "use client";
 
+// ============================================
+// HISTORIQUE — every action the SDR recorded, newest first, by Paris day.
+//
+// Filters live in the URL (du, au, mission, statut, canal, q) so Back and
+// shared links restore them. The default period is the last 30 days. Rows come
+// 100 at a time (« Charger plus »); the server sends the total and the count
+// of each day, so the figures on screen are never the loaded slice passed off
+// as the whole. The search runs on the server, over every matching action.
+// ============================================
+
 import { STATUS_FILTER_OPTIONS } from "@/lib/statuses/catalog";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { Suspense, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
-import { Card, Badge, Button, DataTable, useToast, TableSkeleton, EmptyState } from "@/components/ui";
-import type { Column } from "@/components/ui/DataTable";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { subDays } from "date-fns";
+import { Button, DateRangePicker, LoadError, useToast } from "@/components/ui";
+import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
+import { Calendar, ChevronDown, Loader2, RefreshCw, Search, X } from "@/components/icons";
+import { CHANNEL_LABELS } from "@/lib/types";
+import type { Channel } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { dayKey } from "@/lib/date-picker/dates";
+import { HistoryJournal, type JournalDayCounts } from "@/components/sdr/history/HistoryJournal";
 
 const UnifiedActionDrawer = dynamic(
     () => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })),
     { ssr: false }
 );
-import {
-    DateRangeFilter,
-    getPresetRange,
-    toISO,
-    type DateRangeValue,
-    type DateRangePreset,
-} from "@/components/dashboard/DateRangeFilter";
-import {
-    History,
-    Filter,
-    RefreshCw,
-    Loader2,
-    User,
-    Building2,
-    Phone,
-    Mail,
-    Linkedin,
-    Eye,
-    Calendar,
-    Clock,
-    ChevronDown,
-} from "@/components/icons";
-import { formatCallbackDateTime } from "@/lib/utils/parseDateFromNote";
-import { CHANNEL_LABELS } from "@/lib/types";
-import type { Channel } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { HistoryJournal } from "@/components/sdr/history/HistoryJournal";
 
 // ============================================
 // TYPES
@@ -67,68 +58,126 @@ interface HistoryAction {
     duration: number | null;
 }
 
-// ============================================
-// HELPERS
-// ============================================
-
-function formatActionDateTime(iso: string): string {
-    return new Date(iso).toLocaleString("fr-FR", {
-        dateStyle: "short",
-        timeStyle: "short",
-        hour12: false,
-    });
+interface HistoryResponse {
+    success: boolean;
+    error?: string;
+    data?: HistoryAction[];
+    nextCursor?: string | null;
+    total?: number;
+    dayCounts?: { day: string; total: number; calls: number }[];
 }
 
-function formatDuration(seconds: number): string {
-    if (seconds < 60) return `${seconds}s`;
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return secs > 0 ? `${mins} min ${secs}s` : `${mins} min`;
-}
+const PAGE_SIZE = 100;
+const DEFAULT_DAYS = 30;
+const SEARCH_DEBOUNCE_MS = 350;
 
-const CHANNEL_ICONS = {
-    CALL: Phone,
-    EMAIL: Mail,
-    LINKEDIN: Linkedin,
-};
-
-const PRESET_LABELS: Record<DateRangePreset, string> = {
-    last7: "7 derniers jours",
-    last4weeks: "4 dernières semaines",
-    lastMonth: "Mois dernier",
-    last6months: "6 derniers mois",
-    last12months: "12 derniers mois",
-    monthToDate: "Mois en cours",
-    quarterToDate: "Trimestre en cours",
-    yearToDate: "Année en cours",
-    allTime: "Tout",
-};
+const nf = new Intl.NumberFormat("fr-FR");
+const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
 
 // ============================================
 // SDR HISTORY PAGE
 // ============================================
 
 export default function SDRHistoryPage() {
-    const { error: showError } = useToast();
+    return (
+        <Suspense fallback={<HistorySkeleton />}>
+            <HistoryPageInner />
+        </Suspense>
+    );
+}
+
+function HistorySkeleton() {
+    return (
+        <div className="mx-auto w-full max-w-[1120px] space-y-2" aria-busy="true" aria-label="Chargement de l'historique">
+            {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-14 animate-pulse rounded-panel bg-surface-2 motion-reduce:animate-none" />
+            ))}
+        </div>
+    );
+}
+
+function HistoryPageInner() {
+    const { info: showInfo } = useToast();
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+
+    // The default period is fixed when the page opens, so it does not slide while it is used.
+    const [defaults] = useState(() => {
+        const today = new Date();
+        return { from: dayKey(subDays(today, DEFAULT_DAYS - 1)), to: dayKey(today) };
+    });
+
+    // Absent from the URL → default; present but empty → no limit on that side.
+    const from = searchParams.has("du") ? searchParams.get("du") ?? "" : defaults.from;
+    const to = searchParams.has("au") ? searchParams.get("au") ?? "" : defaults.to;
+    const missionId = searchParams.get("mission") ?? "";
+    const result = searchParams.get("statut") ?? "";
+    const channel = searchParams.get("canal") ?? "";
+    const q = searchParams.get("q") ?? "";
+    const isDefaultPeriod = from === defaults.from && to === defaults.to;
+    const hasFilters = !isDefaultPeriod || !!missionId || !!result || !!channel || !!q;
+
+    const setParams = useCallback(
+        (patch: Record<string, string | null>) => {
+            const next = new URLSearchParams(searchParams.toString());
+            for (const [k, v] of Object.entries(patch)) {
+                if (v === null) next.delete(k);
+                else next.set(k, v);
+            }
+            const qs = next.toString();
+            router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [router, pathname, searchParams],
+    );
+
+    // Search box: typed locally, sent to the URL (and the server) after a pause.
+    const [searchInput, setSearchInput] = useState(q);
+    // Back / a link changed the URL: show its search (keeps a trailing space being typed).
+    useEffect(() => {
+        setSearchInput((current) => (current.trim() === q ? current : q));
+    }, [q]);
+    useEffect(() => {
+        const typed = searchInput.trim();
+        if (typed === q) return;
+        const t = window.setTimeout(() => setParams({ q: typed || null }), SEARCH_DEBOUNCE_MS);
+        return () => window.clearTimeout(t);
+    }, [searchInput, q, setParams]);
+
     const [actions, setActions] = useState<HistoryAction[]>([]);
+    const [total, setTotal] = useState<number | null>(null);
+    const [dayCounts, setDayCounts] = useState<JournalDayCounts | null>(null);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [fetchError, setFetchError] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [fetchError, setFetchError] = useState(false);
+    const [loadMoreError, setLoadMoreError] = useState(false);
     const [missions, setMissions] = useState<Mission[]>([]);
 
-    const [dateRange, setDateRange] = useState<DateRangeValue>(() => {
-        const { start, end } = getPresetRange("last12months");
-        return { preset: "last12months", startDate: toISO(start), endDate: toISO(end) };
-    });
-    const [dateFilterOpen, setDateFilterOpen] = useState(false);
-    const dateFilterRef = useRef<HTMLDivElement>(null);
-    const [selectedMissionId, setSelectedMissionId] = useState<string>("");
-    const [selectedResult, setSelectedResult] = useState<string>("");
-    const [selectedChannel, setSelectedChannel] = useState<string>("");
     const [unifiedDrawerOpen, setUnifiedDrawerOpen] = useState(false);
     const [unifiedDrawerContactId, setUnifiedDrawerContactId] = useState<string | null>(null);
     const [unifiedDrawerCompanyId, setUnifiedDrawerCompanyId] = useState<string>("");
     const [unifiedDrawerMissionId, setUnifiedDrawerMissionId] = useState<string | undefined>();
     const [unifiedDrawerMissionName, setUnifiedDrawerMissionName] = useState<string | undefined>();
+
+    const buildParams = useCallback(
+        (cursor?: string) => {
+            const params = new URLSearchParams();
+            params.set("period", "all");
+            params.set("limit", String(PAGE_SIZE));
+            // Plain days: the server reads them as Paris days.
+            if (from) params.set("dateFrom", from);
+            if (to) params.set("dateTo", to);
+            if (missionId) params.set("missionId", missionId);
+            if (result) params.set("result", result);
+            if (channel) params.set("channel", channel);
+            if (q) params.set("q", q);
+            if (cursor) params.set("cursor", cursor);
+            else params.set("withTotals", "1");
+            return params;
+        },
+        [from, to, missionId, result, channel, q],
+    );
 
     const fetchAbortRef = useRef<AbortController | null>(null);
     const fetchHistory = useCallback(async () => {
@@ -138,41 +187,58 @@ export default function SDRHistoryPage() {
         const signal = controller.signal;
         try {
             setIsLoading(true);
-            setFetchError(null);
-            let start = dateRange.startDate;
-            let end = dateRange.endDate;
-            if (!start || !end) {
-                const r = getPresetRange((dateRange.preset as DateRangePreset) || "last12months");
-                start = toISO(r.start);
-                end = toISO(r.end);
-            }
-            const params = new URLSearchParams();
-            params.set("period", "all");
-            params.set("limit", "300");
-            if (start) params.set("dateFrom", new Date(start).toISOString());
-            if (end) params.set("dateTo", new Date(end + "T23:59:59.999").toISOString());
-            if (selectedMissionId) params.set("missionId", selectedMissionId);
-            if (selectedResult) params.set("result", selectedResult);
-            if (selectedChannel) params.set("channel", selectedChannel);
-            const res = await fetch(`/api/sdr/actions?${params.toString()}`, { signal });
-            const json = await res.json();
+            setFetchError(false);
+            setLoadMoreError(false);
+            const res = await fetch(`/api/sdr/actions?${buildParams().toString()}`, { signal });
+            const json = (await res.json()) as HistoryResponse;
             if (signal.aborted) return;
-            if (json.success) {
-                setActions(json.data);
-            } else {
-                setFetchError(json.error || "Impossible de charger l'historique");
-                showError(json.error || "Impossible de charger l'historique");
+            if (!json.success || !json.data) {
+                setFetchError(true);
+                return;
             }
+            setActions(json.data);
+            setNextCursor(json.nextCursor ?? null);
+            setTotal(typeof json.total === "number" ? json.total : null);
+            setDayCounts(json.dayCounts ? Object.fromEntries(json.dayCounts.map((d) => [d.day, { total: d.total, calls: d.calls }])) : null);
         } catch (err) {
             if ((err as Error).name === "AbortError") return;
             console.error("Failed to fetch history:", err);
-            setFetchError("Impossible de charger l'historique");
-            showError("Impossible de charger l'historique");
+            setFetchError(true);
         } finally {
             if (!signal.aborted) setIsLoading(false);
             if (fetchAbortRef.current === controller) fetchAbortRef.current = null;
         }
-    }, [dateRange, selectedMissionId, selectedResult, selectedChannel, showError]);
+    }, [buildParams]);
+
+    const loadMore = useCallback(async () => {
+        if (!nextCursor || loadingMore) return;
+        const controller = new AbortController();
+        fetchAbortRef.current = controller;
+        const signal = controller.signal;
+        setLoadingMore(true);
+        setLoadMoreError(false);
+        try {
+            const res = await fetch(`/api/sdr/actions?${buildParams(nextCursor).toString()}`, { signal });
+            const json = (await res.json()) as HistoryResponse;
+            if (signal.aborted) return;
+            if (!json.success || !json.data) {
+                setLoadMoreError(true);
+                return;
+            }
+            const more = json.data;
+            setActions((prev) => {
+                const seen = new Set(prev.map((a) => a.id));
+                return [...prev, ...more.filter((a) => !seen.has(a.id))];
+            });
+            setNextCursor(json.nextCursor ?? null);
+        } catch (err) {
+            if ((err as Error).name === "AbortError") return;
+            setLoadMoreError(true);
+        } finally {
+            if (!signal.aborted) setLoadingMore(false);
+            if (fetchAbortRef.current === controller) fetchAbortRef.current = null;
+        }
+    }, [nextCursor, loadingMore, buildParams]);
 
     useEffect(() => {
         fetch("/api/sdr/missions")
@@ -189,7 +255,10 @@ export default function SDRHistoryPage() {
     }, [fetchHistory]);
 
     const openDrawer = (row: HistoryAction) => {
-        if (!row.companyId) return;
+        if (!row.companyId) {
+            showInfo("Fiche indisponible", "Cette action n'est rattachée à aucune société. Retrouvez le prospect depuis la recherche.");
+            return;
+        }
         setUnifiedDrawerContactId(row.contactId);
         setUnifiedDrawerCompanyId(row.companyId);
         setUnifiedDrawerMissionId(row.missionId);
@@ -205,12 +274,21 @@ export default function SDRHistoryPage() {
         setUnifiedDrawerMissionName(undefined);
     };
 
+    const loaded = actions.length;
+    const countLabel = useMemo(() => {
+        const all = total ?? loaded;
+        if (total !== null && loaded < total) return `${nf.format(loaded)} sur ${nf.format(total)} ${plural(total, "action", "actions")}`;
+        return `${nf.format(all)} ${plural(all, "action", "actions")}`;
+    }, [total, loaded]);
+
+    const periodLabel = isDefaultPeriod ? `${DEFAULT_DAYS} derniers jours` : !from && !to ? "Toute la période" : null;
+
     const filterSelect =
         "h-10 cursor-pointer appearance-none rounded-control border border-line bg-surface pl-3 pr-8 text-[14px] text-ink transition-colors duration-150 hover:bg-surface-2/60 focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/12";
-    const selectWrap = (label: string, value: string, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
-        <label className="relative inline-flex">
-            <span className="sr-only">{label}</span>
-            <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(filterSelect, value && "border-primary-300 bg-primary-50/50 font-medium")}>
+    const selectWrap = (id: string, label: string, value: string, onChange: (v: string) => void, options: readonly { value: string; label: string }[]) => (
+        <div className="relative inline-flex">
+            <label htmlFor={id} className="sr-only">{label}</label>
+            <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={cn(filterSelect, value && "border-primary-300 bg-primary-50/50 font-medium")}>
                 {options.map((o) => (
                     <option key={o.value} value={o.value}>
                         {o.label}
@@ -218,79 +296,124 @@ export default function SDRHistoryPage() {
                 ))}
             </select>
             <ChevronDown size={16} strokeWidth={1.75} absoluteStrokeWidth className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-4" aria-hidden />
-        </label>
+        </div>
     );
 
     return (
-        <div className="mx-auto w-full max-w-[1120px] space-y-6 animate-fade-in">
-            {/* One row of filters: period, mission, status, channel, refresh */}
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="relative" ref={dateFilterRef}>
+        <div className="mx-auto w-full max-w-[1120px] space-y-6 animate-fade-in motion-reduce:animate-none">
+            {/* Filters: period, mission, status, channel, search, refresh */}
+            <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <DateRangePicker
+                        from={from}
+                        to={to}
+                        onChange={(f, t) => setParams({ du: f, au: t })}
+                        max={defaults.to}
+                        allowOpen
+                        clearable
+                        onClear={() => setParams({ du: "", au: "" })}
+                        placeholder="Toute la période"
+                        ariaLabel="Période"
+                        note={`Sans choix, l'historique montre les ${DEFAULT_DAYS} derniers jours.`}
+                        className={cn(
+                            "inline-flex h-10 items-center gap-2 rounded-control border border-transparent bg-surface px-3.5 text-[14px] font-medium text-ink shadow-edge transition-colors duration-150 hover:bg-surface-2",
+                            FOCUS_RING,
+                        )}
+                    >
+                        {periodLabel ? (
+                            <>
+                                <Calendar size={16} strokeWidth={1.75} absoluteStrokeWidth className="text-ink-3" aria-hidden />
+                                <span>{periodLabel}</span>
+                            </>
+                        ) : undefined}
+                    </DateRangePicker>
+                    {selectWrap("historique-mission", "Mission", missionId, (v) => setParams({ mission: v || null }), [{ value: "", label: "Toutes les missions" }, ...missions.map((m) => ({ value: m.id, label: m.name }))])}
+                    {selectWrap("historique-statut", "Statut", result, (v) => setParams({ statut: v || null }), [
+                        { value: "", label: "Tous les statuts" },
+                        ...STATUS_FILTER_OPTIONS,
+                    ])}
+                    {selectWrap("historique-canal", "Canal", channel, (v) => setParams({ canal: v || null }), [
+                        { value: "", label: "Tous les canaux" },
+                        ...(Object.entries(CHANNEL_LABELS) as [Channel, string][]).map(([value, label]) => ({ value, label })),
+                    ])}
+                    {hasFilters && (
+                        <Button variant="ghost" size="sm" onClick={() => router.replace(pathname, { scroll: false })}>
+                            Réinitialiser les filtres
+                        </Button>
+                    )}
+                    <span className="ms-auto text-[13px] text-ink-3 tabular-nums" aria-live="polite">
+                        {isLoading && loaded === 0 ? "Chargement" : countLabel}
+                    </span>
                     <button
                         type="button"
-                        onClick={() => setDateFilterOpen((o) => !o)}
-                        aria-expanded={dateFilterOpen}
-                        aria-haspopup="dialog"
-                        className="inline-flex h-10 items-center gap-2 rounded-control border border-transparent bg-surface px-3.5 text-[14px] font-medium text-ink shadow-edge transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        onClick={() => fetchHistory()}
+                        disabled={isLoading}
+                        aria-label="Actualiser l'historique"
+                        title="Actualiser"
+                        className={cn("grid size-10 place-items-center rounded-control text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink disabled:opacity-50 active:scale-[0.96] motion-reduce:active:scale-100", FOCUS_RING)}
                     >
-                        <Calendar size={16} strokeWidth={1.75} absoluteStrokeWidth className="text-ink-3" aria-hidden />
-                        {dateRange.preset ? PRESET_LABELS[dateRange.preset] : "Plage de dates"}
-                        <ChevronDown size={16} strokeWidth={1.75} absoluteStrokeWidth className={cn("text-ink-4 transition-transform duration-200", dateFilterOpen && "rotate-180")} aria-hidden />
+                        {isLoading ? <Loader2 size={16} absoluteStrokeWidth className="animate-spin motion-reduce:animate-none" aria-hidden /> : <RefreshCw size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />}
                     </button>
-                    {dateFilterOpen && (
-                        <>
-                            <div className="fixed inset-0 z-40" aria-hidden onClick={() => setDateFilterOpen(false)} />
-                            <div className="absolute left-0 top-full z-50 mt-2 w-[min(360px,calc(100vw-2rem))]">
-                                <DateRangeFilter value={dateRange} onChange={setDateRange} onClose={() => setDateFilterOpen(false)} isOpen={true} />
-                            </div>
-                        </>
+                </div>
+                <div className="relative max-w-md">
+                    <label htmlFor="historique-recherche" className="sr-only">Rechercher dans l&apos;historique</label>
+                    <Search size={16} strokeWidth={1.75} absoluteStrokeWidth className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" aria-hidden />
+                    <input
+                        id="historique-recherche"
+                        type="search"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        placeholder="Nom, société ou note, sur toute la période choisie"
+                        className={cn(FIELD_BASE, "h-10 pl-9 pr-9 text-[14px] [&::-webkit-search-cancel-button]:hidden")}
+                    />
+                    {searchInput && (
+                        <button
+                            type="button"
+                            onClick={() => { setSearchInput(""); setParams({ q: null }); }}
+                            aria-label="Effacer la recherche"
+                            className={cn("absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-control text-ink-3 hover:bg-surface-3 hover:text-ink", FOCUS_RING)}
+                        >
+                            <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />
+                        </button>
                     )}
                 </div>
-                {selectWrap("Mission", selectedMissionId, setSelectedMissionId, [{ value: "", label: "Toutes les missions" }, ...missions.map((m) => ({ value: m.id, label: m.name }))])}
-                {selectWrap("Statut", selectedResult, setSelectedResult, [
-                    { value: "", label: "Tous les statuts" },
-                    ...STATUS_FILTER_OPTIONS,
-                ])}
-                {selectWrap("Canal", selectedChannel, setSelectedChannel, [
-                    { value: "", label: "Tous les canaux" },
-                    ...(Object.entries(CHANNEL_LABELS) as [Channel, string][]).map(([value, label]) => ({ value, label })),
-                ])}
-                <span className="ms-auto text-[13px] text-ink-3 tabular-nums">
-                    {actions.length} action{actions.length > 1 ? "s" : ""}
-                </span>
-                <button
-                    type="button"
-                    onClick={() => fetchHistory()}
-                    disabled={isLoading}
-                    aria-label="Actualiser"
-                    title="Actualiser"
-                    className="grid size-10 place-items-center rounded-control text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                >
-                    {isLoading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <RefreshCw size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />}
-                </button>
             </div>
 
-            {isLoading && actions.length === 0 ? (
-                <div className="space-y-2" aria-busy="true" aria-label="Chargement de l'historique">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                        <div key={i} className="h-14 animate-pulse rounded-panel bg-surface-2" />
-                    ))}
-                </div>
+            {isLoading && loaded === 0 ? (
+                <HistorySkeleton />
             ) : fetchError ? (
-                <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
-                    <p className="text-[16px] font-semibold text-ink">{fetchError}</p>
-                    <p className="mt-1 text-[14px] text-ink-3">Vérifiez votre connexion, puis réessayez.</p>
-                    <Button variant="secondary" onClick={() => { setFetchError(null); fetchHistory(); }} className="mt-4 gap-2">
-                        <RefreshCw className="size-4" /> Réessayer
-                    </Button>
-                </div>
-            ) : actions.length === 0 ? (
-                <div className="rounded-card border border-dashed border-line px-6 py-14 text-center">
-                    <p className="text-[18px] font-semibold text-ink">Aucune action sur cette période</p>
-                    <p className="mx-auto mt-1 max-w-[44ch] text-[14px] text-ink-3 text-pretty">Changez la période ou les filtres. Chaque appel, email et statut que vous enregistrez s&apos;ajoute ici.</p>
+                <LoadError what="votre historique" onRetry={() => fetchHistory()} retrying={isLoading} />
+            ) : loaded === 0 ? (
+                <div className="rounded-card border border-transparent bg-surface px-6 py-14 text-center shadow-edge">
+                    <p className="text-[16px] font-semibold text-ink">
+                        {q ? `Aucune action ne contient « ${q} » sur cette période` : "Aucune action sur cette période"}
+                    </p>
+                    <p className="mx-auto mt-1 max-w-[48ch] text-[14px] text-ink-3 text-pretty">
+                        Votre historique liste chaque appel, email et statut que vous enregistrez. Élargissez la période ou retirez des filtres.
+                    </p>
+                    {hasFilters && (
+                        <Button variant="secondary" className="mt-4" onClick={() => router.replace(pathname, { scroll: false })}>
+                            Réinitialiser les filtres
+                        </Button>
+                    )}
                 </div>
             ) : (
-                <HistoryJournal actions={actions} onOpen={(a) => openDrawer(a as HistoryAction)} />
+                <>
+                    <HistoryJournal actions={actions} dayCounts={dayCounts} onOpen={(a) => openDrawer(a as HistoryAction)} />
+                    {(nextCursor || loadMoreError) && (
+                        <div className="flex flex-col items-center gap-2 pt-2">
+                            <p className="text-[13px] text-ink-3 tabular-nums">{countLabel} affichées</p>
+                            {loadMoreError && (
+                                <p role="alert" className="text-[13px] font-medium text-danger-ink">
+                                    La suite de l&apos;historique n&apos;a pas pu être chargée. Réessayez.
+                                </p>
+                            )}
+                            <Button variant="secondary" onClick={loadMore} isLoading={loadingMore} disabled={loadingMore}>
+                                Charger plus
+                            </Button>
+                        </div>
+                    )}
+                </>
             )}
 
             {unifiedDrawerOpen && unifiedDrawerCompanyId && (

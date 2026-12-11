@@ -16,6 +16,8 @@ import {
     X,
 } from "@/components/icons";
 import { useBrand } from "@/lib/brand/client";
+import { ConfirmModal, useToast } from "@/components/ui";
+import { FOCUS_RING } from "@/components/ui/recipes";
 
 // ============================================
 // TYPES
@@ -214,7 +216,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                             key={provider.id}
                             onClick={() => handleProviderSelect(provider.id)}
                             className={cn(
-                                "w-full flex items-center gap-4 p-4 rounded-xl border-2 text-left transition-all",
+                                "w-full flex items-center gap-4 p-4 rounded-xl border-2 text-left transition-[border-color,background-color,box-shadow]",
                                 provider.bgColor,
                                 provider.borderColor,
                                 "hover:shadow-md"
@@ -263,7 +265,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={reachInboxForm.email}
                                 onChange={(e) => setReachInboxForm({ ...reachInboxForm, email: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="vous@example.com"
                             />
                         </div>
@@ -276,7 +278,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 type="text"
                                 value={reachInboxForm.displayName}
                                 onChange={(e) => setReachInboxForm({ ...reachInboxForm, displayName: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder={`Équipe ${brand.name}`}
                             />
                         </div>
@@ -290,7 +292,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={reachInboxForm.apiKey}
                                 onChange={(e) => setReachInboxForm({ ...reachInboxForm, apiKey: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="ri_..."
                             />
                         </div>
@@ -340,7 +342,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={imapForm.email}
                                 onChange={(e) => setImapForm({ ...imapForm, email: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="vous@example.com"
                             />
                         </div>
@@ -353,7 +355,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 type="text"
                                 value={imapForm.displayName}
                                 onChange={(e) => setImapForm({ ...imapForm, displayName: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="John Doe"
                             />
                         </div>
@@ -367,7 +369,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={imapForm.password}
                                 onChange={(e) => setImapForm({ ...imapForm, password: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="••••••••"
                             />
                         </div>
@@ -381,7 +383,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={imapForm.imapHost}
                                 onChange={(e) => setImapForm({ ...imapForm, imapHost: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="imap.example.com"
                             />
                         </div>
@@ -395,7 +397,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={imapForm.imapPort}
                                 onChange={(e) => setImapForm({ ...imapForm, imapPort: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="993"
                             />
                         </div>
@@ -409,7 +411,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={imapForm.smtpHost}
                                 onChange={(e) => setImapForm({ ...imapForm, smtpHost: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="smtp.example.com"
                             />
                         </div>
@@ -423,7 +425,7 @@ function AddMailboxView({ onCancel, onSuccess, onMailboxAdded }: AddMailboxViewP
                                 required
                                 value={imapForm.smtpPort}
                                 onChange={(e) => setImapForm({ ...imapForm, smtpPort: e.target.value })}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all text-sm"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-[border-color,background-color,box-shadow] text-sm"
                                 placeholder="587"
                             />
                         </div>
@@ -474,6 +476,19 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
     const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [syncingMailboxes, setSyncingMailboxes] = useState<Set<string>>(new Set());
+    const [deleteTarget, setDeleteTarget] = useState<Mailbox | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const toast = useToast();
+
+    // Escape closes the dialog (the confirmation handles its own Escape first).
+    useEffect(() => {
+        if (!isOpen || deleteTarget) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onClose();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [isOpen, deleteTarget, onClose]);
 
     const fetchMailboxes = async () => {
         setIsLoading(true);
@@ -522,14 +537,21 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
         }
     };
 
-    const handleDelete = async (mailboxId: string) => {
-        if (!confirm("Êtes-vous sûr de vouloir supprimer cette boîte mail ?")) return;
-
+    const handleDelete = async () => {
+        if (!deleteTarget) return;
+        const target = deleteTarget;
+        setDeleting(true);
         try {
-            await fetch(`/api/email/mailboxes/${mailboxId}`, { method: "DELETE" });
-            setMailboxes(prev => prev.filter(m => m.id !== mailboxId));
+            const res = await fetch(`/api/email/mailboxes/${target.id}`, { method: "DELETE" });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || json?.success === false) throw new Error(json?.error || `Erreur ${res.status}`);
+            setMailboxes(prev => prev.filter(m => m.id !== target.id));
+            toast.success(`Boîte ${target.email} déconnectée`);
+            setDeleteTarget(null);
         } catch (error) {
-            console.error("Delete failed:", error);
+            toast.error(`La boîte ${target.email} n'a pas été supprimée`, `${(error as Error).message}. Réessayez.`);
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -582,13 +604,13 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
             <div className="fixed inset-0 bg-black/50 z-50 backdrop-blur-sm" onClick={onClose} />
 
             {/* Dialog */}
-            <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-4xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl">
+            <div role="dialog" aria-modal="true" aria-labelledby="mailbox-manager-title" className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-4xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl">
                 <div className="flex items-center justify-between p-6 border-b border-slate-100">
-                    <h2 className="text-xl font-bold text-slate-900">
+                    <h2 id="mailbox-manager-title" className="text-xl font-bold text-slate-900">
                         Gestion des boîtes mails
                     </h2>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-                        <X className="w-5 h-5 text-slate-500" />
+                    <button type="button" onClick={onClose} aria-label="Fermer la gestion des boîtes mail" className={cn("p-2 hover:bg-slate-100 rounded-lg transition-colors active:scale-[0.96]", FOCUS_RING)}>
+                        <X className="w-5 h-5 text-slate-500" absoluteStrokeWidth aria-hidden />
                     </button>
                 </div>
 
@@ -666,7 +688,7 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                                     {mailboxes.map((mailbox) => (
                                         <div
                                             key={mailbox.id}
-                                            className="group relative bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-primary-200 hover:shadow-md transition-all"
+                                            className="group relative bg-white border border-transparent shadow-edge rounded-2xl overflow-hidden hover:shadow-edge-hover transition-shadow motion-reduce:transition-none"
                                         >
                                             {/* Status Header */}
                                             <div className="h-1.5 w-full" style={{ backgroundColor: getProviderColor(mailbox.provider) }} />
@@ -692,13 +714,16 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                                                     <div className="flex items-center gap-2">
                                                         {getSyncStatusBadge(mailbox.syncStatus)}
                                                         <button
+                                                            type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                handleDelete(mailbox.id);
+                                                                setDeleteTarget(mailbox);
                                                             }}
-                                                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
+                                                            aria-label={`Supprimer la boîte ${mailbox.email}`}
+                                                            title={`Supprimer la boîte ${mailbox.email}`}
+                                                            className={cn("p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] active:scale-[0.96]", FOCUS_RING)}
                                                         >
-                                                            <Trash2 className="w-4 h-4" />
+                                                            <Trash2 className="w-4 h-4" absoluteStrokeWidth aria-hidden />
                                                         </button>
                                                     </div>
                                                 </div>
@@ -706,11 +731,11 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                                                 <div className="grid grid-cols-3 gap-2 mb-4">
                                                     <div className="bg-slate-50 rounded-lg p-2 text-center">
                                                         <span className="block text-lg font-bold text-slate-900">{mailbox._count.threads}</span>
-                                                        <span className="text-[10px] text-slate-500 uppercase tracking-wide">Threads</span>
+                                                        <span className="text-[12px] text-slate-500">Conversations</span>
                                                     </div>
                                                     <div className="bg-slate-50 rounded-lg p-2 text-center">
                                                         <span className="block text-lg font-bold text-slate-900">{mailbox.sentToday}</span>
-                                                        <span className="text-[10px] text-slate-500 uppercase tracking-wide">Envoyés</span>
+                                                        <span className="text-[12px] text-slate-500">Envoyés aujourd&apos;hui</span>
                                                     </div>
                                                     <div className="bg-slate-50 rounded-lg p-2 text-center">
                                                         <span className={cn(
@@ -718,16 +743,16 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                                                             mailbox.healthScore > 80 ? "text-emerald-500" :
                                                                 mailbox.healthScore > 50 ? "text-amber-500" : "text-red-500"
                                                         )}>{mailbox.healthScore}%</span>
-                                                        <span className="text-[10px] text-slate-500 uppercase tracking-wide">Santé</span>
+                                                        <span className="text-[12px] text-slate-500">Santé</span>
                                                     </div>
                                                 </div>
 
                                                 {/* Health Score Bar */}
                                                 <div className="mb-3">
                                                     <div className="flex items-center justify-between mb-1">
-                                                        <span className="text-[10px] text-slate-400 uppercase tracking-wide font-medium">Santé du compte</span>
+                                                        <span className="text-[12px] text-slate-500 font-medium">Santé du compte</span>
                                                         <span className={cn(
-                                                            "text-[11px] font-bold",
+                                                            "text-[12px] font-bold tabular-nums",
                                                             mailbox.healthScore > 80 ? "text-emerald-500" :
                                                                 mailbox.healthScore > 50 ? "text-amber-500" : "text-red-500"
                                                         )}>{mailbox.healthScore}%</span>
@@ -735,7 +760,7 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                                                     <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                                         <div
                                                             className={cn(
-                                                                "h-full rounded-full transition-all duration-500",
+                                                                "h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none",
                                                                 mailbox.healthScore > 80 ? "bg-emerald-400" :
                                                                     mailbox.healthScore > 50 ? "bg-amber-400" : "bg-red-400"
                                                             )}
@@ -762,7 +787,7 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                                                         ) : (
                                                             <RefreshCw className="w-4 h-4" />
                                                         )}
-                                                        Sync
+                                                        Synchroniser
                                                     </button>
                                                     <a
                                                         href={`/manager/emails/mailboxes/${mailbox.id}`}
@@ -781,6 +806,18 @@ export function MailboxManagerDialog({ isOpen, onClose, onMailboxAdded }: Mailbo
                     )}
                 </div>
             </div>
+
+            <ConfirmModal
+                isOpen={deleteTarget !== null}
+                onClose={() => !deleting && setDeleteTarget(null)}
+                onConfirm={() => void handleDelete()}
+                title={deleteTarget ? `Supprimer la boîte ${deleteTarget.email} ?` : "Supprimer la boîte mail ?"}
+                message="Elle ne sera plus synchronisée et ne pourra plus envoyer d'emails depuis le CRM. Vous pourrez la reconnecter plus tard."
+                confirmText="Supprimer la boîte"
+                cancelText="Garder la boîte"
+                variant="danger"
+                isLoading={deleting}
+            />
         </React.Fragment>
     );
 }

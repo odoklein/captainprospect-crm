@@ -266,3 +266,31 @@ test("summary wording when ahead", () => {
     "50 / 70 appels · Objectif à ce stade : 35 · Avance : 15 appels",
   );
 });
+
+// ============================================
+// Quota source: the SDR's own quota when set, else the shared one
+// ============================================
+
+test("the pace uses the SDR's own daily quota when one is set, and says so", async () => {
+  const { computeSdrPaceFor } = await import("./server");
+  const now = new Date("2026-10-29T10:00:00.000Z"); // Thursday 11:00 Paris
+  const base = {
+    getPaceConfig: async () => ({ dailyQuota: 70, targetHours: 6 }),
+    listCallTimes: async () => [] as Date[],
+    listScheduleBlocks: async () => [],
+    alloPhoneNumber: async () => null,
+    alloCalls: async () => 0,
+  };
+  const shared = await computeSdrPaceFor("u1", now, { deps: base });
+  assert.equal(shared.quotaSource, "global");
+  assert.equal(shared.pace.dayQuota, 70);
+
+  const own = await computeSdrPaceFor("u1", now, { deps: { ...base, personalDailyQuota: async () => 40 } });
+  assert.equal(own.quotaSource, "personal");
+  assert.equal(own.pace.dayQuota, 40);
+  assert.equal(own.config.dailyQuota, 40);
+  assert.equal(own.globalDailyQuota, 70);
+
+  const unset = await computeSdrPaceFor("u1", now, { deps: { ...base, personalDailyQuota: async () => null } });
+  assert.equal(unset.quotaSource, "global");
+});

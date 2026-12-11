@@ -5,10 +5,30 @@ import { prisma } from "@/lib/prisma";
 import { filterRdvList } from "@/lib/utils/meetingFilters";
 import { loadAbsenceHistory } from "@/lib/meetings/feedbackHistory";
 import { foldReplacedRdvs, isStaleNoShow, sortHistory, staleAbsenceEntry, type RdvHistoryEntry } from "@/lib/meetings/rdvHistory";
+import { DateTime } from "luxon";
+import { APP_TIMEZONE } from "@/lib/stats/metrics";
+import { absenceState } from "@/app/sdr/meetings/_lib/absence";
+
+/** A date parameter: an ISO instant as is, a bare yyyy-MM-dd as that Paris day. */
+function parisBound(raw: string, edge: "start" | "end"): Date | null {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        const day = DateTime.fromISO(raw, { zone: APP_TIMEZONE });
+        if (!day.isValid) return null;
+        return (edge === "start" ? day.startOf("day") : day.endOf("day")).toJSDate();
+    }
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+}
 
 // ============================================
 // GET /api/sdr/meetings
 // Fetch meetings booked by the current SDR with filtering by Mission and List
+//
+// dateField=createdAt&startDate&endDate: RDV booked in that window (exact
+// instants). withUpcoming=1 adds every RDV still to come, whenever it was
+// booked, so a month view never hides tomorrow's RDV taken last month.
+// Each absence carries absenceState (app/sdr/meetings/_lib/absence.ts), the
+// same rule as GET /api/sdr/absent-rdvs.
 // ============================================
 
 export async function GET(request: NextRequest) {
@@ -49,17 +69,25 @@ export async function GET(request: NextRequest) {
             if ((createdAt.gte && isNaN(createdAt.gte.getTime())) || (createdAt.lt && isNaN(createdAt.lt.getTime()))) {
                 return NextResponse.json({ success: false, error: "Dates invalides" }, { status: 400 });
             }
-            where.createdAt = createdAt;
+            if (searchParams.get("withUpcoming") === "1") {
+                where.OR = [
+                    { createdAt },
+                    { result: "MEETING_BOOKED", callbackDate: { gte: new Date() } },
+                ];
+            } else {
+                where.createdAt = createdAt;
+            }
         } else if (startDateParam || endDateParam) {
+            // Day boundaries in Europe/Paris, not in the server's own time zone.
             const dateFilter: { gte?: Date; lte?: Date } = {};
             if (startDateParam) {
-                const from = new Date(startDateParam);
-                from.setHours(0, 0, 0, 0);
+                const from = parisBound(startDateParam, "start");
+                if (!from) return NextResponse.json({ success: false, error: "Date de début invalide." }, { status: 400 });
                 dateFilter.gte = from;
             }
             if (endDateParam) {
-                const to = new Date(endDateParam);
-                to.setHours(23, 59, 59, 999);
+                const to = parisBound(endDateParam, "end");
+                if (!to) return NextResponse.json({ success: false, error: "Date de fin invalide." }, { status: 400 });
                 dateFilter.lte = to;
             }
             where.OR = [
@@ -144,6 +172,7 @@ export async function GET(request: NextRequest) {
                             select: {
                                 id: true,
                                 name: true,
+                                isActive: true,
                                 client: {
                                     select: {
                                         id: true,
@@ -191,6 +220,28 @@ export async function GET(request: NextRequest) {
         const { visible: meetings, historyByHead } = foldReplacedRdvs(listed, successors);
         const movedHistory = await loadAbsenceHistory(meetings.map((m) => m.id));
 
+        // Absences: was anything logged on the prospect after the booking? Same
+        // check as GET /api/sdr/absent-rdvs, so the banner and the list agree.
+        const shownFeedback = (meeting: (typeof meetings)[number]) =>
+            isStaleNoShow(meeting.meetingFeedback, meeting.callbackDate) ? null : (meeting.meetingFeedback ?? null);
+        const noShows = meetings.filter((m) => shownFeedback(m)?.outcome === "NO_SHOW");
+        const newer = noShows.length
+            ? await prisma.action.findMany({
+                where: {
+                    OR: noShows.map((m) => ({
+                        ...(m.contactId ? { contactId: m.contactId } : { companyId: m.companyId, contactId: null }),
+                        createdAt: { gt: m.createdAt },
+                    })),
+                },
+                select: { contactId: true, companyId: true, createdAt: true },
+            })
+            : [];
+        const handledAfter = (m: (typeof meetings)[number]) =>
+            newer.some((a) =>
+                (m.contactId ? a.contactId === m.contactId : !a.contactId && a.companyId === m.companyId)
+                && a.createdAt > m.createdAt
+            );
+
         // Every card reads meeting.contact: a company-only RDV gets a stand-in
         // contact carrying its company (id null), instead of crashing the list.
         const contactOf = (meeting: (typeof meetings)[number]) =>
@@ -229,7 +280,16 @@ export async function GET(request: NextRequest) {
             meetingPhone: meeting.meetingPhone ?? undefined,
             confirmationStatus: meeting.confirmationStatus,
             // An old absence on a RDV since moved to a future date is no longer an absence.
-            meetingFeedback: isStaleNoShow(meeting.meetingFeedback, meeting.callbackDate) ? null : (meeting.meetingFeedback ?? null),
+            meetingFeedback: shownFeedback(meeting),
+            absenceState: absenceState({
+                outcome: shownFeedback(meeting)?.outcome,
+                recontactRequested: shownFeedback(meeting)?.recontactRequested,
+                standByAt: shownFeedback(meeting)?.standByAt,
+                outOfScopeAt: shownFeedback(meeting)?.outOfScopeAt,
+                cancelled: meeting.result === "MEETING_CANCELLED" || meeting.confirmationStatus === "CANCELLED",
+                missionActive: meeting.campaign?.mission?.isActive ?? false,
+                handledAfter: shownFeedback(meeting)?.outcome === "NO_SHOW" ? handledAfter(meeting) : false,
+            }),
             history: sortHistory([
                 ...(historyByHead.get(meeting.id) ?? []),
                 ...(isStaleNoShow(meeting.meetingFeedback, meeting.callbackDate) ? [staleAbsenceEntry(meeting)] : []),
@@ -248,6 +308,7 @@ export async function GET(request: NextRequest) {
             mission: meeting.campaign?.mission
                 ? {
                       id: meeting.campaign.mission.id,
+                      isActive: meeting.campaign.mission.isActive,
                       name: meeting.campaign.mission.name,
                       client: meeting.campaign.mission.client,
                   }
@@ -268,7 +329,7 @@ export async function GET(request: NextRequest) {
     } catch (error) {
         console.error("Error fetching SDR meetings:", error);
         return NextResponse.json(
-            { success: false, error: "Erreur serveur" },
+            { success: false, error: "Vos RDV n'ont pas pu être chargés côté serveur. Réessayez dans un instant." },
             { status: 500 }
         );
     }

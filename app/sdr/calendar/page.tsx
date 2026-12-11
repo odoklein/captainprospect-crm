@@ -11,11 +11,11 @@ import {
     Mail,
     Linkedin,
     Briefcase,
-    Loader2,
     X,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { useToast } from "@/components/ui";
+import { LoadError, LoadingState } from "@/components/ui";
+import { FOCUS_RING } from "@/components/ui/recipes";
 
 // ============================================
 // TYPES
@@ -109,18 +109,32 @@ interface MonthCell {
 
 const DAY_LABELS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 const CHANNEL_ICONS: Record<string, typeof Phone> = { CALL: Phone, EMAIL: Mail, LINKEDIN: Linkedin };
-const CHANNEL_COLORS: Record<string, string> = {
-    CALL: "bg-emerald-500",
-    EMAIL: "bg-blue-500",
-    LINKEDIN: "bg-sky-600",
+const CHANNEL_LABELS: Record<string, string> = { CALL: "Appels", EMAIL: "Emails", LINKEDIN: "LinkedIn" };
+// The channel is always written (icon + hidden label); the tint only repeats it.
+const CHANNEL_TONES: Record<string, string> = {
+    CALL: "bg-success-soft text-success-ink",
+    EMAIL: "bg-info-soft text-info-ink",
+    LINKEDIN: "bg-primary-50 text-primary-700",
 };
+const DEFAULT_TONE = "bg-surface-3 text-ink-2";
 
 // ============================================
 // UTILITY FUNCTIONS
 // ============================================
 
-function toDateString(date: Date): string {
-    return date.toISOString().slice(0, 10);
+/** Today as « YYYY-MM-DD » in Paris, where the planning is made. */
+function todayInParis(): string {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+}
+
+function currentMonthInParis(): string {
+    return todayInParis().slice(0, 7);
+}
+
+/** « YYYY-MM-DD » read as a calendar day (no time zone shift). */
+function parseDay(dateStr: string): Date {
+    const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
+    return new Date(y, m - 1, d);
 }
 
 function formatMonthLabel(month: string): string {
@@ -130,12 +144,15 @@ function formatMonthLabel(month: string): string {
 }
 
 function formatDateLabel(dateStr: string): string {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString("fr-FR", {
+    return parseDay(dateStr).toLocaleDateString("fr-FR", {
         weekday: "long",
         day: "numeric",
         month: "long",
     });
+}
+
+function slotCount(n: number): string {
+    return n === 1 ? "1 créneau" : `${n} créneaux`;
 }
 
 // ============================================
@@ -144,14 +161,11 @@ function formatDateLabel(dateStr: string): string {
 
 export default function SdrCalendarPage() {
     const { data: session } = useSession();
-    const { error: showError } = useToast();
 
-    const [month, setMonth] = useState(() => {
-        const d = new Date();
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    });
+    const [month, setMonth] = useState(currentMonthInParis);
     const [data, setData] = useState<MonthlyData | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
     const fetchMonthly = useCallback(async () => {
@@ -159,18 +173,19 @@ export default function SdrCalendarPage() {
         setLoading(true);
         try {
             const res = await fetch(`/api/planning/me?month=${month}`);
-            const json = await res.json();
-            if (json.success) {
+            const json = await res.json().catch(() => null);
+            if (res.ok && json?.success) {
                 setData(json.data);
+                setLoadFailed(false);
             } else {
-                showError("Erreur", json.error || "Impossible de charger le calendrier");
+                setLoadFailed(true);
             }
         } catch {
-            showError("Erreur", "Impossible de charger le calendrier");
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
-    }, [month, session?.user?.id, showError]);
+    }, [month, session?.user?.id]);
 
     useEffect(() => {
         void fetchMonthly();
@@ -180,8 +195,11 @@ export default function SdrCalendarPage() {
         setSelectedDate(null);
     }, [month]);
 
+    // Data of another month must never be drawn under this month's title.
+    const monthData = data && data.month === month ? data : null;
+
     const calendarGrid = useMemo(() => {
-        if (!data) return [];
+        if (!monthData) return [];
         const [year, mon] = month.split("-").map(Number);
         let startDow = new Date(year, mon - 1, 1).getDay() - 1;
         if (startDow < 0) startDow = 6;
@@ -200,9 +218,8 @@ export default function SdrCalendarPage() {
             });
         }
 
-        const today = new Date();
-        const todayStr = toDateString(today);
-        for (let d = 1; d <= data.daysInMonth; d++) {
+        const todayStr = todayInParis();
+        for (let d = 1; d <= monthData.daysInMonth; d++) {
             const dateStr = `${year}-${String(mon).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
             cells.push({ date: dateStr, day: d, isToday: dateStr === todayStr, isCurrentMonth: true });
         }
@@ -222,7 +239,7 @@ export default function SdrCalendarPage() {
         }
 
         return cells;
-    }, [data, month]);
+    }, [monthData, month]);
 
     const weeks = useMemo(() => {
         const result: MonthCell[][] = [];
@@ -233,13 +250,23 @@ export default function SdrCalendarPage() {
     }, [calendarGrid]);
 
     const selectedBlocks = useMemo(() => {
-        if (!selectedDate || !data) return [];
-        return data.blocksByDate[selectedDate] ?? [];
-    }, [selectedDate, data]);
+        if (!selectedDate || !monthData) return [];
+        return monthData.blocksByDate[selectedDate] ?? [];
+    }, [selectedDate, monthData]);
 
-    const capacity = data?.sdr.capacities[0];
-    const totalAllocated = data?.sdr.allocations.reduce((s, a) => s + a.allocatedDays, 0) ?? 0;
-    const totalScheduled = data?.blocks.length ?? 0;
+    /** The next day of this month that has a slot, for the empty day panel. */
+    const nextPlannedDate = useMemo(() => {
+        if (!selectedDate || !monthData) return null;
+        return (
+            Object.keys(monthData.blocksByDate)
+                .filter((d) => d > selectedDate && (monthData.blocksByDate[d]?.length ?? 0) > 0)
+                .sort()[0] ?? null
+        );
+    }, [selectedDate, monthData]);
+
+    const capacity = monthData?.sdr.capacities[0];
+    const totalAllocated = monthData?.sdr.allocations.reduce((s, a) => s + a.allocatedDays, 0) ?? 0;
+    const totalScheduled = monthData?.blocks.length ?? 0;
 
     function prevMonth() {
         const [year, mon] = month.split("-").map(Number);
@@ -254,176 +281,182 @@ export default function SdrCalendarPage() {
     }
 
     function goToToday() {
-        const now = new Date();
-        setMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+        setMonth(currentMonthInParis());
     }
 
-    if (loading && !data) {
-        return (
-            <div className="flex items-center justify-center h-[calc(100vh-120px)]">
-                <Loader2 className="w-8 h-8 text-primary-500 animate-spin" />
-            </div>
-        );
-    }
+    const iconButton = cn(
+        "inline-flex size-9 items-center justify-center rounded-control text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink active:scale-[0.96] motion-reduce:active:scale-100",
+        FOCUS_RING,
+    );
 
     return (
-        <div className="flex flex-col h-[calc(100vh-64px)]">
+        // Natural flow inside the shell's content area: no viewport arithmetic,
+        // the page scrolls with the rest of the shell.
+        <div className="flex flex-col gap-4">
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-white">
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1">
-                        <button
-                            onClick={prevMonth}
-                            className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
-                        >
-                            <ChevronLeft className="w-5 h-5" />
-                        </button>
-                        <h1 className="text-lg font-bold text-slate-800 capitalize min-w-[180px] text-center">
-                            {formatMonthLabel(month)}
-                        </h1>
-                        <button
-                            onClick={nextMonth}
-                            className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
-                        >
-                            <ChevronRight className="w-5 h-5" />
-                        </button>
-                    </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-transparent bg-surface px-4 py-3 shadow-edge">
+                <div className="flex items-center gap-2">
+                    <button type="button" onClick={prevMonth} aria-label="Mois précédent" className={iconButton}>
+                        <ChevronLeft className="size-5" absoluteStrokeWidth aria-hidden />
+                    </button>
+                    <h1 className="min-w-[160px] text-center text-[20px] font-semibold capitalize text-ink" aria-live="polite">
+                        {formatMonthLabel(month)}
+                    </h1>
+                    <button type="button" onClick={nextMonth} aria-label="Mois suivant" className={iconButton}>
+                        <ChevronRight className="size-5" absoluteStrokeWidth aria-hidden />
+                    </button>
                     <button
+                        type="button"
                         onClick={goToToday}
-                        className="ml-2 px-3 py-1.5 text-sm font-medium text-primary-600 bg-primary-50 hover:bg-primary-100 rounded-lg transition-colors"
+                        className={cn(
+                            "ml-1 rounded-control bg-primary-50 px-3 py-1.5 text-[14px] font-medium text-primary-700 transition-colors duration-150 hover:bg-primary-100 active:scale-[0.96] motion-reduce:active:scale-100",
+                            FOCUS_RING,
+                        )}
                     >
                         Aujourd&apos;hui
                     </button>
                 </div>
 
-                <div className="flex items-center gap-6">
-                    {/* Stats */}
-                    <div className="flex items-center gap-4 text-sm">
+                {monthData && (
+                    <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px]">
                         {capacity && (
-                            <div className="flex items-center gap-2">
-                                <span className="text-slate-500">Disponibilité:</span>
-                                <span className="font-semibold text-slate-700">
-                                    {capacity.effectiveAvailableDays}j
-                                </span>
+                            <div className="flex items-center gap-1.5">
+                                <dt className="text-ink-3">Jours disponibles</dt>
+                                <dd className="font-semibold tabular-nums text-ink">{capacity.effectiveAvailableDays}</dd>
                             </div>
                         )}
-                        <div className="flex items-center gap-2">
-                            <span className="text-slate-500">Alloué:</span>
-                            <span className="font-semibold text-primary-600">{totalAllocated}j</span>
+                        <div className="flex items-center gap-1.5">
+                            <dt className="text-ink-3">Jours alloués</dt>
+                            <dd className="font-semibold tabular-nums text-ink">{totalAllocated}</dd>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="text-slate-500">Planifié:</span>
-                            <span className="font-semibold text-emerald-600">{totalScheduled} créneaux</span>
+                        <div className="flex items-center gap-1.5">
+                            <dt className="text-ink-3">Créneaux planifiés</dt>
+                            <dd className="font-semibold tabular-nums text-ink">{totalScheduled}</dd>
                         </div>
-                    </div>
-                </div>
+                    </dl>
+                )}
             </div>
 
-            {/* Calendar Grid */}
-            <div className="flex-1 overflow-hidden flex">
-                <div className="flex-1 flex flex-col min-w-0">
-                    {/* Day Headers */}
-                    <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50/80 flex-shrink-0">
-                        {DAY_LABELS.map((label, index) => (
-                            <div
-                                key={label}
-                                className={cn(
-                                    "text-center text-xs font-semibold uppercase tracking-wider py-3",
-                                    index >= 5 ? "text-slate-400" : "text-slate-600"
-                                )}
-                            >
-                                {label}
-                            </div>
-                        ))}
-                    </div>
+            {loadFailed && !loading ? (
+                <LoadError what={`votre calendrier de ${formatMonthLabel(month)}`} onRetry={() => void fetchMonthly()} retrying={loading} />
+            ) : !monthData ? (
+                <LoadingState message="Chargement du calendrier" />
+            ) : (
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+                    {/* Calendar grid */}
+                    <div
+                        className={cn(
+                            "min-w-0 flex-1 overflow-hidden rounded-card border border-transparent bg-surface shadow-edge",
+                            loading && "opacity-60",
+                        )}
+                        aria-busy={loading || undefined}
+                    >
+                        <div className="grid grid-cols-7 border-b border-line-subtle bg-surface-2">
+                            {DAY_LABELS.map((label, index) => (
+                                <div
+                                    key={label}
+                                    className={cn(
+                                        "py-2.5 text-center text-[12px] font-semibold",
+                                        index >= 5 ? "text-ink-3" : "text-ink-2",
+                                    )}
+                                >
+                                    <span className="hidden xl:inline">{label}</span>
+                                    <span className="xl:hidden" aria-hidden>{label.slice(0, 3)}</span>
+                                    <span className="sr-only xl:hidden">{label}</span>
+                                </div>
+                            ))}
+                        </div>
 
-                    {/* Calendar Cells */}
-                    <div className="flex-1 overflow-y-auto">
-                        <div
-                            className="grid h-full"
-                            style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(100px, 1fr))` }}
-                        >
+                        <div>
                             {weeks.map((week, weekIndex) => (
-                                <div key={weekIndex} className="grid grid-cols-7 border-b border-slate-100">
+                                <div key={weekIndex} className="grid grid-cols-7 border-b border-line-subtle last:border-b-0">
                                     {week.map((cell, cellIndex) => {
-                                        const dateBlocks = data?.blocksByDate[cell.date] ?? [];
+                                        const dateBlocks = monthData.blocksByDate[cell.date] ?? [];
                                         const isWeekend = cellIndex >= 5;
-                                        const hasAbsence = data?.sdr.absences.some(
-                                            (a) =>
-                                                cell.date >= a.startDate.slice(0, 10) &&
-                                                cell.date <= a.endDate.slice(0, 10)
+                                        const hasAbsence = monthData.sdr.absences.some(
+                                            (a) => cell.date >= a.startDate.slice(0, 10) && cell.date <= a.endDate.slice(0, 10),
                                         );
+
+                                        if (!cell.isCurrentMonth) {
+                                            return (
+                                                <div
+                                                    key={cell.date}
+                                                    aria-hidden
+                                                    className="min-h-[96px] border-r border-line-subtle bg-surface-2 px-2 py-2 last:border-r-0"
+                                                >
+                                                    <span className="text-[13px] text-ink-4">{cell.day}</span>
+                                                </div>
+                                            );
+                                        }
+
+                                        const selected = selectedDate === cell.date;
+                                        const label = [
+                                            formatDateLabel(cell.date),
+                                            cell.isToday ? "aujourd'hui" : null,
+                                            dateBlocks.length > 0 ? slotCount(dateBlocks.length) : "aucun créneau",
+                                            hasAbsence ? "absence" : null,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(", ");
 
                                         return (
                                             <button
                                                 key={cell.date}
                                                 type="button"
-                                                onClick={() =>
-                                                    cell.isCurrentMonth && setSelectedDate(cell.date)
-                                                }
+                                                aria-pressed={selected}
+                                                aria-label={label}
+                                                onClick={() => setSelectedDate(selected ? null : cell.date)}
                                                 className={cn(
-                                                    "relative text-left px-3 py-2 border-r border-slate-100 last:border-r-0 transition-colors",
-                                                    cell.isCurrentMonth
-                                                        ? "bg-white hover:bg-slate-50/80"
-                                                        : "bg-slate-50/30",
-                                                    isWeekend && cell.isCurrentMonth && "bg-slate-50/40",
-                                                    selectedDate === cell.date &&
-                                                        cell.isCurrentMonth &&
-                                                        "ring-2 ring-primary-500 ring-inset",
-                                                    hasAbsence && "bg-amber-50/50"
+                                                    "relative min-h-[96px] min-w-0 border-r border-line-subtle px-2 py-2 text-left transition-colors duration-150 last:border-r-0 hover:bg-surface-2",
+                                                    FOCUS_RING,
+                                                    "focus-visible:ring-inset focus-visible:ring-offset-0",
+                                                    isWeekend ? "bg-surface-2/60" : "bg-surface",
+                                                    hasAbsence && "bg-warning-soft/60",
+                                                    selected && "bg-primary-50 ring-2 ring-inset ring-primary-500",
                                                 )}
                                             >
-                                                {/* Day Number */}
-                                                <div className="flex items-center justify-between mb-2">
+                                                <div className="mb-1.5 flex items-center justify-between gap-1">
                                                     <span
                                                         className={cn(
-                                                            "text-sm font-semibold w-7 h-7 flex items-center justify-center rounded-full",
-                                                            cell.isToday && "bg-primary-600 text-white shadow-sm",
-                                                            !cell.isToday && cell.isCurrentMonth && "text-slate-700",
-                                                            !cell.isToday &&
-                                                                !cell.isCurrentMonth &&
-                                                                "text-slate-300"
+                                                            "flex size-7 items-center justify-center rounded-full text-[13px] font-semibold tabular-nums",
+                                                            cell.isToday ? "bg-primary text-primary-fg" : "text-ink-2",
                                                         )}
                                                     >
                                                         {cell.day}
                                                     </span>
-
-                                                    {dateBlocks.length > 0 && (
-                                                        <span className="text-[10px] font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-full">
-                                                            {dateBlocks.length}
-                                                        </span>
-                                                    )}
-
-                                                    {hasAbsence && (
-                                                        <span className="text-[10px] font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded-full ml-1">
-                                                            Abs
-                                                        </span>
-                                                    )}
+                                                    <span className="flex items-center gap-1" aria-hidden>
+                                                        {hasAbsence && (
+                                                            <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-[12px] font-medium text-warning-ink">
+                                                                Absent
+                                                            </span>
+                                                        )}
+                                                        {dateBlocks.length > 0 && (
+                                                            <span className="rounded-full bg-primary-50 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-primary-700">
+                                                                {dateBlocks.length}
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                 </div>
 
-                                                {/* Mission Indicators */}
-                                                <div className="space-y-1">
-                                                    {dateBlocks.slice(0, 3).map((block, idx) => {
+                                                <div className="space-y-1" aria-hidden>
+                                                    {dateBlocks.slice(0, 3).map((block) => {
                                                         const Icon = CHANNEL_ICONS[block.mission.channel] ?? Briefcase;
-                                                        const color = CHANNEL_COLORS[block.mission.channel] ?? "bg-slate-400";
                                                         return (
                                                             <div
-                                                                key={idx}
+                                                                key={block.id}
                                                                 className={cn(
-                                                                    "flex items-center gap-1.5 px-2 py-1 rounded-md text-white text-xs",
-                                                                    color
+                                                                    "flex items-center gap-1 rounded-control px-1.5 py-0.5 text-[12px]",
+                                                                    CHANNEL_TONES[block.mission.channel] ?? DEFAULT_TONE,
                                                                 )}
                                                             >
-                                                                <Icon className="w-3 h-3" />
-                                                                <span className="truncate">
-                                                                    {block.mission.client.name}
-                                                                </span>
+                                                                <Icon className="size-3 shrink-0" absoluteStrokeWidth />
+                                                                <span className="truncate">{block.mission.client.name}</span>
                                                             </div>
                                                         );
                                                     })}
                                                     {dateBlocks.length > 3 && (
-                                                        <div className="text-xs text-slate-500 text-center py-0.5">
-                                                            +{dateBlocks.length - 3} autres
+                                                        <div className="py-0.5 text-center text-[12px] text-ink-3 tabular-nums">
+                                                            {dateBlocks.length - 3 === 1 ? "1 autre" : `${dateBlocks.length - 3} autres`}
                                                         </div>
                                                     )}
                                                 </div>
@@ -434,94 +467,105 @@ export default function SdrCalendarPage() {
                             ))}
                         </div>
                     </div>
-                </div>
 
-                {/* Day Detail Sidebar */}
-                {selectedDate && (
-                    <div className="w-[360px] border-l border-slate-200 bg-white flex flex-col">
-                        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-                            <div>
-                                <h3 className="font-semibold text-slate-800 capitalize">
-                                    {formatDateLabel(selectedDate)}
-                                </h3>
-                                <p className="text-sm text-slate-500">
-                                    {selectedBlocks.length} créneau{selectedBlocks.length !== 1 ? "x" : ""}
-                                </p>
-                            </div>
-                            <button
-                                onClick={() => setSelectedDate(null)}
-                                className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition-colors"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                            {selectedBlocks.length === 0 ? (
-                                <div className="text-center py-8 text-slate-400">
-                                    <CalendarDays className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                                    <p>Aucun créneau planifié</p>
+                    {/* Day detail: beside the grid on wide screens (and shrinking with it), below it otherwise. */}
+                    {selectedDate && (
+                        <section
+                            aria-labelledby="sdr-calendar-day-title"
+                            className="flex w-full min-w-0 flex-col rounded-card border border-transparent bg-surface shadow-edge lg:w-auto lg:min-w-[260px] lg:flex-[0_1_360px]"
+                        >
+                            <div className="flex items-center justify-between gap-2 border-b border-line-subtle px-4 py-3">
+                                <div className="min-w-0">
+                                    <h2 id="sdr-calendar-day-title" className="text-[16px] font-semibold capitalize text-ink">
+                                        {formatDateLabel(selectedDate)}
+                                    </h2>
+                                    <p className="text-[13px] tabular-nums text-ink-3">
+                                        {selectedBlocks.length === 0 ? "Aucun créneau" : slotCount(selectedBlocks.length)}
+                                    </p>
                                 </div>
-                            ) : (
-                                selectedBlocks.map((block) => {
-                                    const Icon = CHANNEL_ICONS[block.mission.channel] ?? Briefcase;
-                                    const color = CHANNEL_COLORS[block.mission.channel] ?? "bg-slate-400";
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedDate(null)}
+                                    aria-label="Fermer le détail du jour"
+                                    className={iconButton}
+                                >
+                                    <X className="size-5" absoluteStrokeWidth aria-hidden />
+                                </button>
+                            </div>
 
-                                    return (
-                                        <div
-                                            key={block.id}
-                                            className="border border-slate-200 rounded-xl p-4 hover:border-primary-300 transition-colors"
-                                        >
-                                            <div className="flex items-start gap-3">
-                                                <div
-                                                    className={cn(
-                                                        "w-10 h-10 rounded-lg flex items-center justify-center text-white shrink-0",
-                                                        color
-                                                    )}
-                                                >
-                                                    <Icon className="w-5 h-5" />
+                            <div className="space-y-3 p-4">
+                                {selectedBlocks.length === 0 ? (
+                                    <div className="py-6 text-center">
+                                        <CalendarDays className="mx-auto mb-3 size-10 text-ink-4" absoluteStrokeWidth aria-hidden />
+                                        <p className="text-[14px] font-medium text-ink-2">Aucun créneau ce jour</p>
+                                        <p className="mx-auto mt-1 max-w-[32ch] text-[13px] text-ink-3">
+                                            Votre manager pose vos créneaux de mission dans le planning.
+                                        </p>
+                                        {nextPlannedDate && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedDate(nextPlannedDate)}
+                                                className={cn(
+                                                    "mt-4 rounded-control border border-transparent bg-surface-2 px-3 py-1.5 text-[13px] font-medium text-ink shadow-edge transition-colors duration-150 hover:bg-surface-3 active:scale-[0.96] motion-reduce:active:scale-100",
+                                                    FOCUS_RING,
+                                                )}
+                                            >
+                                                Voir le prochain jour planifié, {formatDateLabel(nextPlannedDate)}
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
+                                    selectedBlocks.map((block) => {
+                                        const Icon = CHANNEL_ICONS[block.mission.channel] ?? Briefcase;
+                                        return (
+                                            <article key={block.id} className="rounded-panel bg-surface-2 p-3">
+                                                <div className="flex items-start gap-3">
+                                                    <div
+                                                        className={cn(
+                                                            "flex size-9 shrink-0 items-center justify-center rounded-control",
+                                                            CHANNEL_TONES[block.mission.channel] ?? DEFAULT_TONE,
+                                                        )}
+                                                    >
+                                                        <Icon className="size-4" absoluteStrokeWidth aria-hidden />
+                                                    </div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <h3 className="truncate text-[14px] font-semibold text-ink" title={block.mission.name}>
+                                                            {block.mission.name}
+                                                        </h3>
+                                                        <p className="truncate text-[13px] text-ink-3" title={block.mission.client.name}>
+                                                            {block.mission.client.name}
+                                                            {CHANNEL_LABELS[block.mission.channel] && `. ${CHANNEL_LABELS[block.mission.channel]}`}
+                                                        </p>
+                                                    </div>
                                                 </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <h4 className="font-semibold text-slate-800 truncate">
-                                                        {block.mission.name}
-                                                    </h4>
-                                                    <p className="text-sm text-slate-500 truncate">
-                                                        {block.mission.client.name}
-                                                    </p>
-                                                </div>
-                                            </div>
 
-                                            <div className="mt-3 flex items-center gap-4 text-sm text-slate-600">
-                                                <div className="flex items-center gap-1.5">
-                                                    <Clock className="w-4 h-4 text-slate-400" />
-                                                    <span>
-                                                        {block.startTime.slice(0, 5)} -{" "}
-                                                        {block.endTime.slice(0, 5)}
+                                                <div className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-2">
+                                                    <Clock className="size-4 text-ink-3" absoluteStrokeWidth aria-hidden />
+                                                    <span className="tabular-nums">
+                                                        De {block.startTime.slice(0, 5)} à {block.endTime.slice(0, 5)}
                                                     </span>
                                                 </div>
-                                            </div>
 
-                                            {block.notes && (
-                                                <p className="mt-2 text-sm text-slate-500 bg-slate-50 p-2 rounded-lg">
-                                                    {block.notes}
-                                                </p>
-                                            )}
+                                                {block.notes && (
+                                                    <p className="mt-2 whitespace-pre-wrap break-words rounded-control bg-surface p-2 text-[13px] text-ink-2">
+                                                        {block.notes}
+                                                    </p>
+                                                )}
 
-                                            {block.suggestionStatus === "SUGGESTED" && (
-                                                <div className="mt-3 flex items-center gap-2 text-sm">
-                                                    <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded-md font-medium">
+                                                {block.suggestionStatus === "SUGGESTED" && (
+                                                    <span className="mt-2 inline-block rounded-chip bg-warning-soft px-2 py-0.5 text-[12px] font-medium text-warning-ink">
                                                         Suggéré
                                                     </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-                    </div>
-                )}
-            </div>
+                                                )}
+                                            </article>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </section>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

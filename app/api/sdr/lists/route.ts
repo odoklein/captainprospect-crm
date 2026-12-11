@@ -1,4 +1,4 @@
-import { codesOfStatus, WRONG_PERSON_CODE } from "@/lib/statuses/catalog";
+import { CALL_STATUSES, codesOfStatus, WRONG_PERSON_CODE } from "@/lib/statuses/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { Prisma } from "@prisma/client";
@@ -8,8 +8,43 @@ import { getSdrMissionScope, missionRunningTodayWhere } from "@/lib/sdr-today-mi
 
 // ============================================
 // GET /api/sdr/lists
-// Fetch active lists available for SDR action views
+// Active lists available for the calling screens (SDR, BD, booker, manager).
+//
+// Scope, same rule as the queue and the callbacks:
+//   SDR      → missions of today's planning (getSdrMissionScope)
+//   BD       → missions they are assigned to (SDRAssignment)
+//   BOOKER   → every running mission
+//   MANAGER  → every running mission
+// Any other role is refused.
+//
+// Figures per list (whole team, since the list was created):
+//   prospects = contacts of the list, plus companies of the list without a contact
+//   treated   = prospects with at least one action on the list's mission
+//   remaining = prospects whose last action on the mission is not a final result
+//   progress  = treated / prospects, in percent (never above 100)
 // ============================================
+
+const ALLOWED_ROLES = new Set(["SDR", "BUSINESS_DEVELOPER", "BOOKER", "MANAGER"]);
+
+/** Mission ids the caller may see, or null when every running mission is allowed. */
+async function missionScopeOf(userId: string, role: string): Promise<string[] | null> {
+    if (role === "SDR") return getSdrMissionScope(userId, role);
+    if (role === "BUSINESS_DEVELOPER") {
+        const assignments = await prisma.sDRAssignment.findMany({
+            where: { sdrId: userId },
+            select: { missionId: true },
+        });
+        return [...new Set(assignments.map((a) => a.missionId))];
+    }
+    return null;
+}
+
+/** Results after which a prospect is not worked again on the mission. */
+const FINAL_RESULTS = [
+    ...CALL_STATUSES.filter((s) => s.group === "close").flatMap((s) => codesOfStatus(s.code)),
+    ...codesOfStatus("MEETING_BOOKED"),
+    ...codesOfStatus(WRONG_PERSON_CODE),
+];
 
 export async function GET(request: NextRequest) {
     try {
@@ -22,29 +57,35 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        const { searchParams } = new URL(request.url);
-        const missionId = searchParams.get("missionId");
-        const role = (session.user as { role?: string }).role;
-
-        // SDRs are limited to missions in today's planning (ScheduleBlock), unless they
-        // hold the « changer de mission sans planning » permission (getSdrMissionScope).
-        let todayMissionIds: string[] | null = null;
-        if (role === "SDR") {
-            todayMissionIds = await getSdrMissionScope(session.user.id);
-            if (todayMissionIds.length === 0 || (missionId && !todayMissionIds.includes(missionId))) {
-                return NextResponse.json({ success: true, data: [] });
-            }
+        const role = (session.user as { role?: string }).role ?? "";
+        if (!ALLOWED_ROLES.has(role)) {
+            return NextResponse.json(
+                { success: false, error: "Accès non autorisé" },
+                { status: 403 }
+            );
         }
 
-        // Fetch lists from active mission window (same scope as mission dropdown)
+        const { searchParams } = new URL(request.url);
+        const missionId = searchParams.get("missionId");
+
+        const scope = await missionScopeOf(session.user.id, role);
+        if (scope !== null && (scope.length === 0 || (missionId && !scope.includes(missionId)))) {
+            return NextResponse.json({ success: true, data: [] });
+        }
+
+        // Both conditions on the mission id must hold: the requested mission AND the scope.
+        const missionIdFilters: Prisma.MissionWhereInput[] = [
+            ...(missionId ? [{ id: missionId }] : []),
+            ...(scope !== null ? [{ id: { in: scope } }] : []),
+        ];
+
         const lists = await prisma.list.findMany({
             where: {
                 isActive: true,
                 mission: {
                     isActive: true,
                     ...missionRunningTodayWhere(),
-                    ...(missionId ? { id: missionId } : {}),
-                    ...(todayMissionIds ? { id: { in: todayMissionIds } } : {}),
+                    ...(missionIdFilters.length > 0 ? { AND: missionIdFilters } : {}),
                 },
             },
             include: {
@@ -80,14 +121,8 @@ export async function GET(request: NextRequest) {
 
         const listIds = lists.map((list) => list.id);
 
-        // Terminal results: contacts that were confirmed dead and should not count as "in progress"
-        // (the « À clore » statuses, plus the wrong person, who is not called again).
-        const TERMINAL_RESULTS = [
-            ...['REFUS', 'REFUS_CATEGORIQUE', 'HORS_CIBLE', 'NUMERO_KO'].flatMap(codesOfStatus),
-            WRONG_PERSON_CODE, 'MAUVAIS_INTERLOCUTEUR',
-        ];
-
-        const [statusRows, contactedRows, terminalRows] = await Promise.all([
+        const [statusRows, progressRows] = await Promise.all([
+            // Data quality of the contacts (actionable / partial / incomplete).
             prisma.$queryRaw<Array<{ listId: string; status: string; count: bigint }>>`
                 SELECT
                     co."listId" AS "listId",
@@ -98,39 +133,51 @@ export async function GET(request: NextRequest) {
                 WHERE co."listId" IN (${Prisma.join(listIds)})
                 GROUP BY co."listId", c.status
             `,
-            // "Contacted" = contacts with at least one action that is NOT a terminal dead-end
-            prisma.$queryRaw<Array<{ listId: string; count: bigint }>>`
+            // One row per prospect (a contact, or a company without contact), with the
+            // last action on the list's mission: contact actions for a contact,
+            // company actions for a company without contact.
+            prisma.$queryRaw<Array<{ listId: string; total: bigint; treated: bigint; remaining: bigint }>>`
+                WITH prospects AS (
+                    SELECT
+                        co."listId" AS "listId",
+                        l."missionId" AS "missionId",
+                        co.id AS "companyId",
+                        c.id AS "contactId"
+                    FROM "Company" co
+                    INNER JOIN "List" l ON l.id = co."listId"
+                    LEFT JOIN "Contact" c ON c."companyId" = co.id
+                    WHERE co."listId" IN (${Prisma.join(listIds)})
+                )
                 SELECT
-                    co."listId" AS "listId",
-                    COUNT(DISTINCT c.id)::bigint AS count
-                FROM "Contact" c
-                INNER JOIN "Company" co ON c."companyId" = co.id
-                WHERE co."listId" IN (${Prisma.join(listIds)})
-                  AND EXISTS (
-                    SELECT 1
+                    p."listId" AS "listId",
+                    COUNT(*)::bigint AS total,
+                    COUNT(*) FILTER (WHERE COALESCE(lc.result, lk.result) IS NOT NULL)::bigint AS treated,
+                    COUNT(*) FILTER (
+                        WHERE COALESCE(lc.result, lk.result) IS NULL
+                           OR COALESCE(lc.result, lk.result) NOT IN (${Prisma.join(FINAL_RESULTS)})
+                    )::bigint AS remaining
+                FROM prospects p
+                LEFT JOIN LATERAL (
+                    SELECT a.result::text AS result
                     FROM "Action" a
-                    WHERE a."contactId" = c.id
-                      AND a.result::text NOT IN (${Prisma.join(TERMINAL_RESULTS)})
-                  )
-                GROUP BY co."listId"
-            `,
-            // Terminal = contacts whose LAST action is a confirmed dead-end (excluded from progress denominator)
-            prisma.$queryRaw<Array<{ listId: string; count: bigint }>>`
-                SELECT
-                    co."listId" AS "listId",
-                    COUNT(DISTINCT c.id)::bigint AS count
-                FROM "Contact" c
-                INNER JOIN "Company" co ON c."companyId" = co.id
-                WHERE co."listId" IN (${Prisma.join(listIds)})
-                  AND EXISTS (
-                    SELECT 1 FROM "Action" a
-                    WHERE a."contactId" = c.id
-                      AND a.result::text IN (${Prisma.join(TERMINAL_RESULTS)})
-                      AND a."createdAt" = (
-                          SELECT MAX(a2."createdAt") FROM "Action" a2 WHERE a2."contactId" = c.id
-                      )
-                  )
-                GROUP BY co."listId"
+                    INNER JOIN "Campaign" ca ON ca.id = a."campaignId"
+                    WHERE p."contactId" IS NOT NULL
+                      AND a."contactId" = p."contactId"
+                      AND ca."missionId" = p."missionId"
+                    ORDER BY a."createdAt" DESC
+                    LIMIT 1
+                ) lc ON true
+                LEFT JOIN LATERAL (
+                    SELECT a.result::text AS result
+                    FROM "Action" a
+                    INNER JOIN "Campaign" ca ON ca.id = a."campaignId"
+                    WHERE p."contactId" IS NULL
+                      AND a."companyId" = p."companyId"
+                      AND ca."missionId" = p."missionId"
+                    ORDER BY a."createdAt" DESC
+                    LIMIT 1
+                ) lk ON true
+                GROUP BY p."listId"
             `,
         ]);
 
@@ -153,8 +200,12 @@ export async function GET(request: NextRequest) {
             completenessByList.set(row.listId, entry);
         }
 
-        const contactedByList = new Map(contactedRows.map((row) => [row.listId, Number(row.count)]));
-        const terminalByList = new Map(terminalRows.map((row) => [row.listId, Number(row.count)]));
+        const progressByList = new Map(
+            progressRows.map((row) => [
+                row.listId,
+                { total: Number(row.total), treated: Number(row.treated), remaining: Number(row.remaining) },
+            ])
+        );
 
         const listsWithStats = lists.map((list) => {
             const stats = completenessByList.get(list.id) ?? {
@@ -163,10 +214,7 @@ export async function GET(request: NextRequest) {
                 partial: 0,
                 incomplete: 0,
             };
-            const contactedCount = contactedByList.get(list.id) ?? 0;
-            const terminalCount = terminalByList.get(list.id) ?? 0;
-            // Exclude confirmed-dead contacts from the denominator so progress reflects real work
-            const activeTotal = stats.total - terminalCount;
+            const p = progressByList.get(list.id) ?? { total: 0, treated: 0, remaining: 0 };
 
             return {
                 id: list.id,
@@ -176,17 +224,17 @@ export async function GET(request: NextRequest) {
                 mission: list.mission,
                 companiesCount: list._count.companies,
                 contactsCount: stats.total,
-                contactedCount,
-                terminalCount,
+                prospectsCount: p.total,
+                treatedCount: p.treated,
+                remainingCount: p.remaining,
+                /** @deprecated same figure as treatedCount, kept for older screens. */
+                contactedCount: p.treated,
                 completeness: {
                     actionable: stats.actionable,
                     partial: stats.partial,
                     incomplete: stats.incomplete,
                 },
-                // Progress = meaningful contacts worked / contacts that are not confirmed dead
-                progress: activeTotal > 0
-                    ? Math.min(100, Math.round((contactedCount / activeTotal) * 100))
-                    : stats.total > 0 ? 100 : 0,
+                progress: p.total > 0 ? Math.min(100, Math.round((p.treated / p.total) * 100)) : 0,
                 createdAt: list.createdAt,
             };
         });

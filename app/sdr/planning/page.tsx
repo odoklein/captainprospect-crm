@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Card, Button } from "@/components/ui";
+import { ButtonLink, LoadingState } from "@/components/ui";
 import { ShieldX } from "@/components/icons";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import { PlanningBoard } from "@/app/manager/planning/board/PlanningBoard";
@@ -19,43 +18,30 @@ export default function SdrPlanningPage() {
         }
     }, [hasPermission, isLoading, router]);
 
+    // The page sits inside the shell's content area: it takes the room it needs,
+    // never a full viewport of its own.
     if (isLoading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-surface-2">
-                <div className="flex flex-col items-center gap-3">
-                    <div className="cp-spinner" />
-                    <p className="text-sm text-slate-400 font-medium">Chargement...</p>
-                </div>
-            </div>
-        );
+        return <LoadingState message="Chargement du planning" />;
     }
 
     if (!hasPermission("pages.planning")) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-                <Card
-                    variant="glass"
-                    className="max-w-md w-full text-center shadow-sm"
-                >
-                    <div className="w-16 h-16 rounded-2xl bg-red-50 mx-auto mb-6 flex items-center justify-center">
-                        <ShieldX className="w-8 h-8 text-red-500" />
+            <div className="flex justify-center py-12">
+                <div className="w-full max-w-md rounded-card border border-transparent bg-surface p-8 text-center shadow-edge">
+                    <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-panel bg-danger-soft">
+                        <ShieldX className="size-8 text-danger-ink" absoluteStrokeWidth aria-hidden />
                     </div>
-                    <h1 className="text-2xl font-bold text-slate-900 mb-2">Accès non autorisé</h1>
-                    <p className="text-slate-500 mb-6">
-                        Vous n&apos;avez pas les permissions nécessaires pour accéder au planning.
+                    <h1 className="mb-2 text-[24px] font-semibold text-ink">Accès non autorisé</h1>
+                    <p className="mb-6 text-[14px] text-ink-3">
+                        Votre compte n&apos;a pas accès au planning. Demandez l&apos;accès à votre manager.
                     </p>
-                    <div className="flex gap-3 justify-center">
-                        <Link href="/">
-                            <Button variant="secondary" className="gap-2">
-                                Accueil
-                            </Button>
-                        </Link>
-                    </div>
-                </Card>
+                    <ButtonLink href="/" variant="secondary">
+                        Accueil
+                    </ButtonLink>
+                </div>
             </div>
         );
     }
 
     return <PlanningBoard />;
 }
-

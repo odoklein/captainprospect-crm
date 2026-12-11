@@ -15,6 +15,9 @@ import { getSdrMissionScope } from "@/lib/sdr-today-missions";
 // rappels des autres"), which adds teammates' callbacks on the SDR's missions.
 // ============================================
 
+/** At most this many callbacks per response; `pagination.total` gives the real count. */
+const MAX_CALLBACKS = 500;
+
 export async function GET(request: Request) {
     try {
         const session = await getServerSession(authOptions);
@@ -27,17 +30,24 @@ export async function GET(request: Request) {
         }
 
         const { searchParams } = new URL(request.url);
-        // 0 or omitted = no limit (return all); otherwise cap at 50k for safety
+        // Omitted or 0 = the board's default page (MAX_CALLBACKS); never more than
+        // MAX_CALLBACKS in one response. `pagination.total` always says how many exist.
         const limitParam = searchParams.get("limit");
-        const limit =
-            limitParam === null || limitParam === "" || limitParam === "0"
-                ? 0
-                : Math.min(Math.max(1, parseInt(limitParam, 10) || 0), 50_000);
-        const skip = Math.max(0, parseInt(searchParams.get("skip") || "0", 10));
+        const parsedLimit = limitParam ? parseInt(limitParam, 10) || 0 : 0;
+        const limit = parsedLimit > 0 ? Math.min(parsedLimit, MAX_CALLBACKS) : MAX_CALLBACKS;
+        const skip = Math.max(0, parseInt(searchParams.get("skip") || "0", 10) || 0);
         const missionIdParam = searchParams.get("missionId") || undefined;
         const listIdParam = searchParams.get("listId") || undefined;
         const dateFromParam = searchParams.get("dateFrom") || undefined;
         const dateToParam = searchParams.get("dateTo") || undefined;
+        const dateFrom = dateFromParam ? new Date(dateFromParam) : undefined;
+        const dateTo = dateToParam ? new Date(dateToParam) : undefined;
+        if ((dateFrom && Number.isNaN(dateFrom.getTime())) || (dateTo && Number.isNaN(dateTo.getTime()))) {
+            return NextResponse.json(
+                { success: false, error: "Date de début ou de fin invalide. Utilisez une date ISO, par exemple 2026-12-11T09:00:00Z." },
+                { status: 400 }
+            );
+        }
         const includeOthers = searchParams.get("includeOthers") === "true";
         // Dashboard: hide callbacks of missions the SDR is not planned on today.
         const plannedTodayOnly = searchParams.get("plannedToday") === "true";
@@ -70,7 +80,7 @@ export async function GET(request: Request) {
         const empty = () => NextResponse.json({
             success: true,
             data: [],
-            pagination: { limit: limit || null, skip, hasMore: false },
+            pagination: { limit, skip, total: 0, hasMore: false },
         });
 
         if (isBusinessDeveloper) {
@@ -113,13 +123,19 @@ export async function GET(request: Request) {
             scope.missionIds = [missionIdParam];
         }
 
-        if (dateFromParam) scope.dateFrom = new Date(dateFromParam);
-        if (dateToParam) scope.dateTo = new Date(dateToParam);
+        if (dateFrom) scope.dateFrom = dateFrom;
+        if (dateTo) scope.dateTo = dateTo;
         if (listIdParam) scope.listId = listIdParam;
 
         const live = await findLiveCallbacks(scope);
-        const page = limit > 0 ? live.slice(skip, skip + limit) : live.slice(skip);
-        if (page.length === 0) return empty();
+        const page = live.slice(skip, skip + limit);
+        if (page.length === 0) {
+            return NextResponse.json({
+                success: true,
+                data: [],
+                pagination: { limit, skip, total: live.length, hasMore: false },
+            });
+        }
         const liveById = new Map(page.map((r) => [r.id, r]));
 
         // Name whose callback it is whenever the list can hold someone else's.
@@ -220,7 +236,7 @@ export async function GET(request: Request) {
         return NextResponse.json({
             success: true,
             data: activeCallbacks,
-            pagination: { limit: limit || null, skip, total: live.length, hasMore: limit > 0 ? skip + limit < live.length : false },
+            pagination: { limit, skip, total: live.length, hasMore: skip + limit < live.length },
         });
 
     } catch (error) {

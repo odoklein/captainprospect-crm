@@ -92,25 +92,23 @@ export function AlreadyContactedModal({
             onClose={onClose}
             size="md"
             className="border border-amber-200"
+            // The dialog is named by its question (read first by screen readers).
+            title={actionIntent === "CALL" ? "Appeler quand même ?" : "Copier le numéro quand même ?"}
+            description={
+                isCompanyScope
+                    ? `Cette société${companyName ? ` (${companyName})` : ""} a déjà été contactée récemment.`
+                    : "Ce contact a déjà été contacté récemment par l'équipe."
+            }
         >
             <div className="p-6">
-                {/* Header Icon + Title */}
                 <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center flex-shrink-0 text-amber-600 shadow-sm">
-                        <AlertTriangle className="w-6 h-6" />
+                        <AlertTriangle className="w-6 h-6" aria-hidden />
                     </div>
                     <div className="flex-1 min-w-0">
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 mb-1.5">
-                            {isCompanyScope ? "Entreprise déjà contactée" : "Prospect déjà contacté"}
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                            {isCompanyScope ? "Société déjà contactée" : "Prospect déjà contacté"}
                         </div>
-                        <h3 className="text-lg font-bold text-slate-900 leading-snug">
-                            {actionIntent === "CALL" ? "Confirmer l'appel téléphonique" : "Confirmer la copie du numéro"}
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                            {isCompanyScope
-                                ? `Une interaction récente a déjà eu lieu avec l'entreprise ${companyName ? `"${companyName}"` : ""}.`
-                                : `Ce contact a déjà été sollicité récemment par un membre de l'équipe.`}
-                        </p>
                     </div>
                 </div>
 
@@ -118,13 +116,13 @@ export function AlreadyContactedModal({
                 <div className="mt-4 flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
                     {targetName && (
                         <span className="inline-flex items-center gap-1 font-medium text-slate-900">
-                            <User className="w-3.5 h-3.5 text-slate-500" />
+                            <User className="w-3.5 h-3.5 text-slate-500" aria-hidden />
                             {targetName}
                         </span>
                     )}
                     {companyName && (
                         <span className="inline-flex items-center gap-1 text-slate-600">
-                            <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                            <Building2 className="w-3.5 h-3.5 text-slate-400" aria-hidden />
                             {companyName}
                         </span>
                     )}
@@ -137,7 +135,7 @@ export function AlreadyContactedModal({
                 <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 space-y-3">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] uppercase tracking-wide font-semibold text-amber-800 flex items-center gap-1.5">
-                            <History className="w-3.5 h-3.5 text-amber-600" />
+                            <History className="w-3.5 h-3.5 text-amber-600" aria-hidden />
                             Dernière interaction
                         </span>
                         <span className="text-[11px] font-medium text-amber-700">
@@ -156,14 +154,14 @@ export function AlreadyContactedModal({
 
                     {lastAction.note && (
                         <div className="mt-2 text-xs text-amber-950 bg-white/80 p-2.5 rounded-lg border border-amber-200/70 leading-relaxed italic flex items-start gap-2">
-                            <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                            <span>"{lastAction.note}"</span>
+                            <MessageSquare className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" aria-hidden />
+                            <span>« {lastAction.note} »</span>
                         </div>
                     )}
 
                     {lastAction.callbackDate && (
                         <div className="flex items-center gap-1.5 text-xs text-primary-700 bg-primary-50/80 border border-primary-200 px-2.5 py-1.5 rounded-lg font-medium">
-                            <Calendar className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                            <Calendar className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden />
                             Rappel initialement prévu le{" "}
                             {new Date(lastAction.callbackDate).toLocaleDateString("fr-FR", {
                                 day: "numeric",
@@ -174,11 +172,6 @@ export function AlreadyContactedModal({
                         </div>
                     )}
                 </div>
-
-                {/* Question warning */}
-                <p className="mt-4 text-xs font-medium text-slate-600 text-center">
-                    Êtes-vous sûr(e) de vouloir {actionIntent === "CALL" ? "appeler ce numéro" : "copier ce numéro"} ?
-                </p>
 
                 {/* Action buttons */}
                 <div className="mt-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
@@ -192,7 +185,7 @@ export function AlreadyContactedModal({
                             }}
                             className="text-xs text-slate-600 hover:text-slate-900 justify-center"
                         >
-                            <History className="w-3.5 h-3.5 mr-1 text-slate-400" />
+                            <History className="w-3.5 h-3.5 mr-1 text-slate-400" aria-hidden />
                             Voir l'historique
                         </Button>
                     )}
@@ -219,12 +212,12 @@ export function AlreadyContactedModal({
                     >
                         {actionIntent === "CALL" ? (
                             <>
-                                <PhoneCall className="w-3.5 h-3.5 mr-1.5" />
+                                <PhoneCall className="w-3.5 h-3.5 mr-1.5" aria-hidden />
                                 Appeler quand même
                             </>
                         ) : (
                             <>
-                                <Copy className="w-3.5 h-3.5 mr-1.5" />
+                                <Copy className="w-3.5 h-3.5 mr-1.5" aria-hidden />
                                 Copier quand même
                             </>
                         )}

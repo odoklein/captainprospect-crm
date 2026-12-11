@@ -6722,3 +6722,18 @@ button.sdr-event-title:hover { text-decoration:underline; }
 .bui-table tbody > tr { transition: background-color 0.15s; }
 .bui-table tbody > tr:hover:not([aria-current]):not([data-cursor]) { background-color: #fafafa; }
 .bui-table tbody > tr:last-child > td { border-bottom: 0; }
+
+/* ======================== REDUCED MOTION (global) ===========================
+   One rule for the whole app, on top of the per-class guards above: with
+   « réduire les animations » on, nothing slides, scales, pulses or fades in.
+   Loading spinners keep turning: they say work is in progress, they do not travel. */
+@media (prefers-reduced-motion: reduce) {
+    *:not(.animate-spin),
+    *:not(.animate-spin)::before,
+    *:not(.animate-spin)::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

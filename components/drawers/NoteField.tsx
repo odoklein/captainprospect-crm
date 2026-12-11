@@ -57,6 +57,15 @@ export function NoteField({
                 setText(e.target.value);
                 draft.onType(e.target.value);
             }}
+            onKeyDown={(e) => {
+                rest.onKeyDown?.(e);
+                // Échap leaves the note first; only a second Échap closes the pane (the text stays).
+                if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                }
+            }}
         />
     );
 }

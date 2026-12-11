@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
 // Poll less often and only when tab is visible to reduce /api/notifications load
 const POLL_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes (was 1 min)
 
+/** Fired on window by the notifications pages after a change, so the bell reloads its count. */
+export const NOTIFICATIONS_CHANGED_EVENT = "cp:notifications-changed";
+
 const NOTIFICATIONS_PAGE: Record<string, string> = {
     CLIENT: "/client/portal/notifications",
     MANAGER: "/manager/notifications",
@@ -115,12 +118,16 @@ export function NotificationBell({ variant = "topbar" }: { variant?: "topbar" | 
         };
 
         document.addEventListener("visibilitychange", onVisibilityChange);
+        // The notifications page announces its changes (read, deleted): the count here
+        // follows at once instead of waiting for the next poll.
+        window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, loadNotifications);
         if (document.visibilityState === "visible") {
             startPolling();
         }
 
         return () => {
             document.removeEventListener("visibilitychange", onVisibilityChange);
+            window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, loadNotifications);
             stopPolling();
         };
     }, [loadNotifications]);

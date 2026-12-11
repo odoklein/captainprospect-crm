@@ -21,8 +21,9 @@ import { FOCUS_RING } from "@/components/ui/recipes";
 // ============================================
 // EMAIL HUB LAYOUT
 // One frame for every email page (/manager/emails/*, /sdr/emails/*).
-// The top bar already says "Communication › Email Hub", so the hub only adds
+// The top bar already names the section (« Emails »), so the hub only adds
 // its page tabs, grouped by job: read & follow up | outreach | setup.
+// « Écrire » is the one primary action of every hub page but the inbox.
 // Pages own their padding (EmailHubPage) except the inbox, which fills the frame.
 // ============================================
 
@@ -43,7 +44,7 @@ const MANAGER_GROUPS: EmailHubTab[][] = [
     ],
     [
         { id: "sequences", label: "Séquences", href: "/manager/emails/sequences", icon: Workflow, hint: "Relances automatiques en plusieurs étapes" },
-        { id: "templates", label: "Templates", href: "/manager/emails/templates", icon: FileText, hint: "Modèles d'emails partagés avec les missions" },
+        { id: "templates", label: "Modèles", href: "/manager/emails/templates", icon: FileText, hint: "Modèles d'emails partagés avec les missions" },
         { id: "campaigns", label: "Campagnes", href: "/manager/emails/campaigns", icon: Megaphone, hint: "Statistiques des campagnes ReachInbox" },
     ],
     [
@@ -111,7 +112,7 @@ export function EmailHubLayout({ children, variant = "manager" }: EmailHubLayout
             <div className="flex-shrink-0 border-b border-line bg-surface">
                 <div className="flex items-center gap-3 px-4 sm:px-6">
                     <nav
-                        aria-label="Email Hub"
+                        aria-label="Emails"
                         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
                         {groups.map((group, gi) => (
@@ -148,7 +149,7 @@ export function EmailHubLayout({ children, variant = "manager" }: EmailHubLayout
                                                 {badge !== null && (
                                                     <span
                                                         className={cn(
-                                                            "min-w-[18px] rounded-full px-1.5 text-center text-3xs font-bold leading-[18px] tabular-nums",
+                                                            "min-w-[20px] rounded-full px-1.5 text-center text-[12px] font-bold leading-5 tabular-nums",
                                                             active ? "bg-accent text-accent-fg" : "bg-surface-3 text-ink-2",
                                                         )}
                                                         aria-label={`${badge} non lus`}
@@ -175,11 +176,11 @@ export function EmailHubLayout({ children, variant = "manager" }: EmailHubLayout
                         <Link
                             href={composeHref}
                             className={cn(
-                                "hidden h-8 shrink-0 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[13px] font-semibold text-primary-fg shadow-primary transition-colors hover:bg-primary-hover sm:inline-flex",
+                                "hidden h-8 shrink-0 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[13px] font-semibold text-primary-fg shadow-primary transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.96] motion-reduce:transition-none sm:inline-flex",
                                 FOCUS_RING,
                             )}
                         >
-                            <PenSquare className="size-3.5" aria-hidden />
+                            <PenSquare className="size-3.5" absoluteStrokeWidth aria-hidden />
                             Écrire
                         </Link>
                     )}

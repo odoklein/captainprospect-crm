@@ -10,7 +10,8 @@
 //
 // Tiles, chips and the counting figures are the BoardUI ones (components/ui/board.tsx).
 //
-// A card answers before it is opened: how many, who, when. R, V and S open the three.
+// A card answers before it is opened: how many, who, when. R, V and S open the three
+// (single keys: off in Paramètres > Raccourcis clavier, and their hints go with them).
 // A figure that fails to load leaves a plain working link, never an error.
 // ============================================
 
@@ -23,6 +24,7 @@ import { Chip, DeltaChip, IconTile, percentChange, useCountUp } from "@/componen
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { urgentTaskCount, useMyTasksFeed } from "@/components/sdr/MyTasksButton";
 import type { MyStats } from "@/lib/sdr-stats/types";
+import { singleKeyShortcutsOn, useSingleKeyShortcuts } from "@/lib/sdr/shortcuts";
 import { cn } from "@/lib/utils";
 import { useCallbacksDue, useMyStats, useQuickAccess } from "./data";
 
@@ -60,10 +62,11 @@ function QuickCard({
     loading: boolean;
     children: ReactNode;
 }) {
+    const keysOn = useSingleKeyShortcuts();
     return (
         <Link
             href={href}
-            aria-keyshortcuts={shortcut}
+            aria-keyshortcuts={keysOn ? shortcut : undefined}
             aria-busy={loading || undefined}
             className={cn(
                 // 12 px inset around 12 px tiles: 24 px card radius.
@@ -77,9 +80,10 @@ function QuickCard({
             <span className="flex items-center gap-2">
                 <IconTile icon={icon} tone={tile} className="rounded-control" />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{label}</span>
-                {/* The key at rest, the way out on hover: same 20 px box, so nothing moves. */}
+                {/* The key at rest, the way out on hover: same 20 px box, so nothing moves.
+                    Single keys off: only the arrow, on hover. */}
                 <span className="relative grid h-5 min-w-5 shrink-0 place-items-center" aria-hidden>
-                    <Kbd className={cn("transition-[opacity,scale] duration-150 group-hover:scale-75 group-hover:opacity-0 motion-reduce:transition-none", EASE)}>{shortcut}</Kbd>
+                    {keysOn && <Kbd className={cn("transition-[opacity,scale] duration-150 group-hover:scale-75 group-hover:opacity-0 motion-reduce:transition-none", EASE)}>{shortcut}</Kbd>}
                     <ArrowUpRight
                         size={18}
                         strokeWidth={2}
@@ -155,7 +159,7 @@ function MeetingsCard() {
     return (
         <QuickCard href="/sdr/meetings" icon={CalendarCheck} label="Mes RDV" shortcut="V" tile="lime" loading={isPending}>
             {!rdv ? (
-                <Caption>Ouvrir mes rendez-vous</Caption>
+                <Caption>Ouvrir mes RDV</Caption>
             ) : next && date ? (
                 <span className="flex items-center gap-2.5">
                     {/* The day as a calendar leaf; the line beside it says it in words. */}
@@ -291,6 +295,8 @@ export function QuickAccess() {
         const routes: Record<string, string> = { r: "/sdr/callbacks", v: "/sdr/meetings", s: "/sdr/stats" };
         const onKey = (e: KeyboardEvent) => {
             if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return;
+            // Single keys turned off in the settings (WCAG 2.1.4).
+            if (!singleKeyShortcutsOn()) return;
             const el = e.target as HTMLElement | null;
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
             // Open dialogs, and menus (a menu jumps to the item that starts with the letter).

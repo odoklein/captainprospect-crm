@@ -41,18 +41,36 @@ function searchClause(q: string): Prisma.ActionWhereInput | null {
     };
 }
 
+/**
+ * End of the comparison period. While the period is still running (it ends after
+ * now), compare with the same elapsed stretch of the period before: today until
+ * 11:00 against yesterday until 11:00, not against the whole of yesterday.
+ */
+function prevEnd(range: PeriodRange, now = new Date()): Date {
+    if (now.getTime() >= range.to.getTime() || now.getTime() <= range.from.getTime()) return range.prevTo;
+    const elapsed = now.getTime() - range.from.getTime();
+    return new Date(Math.min(range.prevTo.getTime(), range.prevFrom.getTime() + elapsed));
+}
+
 /** Period + mission + search: what every facet shares. `prev`: the period right before, for the comparison. */
 function baseWhere(f: JournalFilters, range: PeriodRange, prev = false): Prisma.ActionWhereInput {
     const search = searchClause(f.q);
     return {
         channel: "CALL",
-        createdAt: prev ? { gte: range.prevFrom, lt: range.prevTo } : { gte: range.from, lt: range.to },
+        createdAt: prev ? { gte: range.prevFrom, lt: prevEnd(range) } : { gte: range.from, lt: range.to },
         ...(f.missionId ? { campaign: { missionId: f.missionId } } : {}),
         ...(search ?? {}),
     };
 }
 
 const graceCutoff = () => new Date(Date.now() - QUALIFY_GRACE_MINUTES * 60_000);
+
+/**
+ * A call to a number that matches no company of the CRM cannot be qualified (the
+ * action drawer needs a company): it is listed under « Hors CRM » and never
+ * counts as work to do.
+ */
+const IN_CRM: Prisma.TelephonyCallWhereInput = { companyId: { not: null } };
 
 function unqualifiedWhere(f: JournalFilters, range: PeriodRange, withSdr = true): Prisma.TelephonyCallWhereInput {
     const numberClause = /[a-zà-ÿ]/i.test(f.q)
@@ -140,7 +158,7 @@ async function journalActions(f: JournalFilters, range: PeriodRange, telephonyEn
         prisma.action.groupBy({ by: ["result"], where: statusFacetWhere, _count: { _all: true } }),
         prisma.action.groupBy({ by: ["sdrId"], where: sdrFacetWhere, _count: { _all: true } }),
         prisma.action.groupBy({ by: ["campaignId"], where: missionFacetWhere, _count: { _all: true } }),
-        prisma.telephonyCall.count({ where: unqualifiedWhere(f, range) }),
+        prisma.telephonyCall.count({ where: { AND: [unqualifiedWhere(f, range), IN_CRM] } }),
         prisma.action.count({ where: prevFull }),
         prisma.action.aggregate({ where: { AND: [prevFull, { duration: { not: null } }] }, _sum: { duration: true }, _count: { _all: true } }),
         prisma.action.count({ where: { AND: [prevFull, { result: "MEETING_BOOKED" }] } }),
@@ -240,23 +258,32 @@ async function journalActions(f: JournalFilters, range: PeriodRange, telephonyEn
 
 async function journalUnqualified(f: JournalFilters, range: PeriodRange, telephonyEnabled: boolean): Promise<JournalResponse> {
     const where = unqualifiedWhere(f, range);
-    const [rows, total, agg, withRecording, sdrGroups] = await Promise.all([
-        prisma.telephonyCall.findMany({
-            where,
-            orderBy: { startedAt: "desc" },
-            skip: (f.page - 1) * f.limit,
-            take: f.limit,
-            select: {
-                id: true, startedAt: true, toNumber: true, status: true, durationSec: true, recordingUrl: true,
-                contactId: true, companyId: true, campaignId: true, direction: true, voicemail: true,
-                sdr: { select: { id: true, name: true } },
-            },
-        }),
+    const inCrm: Prisma.TelephonyCallWhereInput = { AND: [where, IN_CRM] };
+    const outsideCrm: Prisma.TelephonyCallWhereInput = { AND: [where, { companyId: null }] };
+    const [total, agg, withRecording, sdrGroups, toQualify] = await Promise.all([
         prisma.telephonyCall.count({ where }),
         prisma.telephonyCall.aggregate({ where: { ...where, durationSec: { not: null } }, _sum: { durationSec: true }, _count: { _all: true } }),
         prisma.telephonyCall.count({ where: { ...where, recordingUrl: { not: null } } }),
         prisma.telephonyCall.groupBy({ by: ["sdrId"], where: unqualifiedWhere(f, range, false), _count: { _all: true } }),
+        prisma.telephonyCall.count({ where: inCrm }),
     ]);
+
+    // The calls to qualify come first, newest first; the « Hors CRM » ones after them,
+    // across the pages (the page window may straddle both).
+    const rowSelect = {
+        id: true, startedAt: true, toNumber: true, status: true, durationSec: true, recordingUrl: true,
+        contactId: true, companyId: true, campaignId: true, direction: true, voicemail: true,
+        sdr: { select: { id: true, name: true } },
+    } satisfies Prisma.TelephonyCallSelect;
+    const offset = (f.page - 1) * f.limit;
+    const firstPart = offset < toQualify
+        ? await prisma.telephonyCall.findMany({ where: inCrm, orderBy: { startedAt: "desc" }, skip: offset, take: f.limit, select: rowSelect })
+        : [];
+    const room = f.limit - firstPart.length;
+    const secondPart = room > 0
+        ? await prisma.telephonyCall.findMany({ where: outsideCrm, orderBy: { startedAt: "desc" }, skip: Math.max(0, offset - toQualify), take: room, select: rowSelect })
+        : [];
+    const rows = [...firstPart, ...secondPart];
 
     const contactIds = [...new Set(rows.map((r) => r.contactId).filter((v): v is string => Boolean(v)))];
     const companyIds = [...new Set(rows.map((r) => r.companyId).filter((v): v is string => Boolean(v)))];
@@ -307,8 +334,10 @@ async function journalUnqualified(f: JournalFilters, range: PeriodRange, telepho
         limit: f.limit,
         total,
         rows: jr,
-        kpis: { calls: total, meetings: 0, talkSeconds: agg._sum.durationSec ?? 0, measuredCalls: agg._count._all, withRecording },
-        unqualified: total,
+        // `calls` and `unqualified`: only the calls that can be qualified. `total` (the
+        // pages) also counts the « Hors CRM » ones, listed after them.
+        kpis: { calls: toQualify, meetings: 0, talkSeconds: agg._sum.durationSec ?? 0, measuredCalls: agg._count._all, withRecording },
+        unqualified: toQualify,
         facets: {
             statuses: [],
             sdrs: sdrGroups.map((g) => ({ id: g.sdrId, label: nameOf.get(g.sdrId) ?? "SDR", count: g._count._all })).sort((a, b) => b.count - a.count),

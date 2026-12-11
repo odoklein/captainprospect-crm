@@ -33,7 +33,7 @@ export function ProspectCell({
 }) {
     const person = `${firstName ?? ""} ${lastName ?? ""}`.trim();
     const name = isCompany ? companyName : person || companyName;
-    const meta = isCompany ? null : [companyName !== name ? companyName : null, title].filter(Boolean).join(" · ");
+    const meta = isCompany ? null : [companyName !== name ? companyName : null, title].filter(Boolean).join(", ");
     return (
         <div className="flex min-w-0 items-center gap-2.5">
             <span
@@ -52,7 +52,7 @@ export function ProspectCell({
                 </p>
                 <p className="truncate text-xs leading-4 text-ink-3" title={meta || undefined}>
                     {missingInfo ? (
-                        <span className="text-warning-ink">Aucune coordonnée · à enrichir</span>
+                        <span className="text-warning-ink">Aucune coordonnée, à enrichir</span>
                     ) : isCompany ? (
                         "Société"
                     ) : (
@@ -83,7 +83,7 @@ export function PhoneCell({
     onCopy: () => void;
 }) {
     const shown = displayPhone(phone);
-    if (!phone || !shown) return <span className="text-xs text-ink-4">Pas de numéro</span>;
+    if (!phone || !shown) return <span className="text-xs text-ink-3">Pas de numéro</span>;
     const kind = isSwitchboard ? "Standard" : shown.mobile ? "Mobile" : "Fixe";
     const Icon = shown.mobile && !isSwitchboard ? Smartphone : Phone;
     return (
@@ -107,16 +107,16 @@ export function PhoneCell({
                     }}
                     aria-label={`Copier ${shown.text}`}
                     title="Copier le numéro"
-                    className="grid size-6 shrink-0 place-items-center rounded-md text-ink-4 opacity-0 transition-opacity hover:bg-surface-3 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus [@media(hover:none)]:opacity-100"
+                    className="grid size-6 shrink-0 place-items-center rounded-md text-ink-3 opacity-0 transition-opacity hover:bg-surface-3 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus [@media(hover:none)]:opacity-100"
                 >
-                    <Copy className="size-3.5" />
+                    <Copy className="size-3.5" aria-hidden />
                 </button>
             </div>
-            <p className="truncate pl-1 text-xs leading-4 text-ink-4">
+            <p className="truncate pl-1 text-xs leading-4 text-ink-3">
                 {kind}
                 {alreadyCalled && (
                     <span className="text-warning-ink" title={alreadyCalled}>
-                        {" "}· déjà appelé
+                        , déjà appelé
                     </span>
                 )}
             </p>
@@ -151,7 +151,7 @@ export function LastExchangeCell({
     /** Name of the SDR who logged it when it wasn't me. */
     byOther: string | null;
 }) {
-    if (!result) return <span className="text-xs text-ink-4">Jamais contacté</span>;
+    if (!result) return <span className="text-xs text-ink-3">Jamais contacté</span>;
     const when = relativeDay(at);
     const line2 = [byOther ? `${byOther} :` : null, note?.trim() || null].filter(Boolean).join(" ");
     return (
@@ -161,7 +161,7 @@ export function LastExchangeCell({
                 <span className="truncate font-medium text-ink-2" title={label ?? result}>
                     {shortLabel(label ?? result)}
                 </span>
-                {when && <span className="shrink-0 text-xs text-ink-4">· {when}</span>}
+                {when && <span className="shrink-0 text-xs text-ink-3">{when}</span>}
             </p>
             <p className="truncate pl-3 text-xs leading-4 text-ink-3" title={note ?? undefined}>
                 {line2 || " "}
@@ -184,22 +184,23 @@ export function NextStepCell({ absent, callbackAt }: { absent: boolean; callback
         return (
             <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold leading-5 text-danger-ink">RDV manqué</p>
-                <p className="truncate text-xs leading-4 text-ink-4">à rappeler en priorité</p>
+                <p className="truncate text-xs leading-4 text-ink-3">à rappeler en priorité</p>
             </div>
         );
     }
     const step = nextStep(callbackAt);
     if (!step) {
         return (
-            <span className="text-xs text-ink-4" aria-label="Rien de planifié">
-                —
+            <span className="text-xs text-ink-3">
+                <span aria-hidden>—</span>
+                <span className="sr-only">Rien de planifié</span>
             </span>
         );
     }
     return (
         <div className="min-w-0" title={step.full}>
             <p className={cn("truncate text-[13px] leading-5 tabular-nums", TONE[step.tone])}>{step.label}</p>
-            <p className="truncate text-xs leading-4 text-ink-4">Rappel</p>
+            <p className="truncate text-xs leading-4 text-ink-3">Rappel</p>
         </div>
     );
 }

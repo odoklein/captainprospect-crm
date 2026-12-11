@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { ContextMenu, useContextMenu, useToast } from "@/components/ui";
+import { ConfirmModal, ContextMenu, useContextMenu, useToast } from "@/components/ui";
 import { Eye, CalendarClock, XCircle, Trash2 } from "@/components/icons";
 import { useRdvKeyboardNavigation } from "@/lib/rdv/hooks/useRdvKeyboardNavigation";
-import { useSdrMeetingsQuery } from "../_hooks/useSdrMeetingsQuery";
+import { useAbsentsToTreat, type AbsentToTreat } from "@/components/sdr/AbsentsToTreat";
+import { currentMonthPeriod, useSdrMeetingsQuery } from "../_hooks/useSdrMeetingsQuery";
 import { SdrMonthPicker } from "./SdrMonthPicker";
 import { useSdrMeetingMutations } from "../_hooks/useSdrMeetingMutations";
-import { useSdrMeetingFilters } from "../_hooks/useSdrMeetingFilters";
+import { useSdrMeetingFilters, useSdrMeetingsPeriod } from "../_hooks/useSdrMeetingFilters";
 import { useSdrDetailDrawer } from "../_hooks/useSdrDetailDrawer";
 import { SdrMeetingsHeader } from "./SdrMeetingsHeader";
 import { AbsentRdvBanner } from "./AbsentRdvBanner";
@@ -20,26 +21,79 @@ import { RescheduleMeetingModal } from "./modals/RescheduleMeetingModal";
 import { DeleteMeetingConfirmDialog } from "./modals/DeleteMeetingConfirmDialog";
 import { SdrImportRdvModal } from "./ImportRdvModal";
 import { RdvSummary } from "./RdvSummary";
-import { hasAbsenceHistory, isOpenNoShow, toLocalDatetimeInput } from "../_lib/formatters";
+import { hasAbsenceHistory, isCancelledRdv, isOpenNoShow, toLocalDatetimeInput } from "../_lib/formatters";
 import type { Meeting } from "../_types";
-import "../../../manager/rdv/_components/rdv-shell.css";
 
 const UnifiedActionDrawer = dynamic(
     () => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })),
     { ssr: false }
 );
 
+function meetingName(m: Meeting): string {
+    return [m.contact.firstName, m.contact.lastName].filter(Boolean).join(" ") || m.contact.company.name;
+}
+
+/** « décembre 2026 » for "2026-12". */
+function monthLabel(period: string): string {
+    const [y, m] = period.split("-").map(Number);
+    return new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+}
+
+/**
+ * An absence to call back that is not in the month on screen: the action drawer
+ * still needs a RDV to summarise, built from what the absences API returns.
+ */
+function meetingFromAbsent(item: AbsentToTreat): Meeting {
+    return {
+        id: item.actionId,
+        createdAt: item.rdvDate ?? new Date().toISOString(),
+        result: "MEETING_BOOKED",
+        callbackDate: item.rdvDate,
+        meetingFeedback: {
+            id: item.actionId,
+            outcome: "NO_SHOW",
+            recontactRequested: item.recontact === "MAYBE" ? "MAYBE" : "YES",
+            clientNote: item.clientNote,
+            createdAt: item.rdvDate ?? "",
+        },
+        absenceState: "toCall",
+        contact: {
+            id: item.contact?.id ?? null,
+            firstName: item.contact?.firstName ?? null,
+            lastName: item.contact?.lastName ?? null,
+            title: item.contact?.title ?? null,
+            email: item.contact?.email ?? null,
+            phone: item.contact?.phone ?? item.company.phone,
+            linkedin: item.contact?.linkedin ?? null,
+            company: {
+                id: item.company.id,
+                name: item.company.name,
+                country: item.company.country,
+                industry: item.company.industry,
+                website: item.company.website,
+            },
+        },
+        mission: item.missionId ? { id: item.missionId, name: item.missionName, client: { id: "", name: "" } } : null,
+    };
+}
+
 export function SdrMeetingsShell() {
-    // Default to the whole history: an absence or an upcoming RDV booked in an
-    // earlier month must not vanish from the page. The month picker narrows it
-    // down for monthly bonus tracking.
-    const [period, setPeriod] = useState<string>("all");
-    const { data, isLoading } = useSdrMeetingsQuery(period);
-    const meetings = data ?? [];
-    const mutations = useSdrMeetingMutations();
+    const { success: showSuccess, error: showError, info: showInfo } = useToast();
+
+    // Filters live in the URL (status, month, search). The default month is the
+    // current one, plus every RDV still to come, so tomorrow's RDV booked last
+    // month stays on screen; « Tout l'historique » is one pick away.
+    const [importModalOpen, setImportModalOpen] = useState(false);
+    const { period, setPeriod } = useSdrMeetingsPeriod();
+    const isCurrentMonth = period === currentMonthPeriod();
+    const { data, isLoading, isError, refetch, isFetching } = useSdrMeetingsQuery(period, undefined, { withUpcoming: isCurrentMonth });
+    const meetings = useMemo(() => data ?? [], [data]);
     const filters = useSdrMeetingFilters(meetings);
+    const absents = useAbsentsToTreat();
+    const absentItems = useMemo(() => absents.data ?? [], [absents.data]);
+
+    const mutations = useSdrMeetingMutations();
     const drawer = useSdrDetailDrawer();
-    const { success: showSuccess, error: showError } = useToast();
 
     const { position: contextMenuPosition, contextData: contextMenuMeeting, handleContextMenu, close: closeContextMenu } = useContextMenu();
     const contextMeeting = contextMenuMeeting as Meeting | null;
@@ -53,15 +107,51 @@ export function SdrMeetingsShell() {
     const [rescheduleNote, setRescheduleNote] = useState("");
 
     const [deleteConfirmMeeting, setDeleteConfirmMeeting] = useState<Meeting | null>(null);
-    const [importModalOpen, setImportModalOpen] = useState(false);
     // An open absence is a prospect to call back, not a booking to edit: it opens in
     // the UnifiedActionDrawer (RDV summary → history → action) instead of the RDV fiche.
     const [actionMeeting, setActionMeeting] = useState<Meeting | null>(null);
+    // Closing or leaving the fiche with unsaved edits asks first.
+    const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+
+    const guardLeave = useCallback(
+        (leave: () => void) => {
+            if (drawer.isDirty) setPendingLeave(() => leave);
+            else leave();
+        },
+        [drawer.isDirty],
+    );
 
     const openMeeting = useCallback(
-        (meeting: Meeting) => (isOpenNoShow(meeting) || hasAbsenceHistory(meeting) ? setActionMeeting(meeting) : drawer.setSelectedMeeting(meeting)),
-        [drawer]
+        (meeting: Meeting) => {
+            if (isOpenNoShow(meeting) || hasAbsenceHistory(meeting)) {
+                guardLeave(() => {
+                    drawer.setSelectedMeeting(null);
+                    setActionMeeting(meeting);
+                });
+            } else {
+                guardLeave(() => drawer.setSelectedMeeting(meeting));
+            }
+        },
+        [drawer, guardLeave],
     );
+
+    const openAbsent = useCallback(
+        (item: AbsentToTreat) => {
+            const loaded = meetings.find((m) => m.id === item.actionId);
+            setActionMeeting(loaded ?? meetingFromAbsent(item));
+        },
+        [meetings],
+    );
+
+    // The banner lists the absences to call back, every month included: in « Tous »
+    // they are not repeated in the list below it.
+    const bannerIds = useMemo(() => new Set(absentItems.map((a) => a.actionId)), [absentItems]);
+    const hideBannerRows = filters.statusFilter === "all" && !filters.query.trim() && bannerIds.size > 0;
+    const listedMeetings = useMemo(
+        () => (hideBannerRows ? filters.filteredMeetings.filter((m) => !bannerIds.has(m.id)) : filters.filteredMeetings),
+        [hideBannerRows, filters.filteredMeetings, bannerIds],
+    );
+    const hiddenInList = filters.filteredMeetings.length - listedMeetings.length;
 
     const openCancelModal = (meeting: Meeting) => {
         setCancelModalMeeting(meeting);
@@ -79,21 +169,28 @@ export function SdrMeetingsShell() {
     const handleSaveMeeting = async () => {
         if (!drawer.selectedMeeting) return;
         drawer.setSavingError(null);
+        const joinUrl = drawer.editMeetingJoinUrl.trim();
+        if (joinUrl && !/^https?:\/\//i.test(joinUrl)) {
+            drawer.setSavingError("Le lien visio doit commencer par https:// . Corrigez-le, puis enregistrez.");
+            return;
+        }
         const patch = {
-            result: drawer.editResult,
-            note: drawer.editNote || undefined,
-            callbackDate: drawer.editCallbackDate ? new Date(drawer.editCallbackDate).toISOString() : null,
+            // An empty note is sent as such: clearing the note and saving clears it.
+            note: drawer.editNote,
             meetingType: drawer.editMeetingType || null,
             meetingCategory: drawer.editMeetingCategory || null,
             meetingAddress: drawer.editMeetingAddress.trim() ? drawer.editMeetingAddress.trim() : null,
-            meetingJoinUrl: drawer.editMeetingJoinUrl.trim() ? drawer.editMeetingJoinUrl.trim() : null,
+            meetingJoinUrl: joinUrl || null,
             meetingPhone: drawer.editMeetingPhone.trim() ? drawer.editMeetingPhone.trim() : null,
         };
         try {
             await mutations.patchMeeting({ id: drawer.selectedMeeting.id, ...patch });
             drawer.setSelectedMeeting((prev) => (prev ? { ...prev, ...patch } : prev));
+            showSuccess("RDV enregistré");
         } catch (err) {
-            drawer.setSavingError(err instanceof Error ? err.message : "Erreur lors de l'enregistrement");
+            drawer.setSavingError(
+                err instanceof Error ? err.message : "Le RDV n'a pas été enregistré. Vos modifications sont toujours là : réessayez.",
+            );
         }
     };
 
@@ -111,15 +208,15 @@ export function SdrMeetingsShell() {
                         ? { ...prev, result: "MEETING_CANCELLED", note: cancelNote.trim() || prev.note, cancellationReason: cancelReason }
                         : prev
                 );
-                drawer.setEditResult("MEETING_CANCELLED");
-                drawer.setEditNote(cancelNote.trim() || drawer.editNote);
+                if (cancelNote.trim()) drawer.setEditNote(cancelNote.trim());
             }
             setCancelModalMeeting(null);
             showSuccess("RDV annulé");
         } catch (err) {
-            const msg = err instanceof Error ? err.message : "Erreur réseau";
-            drawer.setSavingError(msg);
-            showError(msg);
+            showError(
+                "Le RDV n'a pas été annulé",
+                err instanceof Error ? err.message : "Réessayez dans un instant.",
+            );
         }
     };
 
@@ -127,21 +224,19 @@ export function SdrMeetingsShell() {
         if (!rescheduleMeeting || !rescheduleDateValue) return;
         try {
             const callbackDate = new Date(rescheduleDateValue).toISOString();
-            await mutations.rescheduleMeeting({
-                id: rescheduleMeeting.id,
-                callbackDate,
-                note: rescheduleNote.trim() ? rescheduleNote.trim() : rescheduleMeeting.note,
-            });
+            const note = rescheduleNote.trim() ? rescheduleNote.trim() : rescheduleMeeting.note;
+            await mutations.rescheduleMeeting({ id: rescheduleMeeting.id, callbackDate, note });
             if (drawer.selectedMeeting?.id === rescheduleMeeting.id) {
                 drawer.setSelectedMeeting((prev) => (prev ? { ...prev, callbackDate, note: rescheduleNote.trim() || prev.note } : prev));
-                drawer.setEditCallbackDate(rescheduleDateValue);
+                if (rescheduleNote.trim()) drawer.setEditNote(rescheduleNote.trim());
             }
             setRescheduleMeeting(null);
             showSuccess("RDV reprogrammé");
         } catch (err) {
-            const msg = err instanceof Error ? err.message : "Erreur réseau";
-            drawer.setSavingError(msg);
-            showError(msg);
+            showError(
+                "Le RDV n'a pas été reprogrammé",
+                err instanceof Error ? err.message : "Réessayez dans un instant.",
+            );
         }
     };
 
@@ -152,80 +247,123 @@ export function SdrMeetingsShell() {
             if (drawer.selectedMeeting?.id === deleteConfirmMeeting.id) drawer.setSelectedMeeting(null);
             setDeleteConfirmMeeting(null);
             closeContextMenu();
-            showSuccess("Rendez-vous supprimé");
+            showSuccess("RDV supprimé");
         } catch (err) {
-            showError(err instanceof Error ? err.message : "Erreur de connexion");
+            showError(
+                "Le RDV n'a pas été supprimé",
+                err instanceof Error ? err.message : "Réessayez dans un instant.",
+            );
         }
     };
 
     const openPanel = useCallback((meeting: Meeting) => drawer.setSelectedMeeting(meeting), [drawer]);
-    const closePanel = useCallback(() => drawer.setSelectedMeeting(null), [drawer]);
+    const closePanel = useCallback(() => guardLeave(() => drawer.setSelectedMeeting(null)), [drawer, guardLeave]);
+    const canLeave = useCallback(() => !drawer.isDirty, [drawer.isDirty]);
+    const onBlockedNavigation = useCallback(
+        () => showInfo("Modifications non enregistrées", "Enregistrez ou fermez la fiche avant de passer à un autre RDV."),
+        [showInfo],
+    );
 
     useRdvKeyboardNavigation<Meeting>({
         panelOpen: !!drawer.selectedMeeting,
         selectedMeetingId: drawer.selectedMeeting?.id ?? null,
-        meetings: filters.filteredMeetings,
+        meetings: listedMeetings,
         closePanel,
         openPanel,
+        canLeave,
+        onBlocked: onBlockedNavigation,
     });
 
     const getContextMenuItems = (meeting: Meeting) => [
         {
             label: "Ouvrir",
-            icon: <Eye className="w-4 h-4" />,
+            icon: <Eye className="size-4" absoluteStrokeWidth aria-hidden />,
             onClick: () => openMeeting(meeting),
         },
-        ...(meeting.result === "MEETING_BOOKED"
+        ...(!isCancelledRdv(meeting)
             ? [
                 {
                     label: "Reprogrammer le RDV",
-                    icon: <CalendarClock className="w-4 h-4" />,
+                    icon: <CalendarClock className="size-4" absoluteStrokeWidth aria-hidden />,
                     onClick: () => openRescheduleModal(meeting),
                 },
                 {
                     label: "Annuler le RDV",
-                    icon: <XCircle className="w-4 h-4" />,
+                    icon: <XCircle className="size-4" absoluteStrokeWidth aria-hidden />,
                     onClick: () => openCancelModal(meeting),
                 },
             ]
             : []),
         {
-            label: "Supprimer",
-            icon: <Trash2 className="w-4 h-4" />,
+            label: "Supprimer le RDV",
+            icon: <Trash2 className="size-4" absoluteStrokeWidth aria-hidden />,
             onClick: () => setDeleteConfirmMeeting(meeting),
             variant: "danger" as const,
             divider: true,
         },
     ];
 
+    const periodText =
+        period === "all"
+            ? "Tout l'historique de vos RDV."
+            : isCurrentMonth
+                ? `RDV pris en ${monthLabel(period)}, plus tous vos RDV à venir.`
+                : `RDV pris en ${monthLabel(period)}.`;
+
     return (
-        <div className="pb-16 animate-fade-in">
+        <div className="pb-16 animate-fade-in motion-reduce:animate-none">
             <div className="mx-auto w-full max-w-[1120px] space-y-5">
-                <SdrMeetingsHeader
-                    query={filters.query}
-                    onQueryChange={filters.setQuery}
-                    onImport={() => setImportModalOpen(true)}
-                    period={<SdrMonthPicker value={period} onChange={setPeriod} />}
-                />
+                <div className="space-y-1.5">
+                    <SdrMeetingsHeader
+                        query={filters.query}
+                        onQueryChange={filters.setQuery}
+                        onImport={() => setImportModalOpen(true)}
+                        period={<SdrMonthPicker value={period} onChange={setPeriod} />}
+                    />
+                    <p className="text-[13px] text-ink-3">{periodText}</p>
+                </div>
 
                 <AbsentRdvBanner
-                    absentMeetings={filters.absentMeetings}
+                    items={absentItems}
+                    isError={absents.isError}
+                    onRetry={() => absents.refetch()}
+                    retrying={absents.isFetching}
                     setAsideCount={filters.stats.setAside}
-                    onOpen={openMeeting}
+                    onOpen={openAbsent}
                     onShowAll={() => filters.setStatusFilter("absent")}
                     onShowSetAside={() => filters.setStatusFilter("setAside")}
                 />
 
-                {/* One filter row: each status with its count (the counts used to be repeated as tiles). */}
-                <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:none]">
-                    <SdrFilterPills statusFilter={filters.statusFilter} onSelect={filters.setStatusFilter} counts={filters.stats} />
-                </div>
+                {/* One filter row: each status with its count. It wraps on narrow screens. */}
+                <SdrFilterPills
+                    statusFilter={filters.statusFilter}
+                    onSelect={filters.setStatusFilter}
+                    counts={filters.stats}
+                    absentAlert={filters.stats.absentToCall > 0}
+                />
 
                 <MeetingList
-                    meetings={filters.filteredMeetings}
+                    meetings={listedMeetings}
                     isLoading={isLoading}
+                    isError={isError && !data}
+                    onRetry={() => refetch()}
+                    retrying={isFetching}
                     query={filters.query}
                     statusFilter={filters.statusFilter}
+                    periodLabel={period === "all" ? undefined : monthLabel(period)}
+                    onClearQuery={() => filters.setQuery("")}
+                    onShowAllStatuses={() => filters.setStatusFilter("all")}
+                    onShowAllPeriods={period === "all" ? undefined : () => setPeriod("all")}
+                    onImport={() => setImportModalOpen(true)}
+                    notice={
+                        hiddenInList > 0 ? (
+                            <p className="text-[13px] text-ink-3">
+                                {hiddenInList === 1
+                                    ? "1 absent à rappeler est dans l'encadré ci-dessus, il n'est pas répété ici."
+                                    : `${hiddenInList} absents à rappeler sont dans l'encadré ci-dessus, ils ne sont pas répétés ici.`}
+                            </p>
+                        ) : undefined
+                    }
                     onOpen={openMeeting}
                     onReschedule={openRescheduleModal}
                     onCancel={openCancelModal}
@@ -239,14 +377,15 @@ export function SdrMeetingsShell() {
                     drawer={drawer}
                     isSaving={mutations.isSaving}
                     isCancelling={mutations.isCancelling}
-                    onClose={() => drawer.setSelectedMeeting(null)}
+                    onClose={closePanel}
                     onSave={handleSaveMeeting}
                     onOpenReschedule={openRescheduleModal}
                     onOpenCancel={openCancelModal}
+                    onOpenDelete={(m) => setDeleteConfirmMeeting(m)}
                 />
             )}
 
-            {actionMeeting && (
+            {actionMeeting && actionMeeting.contact.company.id && (
                 <UnifiedActionDrawer
                     isOpen
                     onClose={() => setActionMeeting(null)}
@@ -273,10 +412,12 @@ export function SdrMeetingsShell() {
 
             <RescheduleMeetingModal
                 isOpen={!!rescheduleMeeting}
+                description={rescheduleMeeting ? `RDV avec ${meetingName(rescheduleMeeting)}` : undefined}
                 dateValue={rescheduleDateValue}
                 onDateChange={setRescheduleDateValue}
                 note={rescheduleNote}
                 onNoteChange={setRescheduleNote}
+                showShortcuts
                 submitting={mutations.isRescheduling}
                 onClose={() => { setRescheduleMeeting(null); setRescheduleDateValue(""); setRescheduleNote(""); }}
                 onConfirm={handleConfirmReschedule}
@@ -285,8 +426,24 @@ export function SdrMeetingsShell() {
             <DeleteMeetingConfirmDialog
                 isOpen={!!deleteConfirmMeeting}
                 isLoading={mutations.isDeleting}
+                label={deleteConfirmMeeting ? meetingName(deleteConfirmMeeting) : undefined}
                 onClose={() => setDeleteConfirmMeeting(null)}
                 onConfirm={handleDeleteMeeting}
+            />
+
+            <ConfirmModal
+                isOpen={!!pendingLeave}
+                onClose={() => setPendingLeave(null)}
+                onConfirm={() => {
+                    const leave = pendingLeave;
+                    setPendingLeave(null);
+                    leave?.();
+                }}
+                title="Quitter sans enregistrer ?"
+                message="Vos modifications de la fiche du RDV seront perdues. Pour les garder, restez sur la fiche et cliquez sur Enregistrer."
+                confirmText="Quitter sans enregistrer"
+                cancelText="Rester sur la fiche"
+                variant="warning"
             />
 
             <ContextMenu
@@ -298,9 +455,9 @@ export function SdrMeetingsShell() {
             <SdrImportRdvModal
                 isOpen={importModalOpen}
                 onClose={() => setImportModalOpen(false)}
-                onSuccess={() => {
+                onSuccess={(created) => {
                     mutations.invalidate();
-                    showSuccess("RDV importés avec succès");
+                    showSuccess(created === 1 ? "1 RDV importé" : `${created} RDV importés`);
                 }}
             />
         </div>

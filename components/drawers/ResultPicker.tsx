@@ -3,26 +3,28 @@
 // ============================================
 // RESULT PICKER: how the call ended, in one key.
 //
-// The eleven statuses of lib/statuses/catalog.ts, all visible, in three columns
+// The call statuses of lib/statuses/catalog.ts, all visible, in three columns
 // that answer one question: do we call again, is there a next step, or is it
 // over? Nothing is folded and nothing moves, so a status is always at the same
 // place. The line under the tiles says when to pick it and what it triggers.
 //
-// Keys 1 to 9, 0 and S select (top row or keypad, AZERTY included); the key of
-// the selected status again confirms. Arrows move the focus only, Space or
+// Keys 1 to 9, 0, M, O and S select (top row or keypad, AZERTY included); the key of
+// the selected status again confirms. They follow the SDR's switch (lib/sdr/shortcuts). Arrows move the focus only, Space or
 // Enter selects: a result can save at once, so it is never picked by passing.
 // Selection reads by outline and check mark, never by colour alone.
 // ============================================
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { LucideIcon } from "@/components/icons";
-import { Ban, CalendarCheck2, CalendarClock, CalendarX2, Check, CircleDot, Copy, Crosshair, Landmark, Mail, MessageSquare, PhoneMissed, PhoneOff, ShieldHalf, Sparkles, ThumbsDown, UserPlus } from "@/components/icons";
+import { Ban, CalendarCheck2, CalendarClock, CalendarX2, Check, CircleDot, Copy, Crosshair, Landmark, Mail, MessageSquare, PhoneMissed, PhoneOff, ShieldHalf, Sparkles, ThumbsDown, UserPlus, UserX } from "@/components/icons";
 import { CALL_STATUSES, canonicalStatus, STATUS_GROUPS, statusColor, type CallStatus } from "@/lib/statuses/catalog";
+import { singleKeyShortcutsOn, useSingleKeyShortcuts } from "@/lib/sdr/shortcuts";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, LucideIcon> = {
     NO_RESPONSE: PhoneMissed,
     BARRAGE_STANDARD: ShieldHalf,
+    BAD_CONTACT: UserX,
     CALLBACK_REQUESTED: CalendarClock,
     INTERESTED: Sparkles,
     MEETING_BOOKED: CalendarCheck2,
@@ -79,6 +81,7 @@ export function ResultPicker({
     onConfirm,
     extra = [],
     keys = true,
+    acceptKey,
     suggested = null,
 }: {
     value: string;
@@ -89,6 +92,8 @@ export function ResultPicker({
     extra?: readonly { value: string; label: string }[];
     /** Number keys select (off when another surface owns the keyboard). */
     keys?: boolean;
+    /** Read at key time: false drops the key (a save in flight, a prospect that just changed). */
+    acceptKey?: () => boolean;
     /** The status the call's summary points to: marked « IA », never selected by itself. */
     suggested?: string | null;
 }) {
@@ -102,26 +107,37 @@ export function ResultPicker({
     const tabStop = focused ?? (codes.includes(value) ? value : codes[0]);
     const shown = CALL_STATUSES.find((s) => s.code === (hovered ?? focused ?? value)) ?? null;
 
+    // Shortcuts switched off in Paramètres > Raccourcis: no key hints either.
+    const shortcutsOn = useSingleKeyShortcuts();
+    const showKeys = keys && shortcutsOn;
+
+    // The listener reads the latest props through a ref: subscribed once, not at every render.
+    const latest = useRef({ value, onChange, onConfirm, acceptKey });
+    latest.current = { value, onChange, onConfirm, acceptKey };
+
     useEffect(() => {
         if (!keys) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+            if (!singleKeyShortcutsOn()) return;
             const el = e.target as HTMLElement | null;
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
             // The physical key: on AZERTY the top row types « & é " » without Shift.
             const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? (/^\d$/.test(e.key) ? e.key : null);
-            // A letter key (S, « Géré par le siège ») without Shift, so typing elsewhere never picks it.
+            // A letter key (M, O, S) without Shift, so typing elsewhere never picks it.
             const letter = !e.shiftKey && /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : null;
             const pressed = digit ?? letter;
             const status = pressed && CALL_STATUSES.find((s) => s.key === pressed);
             if (!status || document.querySelector('[aria-modal="true"], [data-call-keypad="true"]')) return;
             e.preventDefault();
-            if (status.code === value) onConfirm?.();
-            else onChange(status.code);
+            const { value: current, onChange: change, onConfirm: confirm, acceptKey: accept } = latest.current;
+            if (accept && !accept()) return;
+            if (status.code === current) confirm?.();
+            else change(status.code);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [keys, value, onChange, onConfirm]);
+    }, [keys]);
 
     const onArrows = (e: ReactKeyboardEvent<HTMLDivElement>) => {
         if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -161,7 +177,7 @@ export function ResultPicker({
                 key={s.code}
                 {...radioProps(s.code)}
                 aria-label={byAi ? `${s.label}, suggéré par l'IA` : s.label}
-                aria-keyshortcuts={keys ? s.key : undefined}
+                aria-keyshortcuts={showKeys ? s.key : undefined}
                 aria-describedby={`${id}-${s.code}`}
                 style={{ "--c": s.color } as CSSProperties}
                 className={cn(
@@ -186,7 +202,7 @@ export function ResultPicker({
                         <span className="grid size-5 place-items-center rounded-full bg-ink text-surface motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-150">
                             <Check size={12} strokeWidth={2.5} absoluteStrokeWidth />
                         </span>
-                    ) : keys ? (
+                    ) : showKeys ? (
                         <kbd className="grid size-5 place-items-center rounded-md bg-surface-2 font-mono text-[12px] font-semibold leading-none text-ink-3 tabular-nums">{s.key}</kbd>
                     ) : null}
                 </span>

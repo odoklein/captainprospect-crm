@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Play } from "@/components/icons";
 import { Kbd } from "@/components/ui";
+import { useSingleKeyShortcuts } from "@/lib/sdr/shortcuts";
 import { cn } from "@/lib/utils";
 
 export type HintTone = "danger" | "warning" | "success" | "neutral";
@@ -63,6 +64,7 @@ function GoalRing({ done, goal }: { done: number; goal: number }) {
 export function MissionCard({
     picker,
     done,
+    doneLoading = false,
     goal,
     paceLine,
     paceTone = "neutral",
@@ -70,7 +72,10 @@ export function MissionCard({
 }: {
     /** The mission select. */
     picker: ReactNode;
-    done: number;
+    /** Calls made today (the pace API); null while unknown: no figure is shown, never a guess. */
+    done: number | null;
+    /** The day's figure is still loading: a placeholder bar instead of nothing. */
+    doneLoading?: boolean;
     /** Today's call goal; 0 = none known. */
     goal: number;
     /** « 4 appels d'avance », « En retard de 6 »… with its tone. */
@@ -87,14 +92,23 @@ export function MissionCard({
                 <div className="min-w-0 flex-1">{picker}</div>
                 {actions}
             </div>
+            {(done !== null || doneLoading || paceLine) && (
             <div className="mt-2.5 flex items-center gap-3 px-1">
-                {goal > 0 && <GoalRing done={done} goal={goal} />}
+                {goal > 0 && done !== null && <GoalRing done={done} goal={goal} />}
                 <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-semibold leading-snug text-ink tabular-nums">
-                        {done}
-                        {goal > 0 && <span className="font-medium text-ink-3"> sur {goal}</span>}
-                        <span className="font-medium text-ink-3"> appel{done > 1 ? "s" : ""} aujourd&apos;hui</span>
-                    </p>
+                    {done === null ? (
+                        doneLoading && (
+                            <p className="flex h-[18px] items-center" role="status" aria-label="Chargement des appels du jour">
+                                <span className="block h-3 w-32 animate-pulse rounded bg-surface-3 motion-reduce:animate-none" aria-hidden />
+                            </p>
+                        )
+                    ) : (
+                        <p className="text-[13px] font-semibold leading-snug text-ink tabular-nums">
+                            {done}
+                            {goal > 0 && <span className="font-medium text-ink-3"> sur {goal}</span>}
+                            <span className="font-medium text-ink-3"> appel{done > 1 ? "s" : ""} aujourd&apos;hui</span>
+                        </p>
+                    )}
                     {paceLine && (
                         <p className={cn("mt-0.5 flex items-center gap-1.5 truncate text-[12px] font-medium", TONE_TEXT[paceTone])}>
                             <span className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[paceTone])} aria-hidden />
@@ -103,21 +117,30 @@ export function MissionCard({
                     )}
                 </div>
             </div>
+            )}
         </section>
     );
 }
 
 // ── End of day ───────────────────────────────────────────────────────────────
 
-/** Once the report is owed: what the day was, and the one action that closes it. Never blocks the screen. */
-export function EndOfDayCard({ done, onOpen }: { done: number; onOpen: () => void }) {
+/**
+ * Once the report is owed: what the day was, and the one action that closes it. Never blocks the screen.
+ * `done`: today's calls from the pace API; null while unknown, then the count is left out.
+ */
+export function EndOfDayCard({ done, onOpen }: { done: number | null; onOpen: () => void }) {
     return (
-        <section aria-labelledby="eod-title" className="rounded-card border border-transparent bg-amber-50 p-4 shadow-edge motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
+        <section aria-labelledby="eod-title" className="rounded-card border border-transparent bg-warning-soft p-4 shadow-edge motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
             <h2 id="eod-title" className="text-[14px] font-semibold text-ink">
                 Votre journée
             </h2>
-            <p className="mt-1 text-[13px] text-amber-900 text-pretty">
-                <span className="font-semibold tabular-nums">{done}</span> appel{done > 1 ? "s" : ""} aujourd&apos;hui. Votre manager attend votre retour.
+            <p className="mt-1 text-[13px] text-warning-ink text-pretty">
+                {done !== null && (
+                    <>
+                        <span className="font-semibold tabular-nums">{done}</span> appel{done > 1 ? "s" : ""} aujourd&apos;hui.{" "}
+                    </>
+                )}
+                Votre manager attend votre retour.
             </p>
             <button
                 type="button"
@@ -315,6 +338,8 @@ export function EmptyStage({
     quickAccess?: ReactNode;
 }) {
     const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    // Single keys off (Paramètres > Raccourcis clavier): no key hints, no announced shortcut.
+    const keysOn = useSingleKeyShortcuts();
     return (
         // m-auto on the child, not items-center: a short window scrolls from the top instead of cutting it.
         <div className="flex h-full overflow-y-auto overscroll-contain px-6 py-6">
@@ -366,7 +391,7 @@ export function EmptyStage({
                                     <button
                                         type="button"
                                         onClick={next.onOpen}
-                                        aria-keyshortcuts="Enter"
+                                        aria-keyshortcuts={keysOn ? "Enter" : undefined}
                                         autoFocus
                                         className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink ps-4 pe-3.5 text-[13px] font-semibold text-surface shadow-edge-lift transition-[scale,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 motion-reduce:transition-none"
                                     >
@@ -394,6 +419,7 @@ export function EmptyStage({
 
                 {quickAccess && <div className="mt-2.5">{quickAccess}</div>}
 
+                {keysOn && (
                 <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[12px] text-ink-3">
                     <span className="inline-flex items-center gap-1.5">
                         <Kbd>Entrée</Kbd>
@@ -417,6 +443,7 @@ export function EmptyStage({
                         brief
                     </span>
                 </p>
+                )}
             </div>
         </div>
     );

@@ -10,8 +10,9 @@ import { requestOpenProspect } from "@/lib/search/open-prospect";
 import type { ProspectHit } from "@/lib/search/prospects";
 
 // ============================================
-// « À envoyer » — calls I ended on « Envoi mail » with no email after them.
-// « Écrire » opens the prospect in the Appeler pane (Email tab).
+// « À envoyer » — calls I ended on « Mail envoyé » with no email after them.
+// « Écrire à {nom} » opens the prospect in the Appeler pane (Email tab).
+// A secondary action per row: the page's one primary is the hub's « Écrire ».
 // ============================================
 
 interface ToSendItem {
@@ -39,13 +40,22 @@ export function useToSend() {
     });
 }
 
+const TZ = "Europe/Paris";
+
+/** Calendar day in Paris as a UTC midnight timestamp, so two days subtract cleanly. */
+function parisDay(d: Date): number {
+    const [y, m, day] = d.toLocaleDateString("fr-CA", { timeZone: TZ }).split("-").map(Number);
+    return Date.UTC(y, m - 1, day);
+}
+
+/** Calendar days in Paris: « hier » is the day before today, not « less than 48 hours ago ». */
 function when(iso: string): string {
     const d = new Date(iso);
-    const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
-    const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    if (days === 0 && new Date().getDate() === d.getDate()) return `aujourd'hui à ${time}`;
-    if (days <= 1) return `hier à ${time}`;
-    return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
+    const days = Math.round((parisDay(new Date()) - parisDay(d)) / 86_400_000);
+    const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+    if (days <= 0) return `aujourd'hui à ${time}`;
+    if (days === 1) return `hier à ${time}`;
+    return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short", timeZone: TZ });
 }
 
 const VISIBLE = 6;
@@ -103,7 +113,12 @@ export function ToSendPanel({ className }: { className?: string }) {
                     À envoyer
                 </h2>
                 <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[12px] font-semibold tabular-nums text-warning-ink">{data.items.length}</span>
-                <p className="min-w-0 flex-1 truncate text-[13px] text-ink-3">Appels terminés sur « Envoi mail » sans email depuis. « Écrire » ouvre la fiche, puis touche E.</p>
+                <p
+                    className="min-w-0 flex-1 truncate text-[13px] text-ink-3"
+                    title="Appels terminés sur « Mail envoyé » sans email depuis. « Écrire à » ouvre la fiche sur le poste d'appel, puis touche E."
+                >
+                    Appels terminés sur « Mail envoyé » sans email depuis. « Écrire à » ouvre la fiche sur le poste d&apos;appel, puis touche E.
+                </p>
             </header>
             <ul className="divide-y divide-line-subtle">
                 {items.map((item) => {
@@ -111,7 +126,7 @@ export function ToSendPanel({ className }: { className?: string }) {
                     return (
                     <li key={item.actionId} className="group flex items-center gap-3 px-5 py-2.5 transition-colors duration-150 hover:bg-surface-2/60">
                         <div className="min-w-0 flex-1">
-                            <p className="truncate text-[14px] font-semibold text-ink">
+                            <p className="truncate text-[14px] font-semibold text-ink" title={item.prospect.contactId ? `${item.prospect.name} chez ${item.prospect.companyName}` : item.prospect.name}>
                                 {item.prospect.name}
                                 {item.prospect.contactId && <span className="font-normal text-ink-3"> chez {item.prospect.companyName}</span>}
                             </p>
@@ -128,14 +143,14 @@ export function ToSendPanel({ className }: { className?: string }) {
                         <button
                             type="button"
                             onClick={() => open(item.prospect)}
-                            aria-label={`Écrire à ${item.prospect.name}`}
+                            title={`Écrire à ${item.prospect.name}`}
                             className={cn(
-                                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3.5 text-[13px] font-semibold text-primary-fg transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-primary-hover active:scale-[0.96] motion-reduce:transition-none",
+                                "inline-flex h-9 max-w-[240px] shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink-2 shadow-2xs transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface-2 hover:text-ink active:scale-[0.96] motion-reduce:transition-none",
                                 FOCUS_RING,
                             )}
                         >
-                            <Send size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden />
-                            Écrire
+                            <Send size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden className="shrink-0" />
+                            <span className="truncate">Écrire à {item.prospect.name}</span>
                         </button>
                     </li>
                     );

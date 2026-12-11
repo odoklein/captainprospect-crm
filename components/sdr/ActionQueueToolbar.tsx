@@ -1,11 +1,12 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LucideIcon } from "@/components/icons";
 import { Briefcase, ChevronDown, ListChecks, Phone, Search, SlidersHorizontal, X } from "@/components/icons";
 import { Kbd, MultiSelect, SegmentedControl } from "@/components/ui";
 import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
+import { singleKeyShortcutsOn, useSingleKeyShortcuts } from "@/lib/sdr/shortcuts";
 import {
     countAdvancedFilters,
     hasAnyQueueFilter,
@@ -112,10 +113,39 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
     const advancedCount = countAdvancedFilters(filters);
     const [advancedOpen, setAdvancedOpen] = useState(advancedCount > 0);
 
-    // "/" focuses the search from anywhere on the page.
+    // Compact chip line: which sides hide chips, for the fade cues.
+    const chipRowRef = useRef<HTMLDivElement>(null);
+    const [chipEdges, setChipEdges] = useState({ start: false, end: false });
+    const measureChipsRef = useRef<() => void>(() => {});
+    measureChipsRef.current = () => {
+        const el = chipRowRef.current;
+        if (!el || !compact) return;
+        const max = el.scrollWidth - el.clientWidth;
+        const start = el.scrollLeft > 1;
+        const end = el.scrollLeft < max - 1;
+        setChipEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    };
+    useEffect(() => {
+        const el = chipRowRef.current;
+        if (!el || !compact) return;
+        const measure = () => measureChipsRef.current();
+        el.addEventListener("scroll", measure, { passive: true });
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => {
+            el.removeEventListener("scroll", measure);
+            ro.disconnect();
+        };
+    }, [compact]);
+    // Chips come and go with the filters and their counts: measure again after each render.
+    useEffect(() => measureChipsRef.current());
+
+    // "/" focuses the search from anywhere on the page, unless single keys are off (Paramètres > Raccourcis clavier).
+    const keysOn = useSingleKeyShortcuts();
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (!singleKeyShortcutsOn()) return;
             const el = e.target as HTMLElement | null;
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
             e.preventDefault();
@@ -267,6 +297,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         }}
                         placeholder="Nom, société, numéro, email, note…"
                         aria-label="Rechercher un prospect"
+                        aria-keyshortcuts={keysOn ? "/" : undefined}
                         className={cn(FIELD_BASE, "h-9 pl-9 pr-10 text-[13px] [&::-webkit-search-cancel-button]:hidden")}
                     />
                     {filters.search ? (
@@ -277,13 +308,13 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                                 searchRef.current?.focus();
                             }}
                             aria-label="Effacer la recherche"
-                            className={cn("absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-ink-4 hover:bg-surface-3 hover:text-ink", FOCUS_RING)}
+                            className={cn("absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-ink-3 hover:bg-surface-3 hover:text-ink", FOCUS_RING)}
                         >
-                            <X className="size-3.5" />
+                            <X className="size-3.5" aria-hidden />
                         </button>
-                    ) : (
+                    ) : keysOn ? (
                         <Kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">/</Kbd>
-                    )}
+                    ) : null}
                 </div>
 
                 <button
@@ -387,15 +418,20 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     </FilterField>
 
                     <FilterField label="Numéro renseigné">
+                        {(ids) => (
                         <NativeSelect
+                            {...ids}
                             value={filters.phoneAvailability}
                             onChange={(v) => onChange({ phoneAvailability: v as PhoneAvailability })}
                             options={[{ value: "", label: "Peu importe" }, ...Object.entries(AVAILABILITY_LABELS).map(([value, label]) => ({ value, label }))]}
                         />
+                        )}
                     </FilterField>
 
                     <FilterField label="Dernier statut">
+                        {(ids) => (
                         <NativeSelect
+                            {...ids}
                             value={filters.result}
                             onChange={(result) => onChange({ result })}
                             options={[
@@ -405,6 +441,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                                 ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
                             ]}
                         />
+                        )}
                     </FilterField>
 
                     <FilterField label="Exclure ces statuts" hint="Masque les fiches dont le dernier statut est l'un de ceux choisis (refus, faux numéro…).">
@@ -417,11 +454,14 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     </FilterField>
 
                     <FilterField label="Canal">
+                        {(ids) => (
                         <NativeSelect
+                            {...ids}
                             value={filters.channel}
                             onChange={(channel) => onChange({ channel })}
                             options={[{ value: "", label: "Tous" }, ...Object.entries(channelLabels).map(([value, label]) => ({ value, label }))]}
                         />
+                        )}
                     </FilterField>
                 </div>
             )}
@@ -458,10 +498,31 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                 </div>
             )}
 
-            {/* Row 2 — priority chips, active filters, result count */}
+            {/* Row 2 — priority chips, active filters, result count. Compact: one line that
+                scrolls sideways, with a fade on the side that hides more chips. */}
+            <div className={cn("relative border-t border-line-subtle", compact && "overflow-hidden")}>
+            {compact && (
+                <>
+                    <span
+                        aria-hidden
+                        className={cn(
+                            "pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-surface-2 to-transparent transition-opacity duration-150 motion-reduce:transition-none",
+                            chipEdges.start ? "opacity-100" : "opacity-0",
+                        )}
+                    />
+                    <span
+                        aria-hidden
+                        className={cn(
+                            "pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-surface-2 to-transparent transition-opacity duration-150 motion-reduce:transition-none",
+                            chipEdges.end ? "opacity-100" : "opacity-0",
+                        )}
+                    />
+                </>
+            )}
             <div
+                ref={chipRowRef}
                 className={cn(
-                    "flex items-center gap-1.5 border-t border-line-subtle px-3 py-2",
+                    "flex items-center gap-1.5 px-3 py-2",
                     compact ? "flex-nowrap overflow-x-auto overscroll-x-contain [scrollbar-width:none]" : "flex-wrap",
                 )}
             >
@@ -516,12 +577,13 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                             aria-label={`Retirer le filtre ${c.label}`}
                             className={cn("grid size-5 place-items-center rounded-full hover:bg-accent-100", FOCUS_RING)}
                         >
-                            <X className="size-3" />
+                            <X className="size-3" aria-hidden />
                         </button>
                     </span>
                 ))}
 
-                <div className={cn("ml-auto flex shrink-0 items-center gap-3 pl-2", compact && "hidden")}>
+                {!compact && (
+                <div className="ml-auto flex shrink-0 items-center gap-3 pl-2">
                     {meta}
                     <span className="text-xs text-ink-3 tabular-nums" aria-live="polite">
                         <span className={cn("font-semibold", anyFilter ? "text-accent-600" : "text-ink")}>{nf.format(filteredCount)}</span>
@@ -537,7 +599,29 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         </button>
                     )}
                 </div>
+                )}
             </div>
+            </div>
+
+            {/* Compact: no room on the chip line, so what the filters leave and the way back sit under it. */}
+            {compact && anyFilter && (
+                <div className="flex items-center justify-between gap-2 px-3 pb-2 text-xs">
+                    <span className="min-w-0 truncate text-ink-3 tabular-nums" aria-live="polite">
+                        <span className="font-semibold text-ink">{nf.format(filteredCount)}</span> sur {nf.format(items.length)} à appeler
+                    </span>
+                    <button
+                        type="button"
+                        onClick={onReset}
+                        className={cn(
+                            "inline-flex h-7 shrink-0 items-center gap-1 rounded-control px-2 text-xs font-medium text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink active:scale-[0.96]",
+                            FOCUS_RING,
+                        )}
+                    >
+                        <X className="size-3" aria-hidden />
+                        Réinitialiser les filtres
+                    </button>
+                </div>
+            )}
         </section>
     );
 }
@@ -582,14 +666,25 @@ function NativeSelect({
     value,
     onChange,
     options,
+    labelId,
+    hintId,
 }: {
     value: string;
     onChange: (value: string) => void;
     options: { value: string; label: string }[];
+    /** Its visible label and helper text (FilterField). */
+    labelId: string;
+    hintId?: string;
 }) {
     return (
         <div className="relative">
-            <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(SELECT, value && "border-primary-300 bg-primary-50/50 font-medium")}>
+            <select
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                aria-labelledby={labelId}
+                aria-describedby={hintId}
+                className={cn(SELECT, value && "border-primary-300 bg-primary-50/50 font-medium")}
+            >
                 {options.map((o) => (
                     <option key={o.value} value={o.value}>
                         {o.label}
@@ -601,11 +696,45 @@ function NativeSelect({
     );
 }
 
-function FilterField({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: ReactNode }) {
+type FieldIds = { labelId: string; hintId?: string };
+
+/**
+ * A labelled filter with its helper text on screen. One control (a select): pass a
+ * function, it gets the ids to point at its label and hint. Several controls, or a
+ * control that takes no ids (MultiSelect): pass them as children, the field is then
+ * a named group described by the hint.
+ */
+function FilterField({
+    label,
+    hint,
+    className,
+    children,
+}: {
+    label: string;
+    hint?: string;
+    className?: string;
+    children: ReactNode | ((ids: FieldIds) => ReactNode);
+}) {
+    const id = useId();
+    const labelId = `${id}-label`;
+    const hintId = hint ? `${id}-hint` : undefined;
+    const single = typeof children === "function";
     return (
-        <div className={cn("min-w-0 space-y-1", className)} title={hint}>
-            <span className="block text-xs font-medium text-ink-3">{label}</span>
-            {children}
+        <div
+            role={single ? undefined : "group"}
+            aria-labelledby={single ? undefined : labelId}
+            aria-describedby={single ? undefined : hintId}
+            className={cn("min-w-0 space-y-1", className)}
+        >
+            <span id={labelId} className="block text-xs font-medium text-ink-3">
+                {label}
+            </span>
+            {typeof children === "function" ? children({ labelId, hintId }) : children}
+            {hint && (
+                <p id={hintId} className="text-xs leading-4 text-ink-3 text-pretty">
+                    {hint}
+                </p>
+            )}
         </div>
     );
 }
@@ -638,7 +767,7 @@ function Chip({
         >
             {dot && <span className={cn("size-1.5 rounded-full", dot)} aria-hidden />}
             {children}
-            <span className={cn("tabular-nums", active ? "text-primary-fg/70" : "text-ink-4")}>{nf.format(count)}</span>
+            <span className={cn("tabular-nums", active ? "text-primary-fg/80" : "text-ink-3")}>{nf.format(count)}</span>
         </button>
     );
 }

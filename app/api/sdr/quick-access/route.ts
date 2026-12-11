@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { unreadCount } from "@/lib/messaging/sms";
 import { APP_TIMEZONE } from "@/lib/stats/metrics";
+import { keptMeetingWhere } from "@/lib/sdr-stats/rules";
 
 // ============================================
 // GET /api/sdr/quick-access
@@ -20,11 +21,9 @@ export async function GET() {
             return NextResponse.json({ success: false, error: "Non autorisé" }, { status: 401 });
         }
         const now = DateTime.now().setZone(APP_TIMEZONE);
-        const upcoming = {
-            sdrId: session.user.id,
-            result: "MEETING_BOOKED" as const,
-            confirmationStatus: { not: "CANCELLED" as const },
-        };
+        // Kept RDV (lib/sdr-stats/rules.ts), any channel. Imported RDV stay in:
+        // they were not booked by a call, but the meeting is real.
+        const upcoming = { sdrId: session.user.id, ...keptMeetingWhere() };
         const [next, upcomingCount, todayLeft, unreadSms] = await Promise.all([
             prisma.action.findFirst({
                 where: { ...upcoming, callbackDate: { gte: now.toJSDate() } },

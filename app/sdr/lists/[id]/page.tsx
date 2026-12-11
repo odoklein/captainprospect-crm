@@ -1,26 +1,31 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { Card, Badge, Button, DataTable, useToast } from "@/components/ui";
-import type { Column } from "@/components/ui/DataTable";
+// ============================================
+// LIST DETAIL (portail SDR) — the prospects of one list, 20 per page.
+// Search and pages run on the server (GET /api/lists/[id]/companies?page=…),
+// which also checks the list's mission is in the caller's scope.
+// View, search and page live in the URL (?view=&q=&page=).
+// ============================================
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import dynamic from "next/dynamic";
+import { Button, DataTable, IconButton, Input, LoadError, SegmentedControl } from "@/components/ui";
+import type { Column } from "@/components/ui/DataTable";
+import { FOCUS_RING } from "@/components/ui/recipes";
+import { cn } from "@/lib/utils";
 import {
     ArrowLeft,
-    List as ListIcon,
     Building2,
     Users,
-    Mail,
-    Phone,
-    Linkedin,
-    CheckCircle,
-    AlertCircle,
-    Clock,
     RefreshCw,
-    PenLine
+    Search,
+    ChevronLeft,
+    ChevronRight,
+    Phone,
 } from "@/components/icons";
-import Link from "next/link";
 
 const UnifiedActionDrawer = dynamic(
     () => import("@/components/drawers/UnifiedActionDrawer").then((m) => ({ default: m.UnifiedActionDrawer })),
@@ -31,319 +36,257 @@ const UnifiedActionDrawer = dynamic(
 // TYPES
 // ============================================
 
-interface ListDetail {
+interface ListHeader {
     id: string;
     name: string;
     type: string;
-    source: string;
+    source: string | null;
     mission: {
         id: string;
         name: string;
-        client: {
-            name: string;
-        };
+        client: { name: string };
     };
-    _count: {
-        companies: number;
-    };
+    _count: { companies: number };
 }
 
-interface Contact {
+interface ContactRow {
     id: string;
     firstName: string | null;
     lastName: string | null;
     email: string | null;
     phone: string | null;
     title: string | null;
-    linkedin: string | null;
-    status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
     companyId: string;
-    companyName?: string;
+    company: { id: string; name: string };
 }
 
-interface Company {
+interface CompanyRow {
     id: string;
     name: string;
     industry: string | null;
     country: string | null;
     website: string | null;
     phone: string | null;
-    size: string | null;
-    status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
-    customData?: Record<string, any> | null;
-    _count: {
-        contacts: number;
-    };
-    contacts: Contact[];
+    customData?: Record<string, unknown> | null;
+    _count: { contacts: number };
 }
 
-const STATUS_CONFIG = {
-    INCOMPLETE: { label: "Incomplet", color: "text-red-500", bg: "bg-red-50", icon: AlertCircle },
-    PARTIAL: { label: "Partiel", color: "text-amber-500", bg: "bg-amber-50", icon: Clock },
-    ACTIONABLE: { label: "Actionnable", color: "text-emerald-500", bg: "bg-emerald-50", icon: CheckCircle },
-};
+interface PageResponse<T> {
+    items: T[];
+    total: number;
+    page: number;
+    pageSize: number;
+    list: ListHeader;
+}
+
+type View = "contacts" | "companies";
+
+const PAGE_SIZE = 20;
+const CARD = "rounded-card border border-transparent bg-surface shadow-edge";
+
+class HttpError extends Error {
+    constructor(message: string, public status: number) {
+        super(message);
+    }
+}
+
+const fmt = (n: number) => n.toLocaleString("fr-FR");
+const fullName = (c: { firstName: string | null; lastName: string | null }) =>
+    [c.firstName, c.lastName].filter(Boolean).join(" ").trim() || "Contact sans nom";
+
+const formatCustomFieldLabel = (fieldKey: string): string =>
+    fieldKey
+        .replace(/_/g, " ")
+        .split(" ")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
 
 // ============================================
 // SDR LIST DETAIL PAGE
 // ============================================
 
 export default function SDRListDetailPage({ params }: { params: Promise<{ id: string }> }) {
-    const { data: session } = useSession();
     const router = useRouter();
+    const pathname = usePathname();
     const searchParams = useSearchParams();
-    const { success, error: showError } = useToast();
 
     const [listId, setListId] = useState<string>("");
-    const [list, setList] = useState<ListDetail | null>(null);
-    const [companies, setCompanies] = useState<Company[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [view, setView] = useState<"companies" | "contacts">("contacts"); // Default to contacts for SDR
-
-    // Drawer state: the UnifiedActionDrawer (contact or company fiche — view, edit, act)
-    const [drawerTarget, setDrawerTarget] = useState<{ contactId: string | null; companyId: string } | null>(null);
-
-    const hasAppliedUrlDrawers = useRef(false);
-
-    // Resolve params
     useEffect(() => {
         params.then((p) => setListId(p.id));
     }, [params]);
 
-    // ============================================
-    // FETCH LIST
-    // ============================================
+    const view: View = searchParams.get("view") === "companies" ? "companies" : "contacts";
+    const urlQuery = searchParams.get("q") ?? "";
+    const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-    const fetchList = async () => {
-        if (!listId) return;
-
-        setIsLoading(true);
-        try {
-            // Note: Reuse manager API if permissions allow, or existing SDR specific endpoints
-            // Assuming permissions valid for READ
-            const [listRes, companiesRes] = await Promise.all([
-                fetch(`/api/lists/${listId}`),
-                fetch(`/api/lists/${listId}/companies`),
-            ]);
-
-            const listJson = await listRes.json();
-            const companiesJson = await companiesRes.json();
-
-            if (listJson.success) {
-                setList(listJson.data);
-            } else {
-                showError("Erreur", listJson.error || "Liste non trouvée");
-                router.push("/sdr/lists"); // Redirect to SDR lists if failing
-            }
-
-            if (companiesJson.success) {
-                setCompanies(companiesJson.data);
-            }
-        } catch (err) {
-            console.error("Failed to fetch list:", err);
-            showError("Erreur", "Impossible de charger la liste");
-        } finally {
-            setIsLoading(false);
+    const setParams = (patch: Record<string, string | null>, resetPage = true) => {
+        const next = new URLSearchParams(searchParams.toString());
+        for (const [k, v] of Object.entries(patch)) {
+            if (!v || (k === "view" && v === "contacts") || (k === "page" && v === "1")) next.delete(k);
+            else next.set(k, v);
         }
+        if (resetPage && !("page" in patch)) next.delete("page");
+        const qs = next.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     };
 
+    // Search box: local text, written to the URL after a pause.
+    const [query, setQuery] = useState(urlQuery);
+    const [syncedQ, setSyncedQ] = useState(urlQuery);
+    if (syncedQ !== urlQuery) {
+        setSyncedQ(urlQuery);
+        setQuery(urlQuery);
+    }
     useEffect(() => {
-        if (listId) {
-            fetchList();
-        }
-    }, [listId]);
+        if (query.trim() === urlQuery) return;
+        const t = setTimeout(() => setParams({ q: query.trim() || null }), 300);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query, urlQuery]);
 
-    // Open contact + company drawers from URL (e.g. from global search)
+    const dataQuery = useQuery<PageResponse<ContactRow | CompanyRow>, HttpError>({
+        queryKey: ["sdr", "list", listId, view, urlQuery, page],
+        enabled: !!listId,
+        placeholderData: keepPreviousData,
+        retry: (count, err) => err.status !== 403 && err.status !== 404 && count < 2,
+        queryFn: async () => {
+            const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), view });
+            if (urlQuery) p.set("q", urlQuery);
+            const res = await fetch(`/api/lists/${listId}/companies?${p}`, { cache: "no-store" });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) throw new HttpError(json?.error || `Erreur ${res.status}`, res.status);
+            return json.data;
+        },
+    });
+    const { data, error, isFetching, isPlaceholderData, refetch } = dataQuery;
+    const list = data?.list ?? null;
+
+    // Drawer: the UnifiedActionDrawer (contact or company fiche: view, edit, act)
+    const [drawerTarget, setDrawerTarget] = useState<{ contactId: string | null; companyId: string } | null>(null);
+
+    // Open a fiche from the URL (e.g. from global search), once.
+    const appliedUrlDrawer = useRef(false);
     useEffect(() => {
         const contactId = searchParams.get("contactId");
         const companyId = searchParams.get("companyId");
-        if (!contactId || !companyId || isLoading || !list || hasAppliedUrlDrawers.current || companies.length === 0) return;
-        const allContacts = companies.flatMap((company) =>
-            company.contacts.map((contact) => ({
-                ...contact,
-                companyId: company.id,
-                companyName: company.name,
-            }))
-        );
-        const contact = allContacts.find((c) => c.id === contactId);
-        const company = companies.find((c) => c.id === companyId);
-        if (contact && company) {
-            hasAppliedUrlDrawers.current = true;
-            setDrawerTarget({ contactId: contact.id, companyId: company.id });
-            router.replace(`/sdr/lists/${listId}`, { scroll: false });
-        }
-    }, [searchParams, isLoading, list, companies, listId, router]);
+        if (appliedUrlDrawer.current || !companyId || !list) return;
+        appliedUrlDrawer.current = true;
+        setDrawerTarget({ contactId: contactId || null, companyId });
+        setParams({ contactId: null, companyId: null }, false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams, list]);
 
-    // ============================================
-    // EDIT HANDLERS
-    // ============================================
-
-    const handleEditContact = (contact: Contact | (Contact & { companyName?: string })) => {
-        setDrawerTarget({ contactId: contact.id, companyId: (contact as Contact).companyId });
-    };
-
-    const handleEditCompany = (company: Company) => {
-        setDrawerTarget({ contactId: null, companyId: company.id });
-    };
-
-    // Edits made inside the drawer don't flow back through callbacks: on close,
-    // quietly re-pull the companies so the tables show the fresh data.
+    // Edits made inside the drawer don't flow back through callbacks: re-pull on close.
     const closeDrawer = () => {
         setDrawerTarget(null);
-        if (!listId) return;
-        fetch(`/api/lists/${listId}/companies`)
-            .then((r) => r.json())
-            .then((json) => {
-                if (json?.success) setCompanies(json.data);
-            })
-            .catch(() => {});
+        void refetch();
     };
 
-    // ============================================
-    // CUSTOM FIELDS EXTRACTION
-    // ============================================
-
-    const customCompanyFieldKeys = Array.from(
-        new Set(
-            companies.flatMap((company) =>
-                company.customData ? Object.keys(company.customData) : []
-            )
-        )
-    );
-
-    const formatCustomFieldLabel = (fieldKey: string): string => {
-        return fieldKey
-            .replace(/_/g, " ")
-            .split(" ")
-            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-            .join(" ");
+    const callOnThisList = () => {
+        if (!list) return;
+        try {
+            localStorage.setItem("sdr_selected_mission", list.mission.id);
+            localStorage.setItem("sdr_selected_list", list.id);
+        } catch {
+            /* storage unavailable: the calling screen picks its default list */
+        }
+        router.push("/sdr/action");
     };
 
     // ============================================
     // COLUMNS
     // ============================================
 
-    const companyColumns: Column<Company>[] = [
+    const companyItems = view === "companies" ? ((data?.items ?? []) as CompanyRow[]) : [];
+    const contactItems = view === "contacts" ? ((data?.items ?? []) as ContactRow[]) : [];
+
+    const customCompanyFieldKeys = Array.from(
+        new Set(companyItems.flatMap((company) => (company.customData ? Object.keys(company.customData) : []))),
+    );
+
+    const nameButton = (label: string, sub: string | null, onClick: () => void, icon: ReactNode) => (
+        <button
+            type="button"
+            onClick={onClick}
+            className={cn("group flex min-w-0 items-center gap-3 rounded-control text-left", FOCUS_RING)}
+        >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface-3 text-ink-3" aria-hidden>
+                {icon}
+            </span>
+            <span className="min-w-0">
+                <span className="block truncate text-[13px] font-medium text-ink group-hover:text-primary-700" title={label}>
+                    {label}
+                </span>
+                {sub && <span className="block truncate text-[12px] text-ink-3" title={sub}>{sub}</span>}
+            </span>
+        </button>
+    );
+
+    const companyColumns: Column<CompanyRow>[] = [
         {
             key: "name",
             header: "Société",
-            sortable: true,
-            render: (_, company) => (
-                <div className="flex items-center gap-3 group cursor-pointer" onClick={() => handleEditCompany(company)}>
-                    <div className="w-10 h-10 rounded-lg bg-primary-50 flex items-center justify-center">
-                        <Building2 className="w-5 h-5 text-primary-500" />
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <p className="font-medium text-slate-900 group-hover:text-primary-600 transition-colors">{company.name}</p>
-                            <PenLine className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        </div>
-                        {company.website && (
-                            <span className="text-xs text-slate-500">{company.website}</span>
-                        )}
-                    </div>
-                </div>
-            ),
+            render: (_, company) =>
+                nameButton(
+                    company.name,
+                    company.website,
+                    () => setDrawerTarget({ contactId: null, companyId: company.id }),
+                    <Building2 className="size-4" absoluteStrokeWidth />,
+                ),
         },
         {
             key: "industry",
-            header: "Industrie",
-            sortable: true,
-            render: (value) => <span className="text-slate-600">{value || "—"}</span>,
+            header: "Secteur",
+            render: (value) => <span className="text-ink-2">{value || <span className="text-ink-4">Non renseigné</span>}</span>,
         },
         {
             key: "country",
             header: "Pays",
-            sortable: true,
-            render: (value) => <span className="text-slate-600">{value || "—"}</span>,
+            render: (value) => <span className="text-ink-2">{value || <span className="text-ink-4">Non renseigné</span>}</span>,
         },
         {
             key: "contacts",
             header: "Contacts",
-            render: (_, company) => (
-                <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-slate-400" />
-                    <span className="text-slate-700">{company._count.contacts}</span>
-                </div>
-            ),
+            render: (_, company) => <span className="tabular-nums text-ink-2">{fmt(company._count.contacts)}</span>,
         },
+        ...customCompanyFieldKeys.map<Column<CompanyRow>>((fieldKey) => ({
+            key: `custom_${fieldKey}`,
+            header: formatCustomFieldLabel(fieldKey),
+            importance: "secondary",
+            render: (_, company) => {
+                const value = company.customData ? company.customData[fieldKey] : undefined;
+                if (value === null || value === undefined || value === "") return <span className="text-ink-4">Vide</span>;
+                return <span className="text-ink-2">{String(value)}</span>;
+            },
+        })),
     ];
 
-    // Custom company columns for SDR view
-    const customCompanyColumns: Column<Company>[] = customCompanyFieldKeys.map((fieldKey) => ({
-        key: `custom_${fieldKey}`,
-        header: formatCustomFieldLabel(fieldKey),
-        sortable: false,
-        importance: "secondary",
-        render: (_, company) => {
-            const value = company.customData ? company.customData[fieldKey] : undefined;
-            if (value === null || value === undefined || value === "") {
-                return <span className="text-slate-400">—</span>;
-            }
-            return <span className="text-slate-600">{String(value)}</span>;
-        },
-    }));
-
-    const allContacts = companies.flatMap((company) =>
-        company.contacts.map((contact) => ({
-            ...contact,
-            companyId: company.id,
-            companyName: company.name,
-        }))
-    );
-
-    const contactColumns: Column<Contact & { companyName: string }>[] = [
+    const contactColumns: Column<ContactRow>[] = [
         {
             key: "firstName",
             header: "Contact",
-            sortable: true,
-            render: (_, contact) => (
-                <div className="flex items-center gap-3 group cursor-pointer" onClick={() => handleEditContact(contact)}>
-                    <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center">
-                        <Users className="w-5 h-5 text-emerald-500" />
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <p className="font-medium text-slate-900 group-hover:text-emerald-600 transition-colors">
-                                {contact.firstName || ""} {contact.lastName || ""}
-                            </p>
-                            <PenLine className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        </div>
-                        <p className="text-xs text-slate-500">{contact.title || "—"}</p>
-                    </div>
-                </div>
-            ),
+            render: (_, contact) =>
+                nameButton(
+                    fullName(contact),
+                    contact.title,
+                    () => setDrawerTarget({ contactId: contact.id, companyId: contact.companyId }),
+                    <Users className="size-4" absoluteStrokeWidth />,
+                ),
         },
         {
-            key: "companyName",
+            key: "company",
             header: "Société",
-            sortable: true,
-            render: (value) => <span className="text-slate-700 font-medium">{value}</span>,
+            render: (_, contact) => <span className="font-medium text-ink-2">{contact.company?.name}</span>,
         },
         {
             key: "email",
             header: "Email",
-            render: (value, contact) => (
-                <div className="flex items-center gap-2 group cursor-pointer" onClick={() => handleEditContact(contact)}>
-                    {value ? (
-                        <span className="text-sm text-slate-600">{value}</span>
-                    ) : (
-                        <span className="text-xs text-slate-400 italic">Ajouter email...</span>
-                    )}
-                </div>
-            )
+            render: (value) => (value ? <span className="text-[13px] text-ink-2">{value}</span> : <span className="text-[12px] text-ink-4">Pas d&apos;email</span>),
         },
         {
             key: "phone",
             header: "Téléphone",
-            render: (value, contact) => (
-                <div className="flex items-center gap-2 group cursor-pointer" onClick={() => handleEditContact(contact)}>
-                    {value ? (
-                        <span className="text-sm text-slate-600">{value}</span>
-                    ) : (
-                        <span className="text-xs text-slate-400 italic">Ajouter tél...</span>
-                    )}
-                </div>
-            )
+            render: (value) => (value ? <span className="text-[13px] tabular-nums text-ink-2">{value}</span> : <span className="text-[12px] text-ink-4">Pas de numéro</span>),
         },
     ];
 
@@ -351,68 +294,183 @@ export default function SDRListDetailPage({ params }: { params: Promise<{ id: st
     // RENDER
     // ============================================
 
-    if (isLoading || !list) {
+    const backLink = (
+        <Link
+            href="/sdr/lists"
+            className={cn("inline-flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-ink-3 transition-colors hover:text-ink", FOCUS_RING)}
+        >
+            <ArrowLeft className="size-4" absoluteStrokeWidth aria-hidden />
+            Mes listes
+        </Link>
+    );
+
+    if (!data && error) {
+        const denied = error.status === 403;
+        const missing = error.status === 404;
         return (
-            <div className="p-6 space-y-6">
-                <div className="animate-pulse h-10 w-48 bg-slate-200 rounded"></div>
-                <div className="animate-pulse h-96 w-full bg-slate-200 rounded"></div>
+            <div className="mx-auto max-w-[1600px] space-y-4 p-6">
+                {backLink}
+                {denied || missing ? (
+                    <div role="alert" className={cn(CARD, "px-6 py-12 text-center")}>
+                        <p className="text-[14px] font-semibold text-ink">{denied ? "Vous n'avez pas accès à cette liste" : "Liste non trouvée"}</p>
+                        <p className="mx-auto mt-1 max-w-[46ch] text-[13px] text-ink-3">
+                            {denied
+                                ? "Sa mission n'est pas à votre planning du jour. Choisissez une autre liste, ou demandez à votre manager de vous planifier."
+                                : "Elle a peut-être été supprimée. Choisissez une autre liste."}
+                        </p>
+                        <Button variant="secondary" className="mt-4" onClick={() => router.push("/sdr/lists")}>
+                            Voir mes listes
+                        </Button>
+                    </div>
+                ) : (
+                    <LoadError what="cette liste" onRetry={() => void refetch()} retrying={isFetching} />
+                )}
             </div>
         );
     }
 
+    if (!data || !list) {
+        return (
+            <div className="mx-auto max-w-[1600px] space-y-4 p-6" role="status" aria-label="Chargement de la liste">
+                <div className="h-7 w-64 animate-pulse rounded-control bg-surface-3 motion-reduce:animate-none" />
+                <div className={cn(CARD, "h-96 animate-pulse motion-reduce:animate-none")} />
+            </div>
+        );
+    }
+
+    const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize));
+    const start = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+    const end = Math.min(data.total, data.page * data.pageSize);
+    const noun = view === "contacts" ? (data.total > 1 ? "contacts" : "contact") : data.total > 1 ? "sociétés" : "société";
+
+    const emptyMessage = urlQuery
+        ? `Aucun résultat pour « ${urlQuery} ». Changez la recherche.`
+        : view === "contacts"
+            ? "Aucun contact dans cette liste. Passez à la vue Sociétés pour appeler les sociétés."
+            : "Aucune société dans cette liste. Demandez à votre manager de l'importer.";
+
     return (
-        <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+        <div className="mx-auto max-w-[1600px] space-y-5 p-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    {/* Back button logic can be handled or removed depending on nav structure */}
-                    <Link href="/sdr/action">
-                        <Button variant="ghost" size="sm">
-                            <ArrowLeft className="w-4 h-4 mr-2" /> Retour
-                        </Button>
-                    </Link>
-                    <div>
-                        <h1 className="text-2xl font-bold text-slate-900">{list.name}</h1>
-                        <p className="text-slate-500">{list.mission.client.name} - {list.mission.name}</p>
+            <div className="space-y-3">
+                {backLink}
+                <header className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <h1 className="truncate text-[20px] font-semibold leading-7 tracking-[-0.02em] text-ink" title={list.name}>
+                            {list.name}
+                        </h1>
+                        <p className="text-[13px] text-ink-3">
+                            {list.mission.client.name}, mission {list.mission.name}
+                        </p>
                     </div>
-                </div>
-                <div className="flex items-center gap-2 bg-white p-1 rounded-lg border border-slate-200">
-                    <button
-                        onClick={() => setView("contacts")}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${view === "contacts" ? "bg-primary-50 text-primary-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
-                            }`}
+                    <Button
+                        onClick={callOnThisList}
+                        leftIcon={<Phone className="size-4" absoluteStrokeWidth aria-hidden />}
+                        className="active:scale-[0.96]"
                     >
-                        Vue Contacts
-                    </button>
-                    <button
-                        onClick={() => setView("companies")}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${view === "companies" ? "bg-primary-50 text-primary-700 shadow-sm" : "text-slate-600 hover:bg-slate-50"
-                            }`}
-                    >
-                        Vue Sociétés
-                    </button>
-                    <Button variant="ghost" size="sm" onClick={fetchList}>
-                        <RefreshCw className="w-4 h-4" />
+                        Appeler sur cette liste
                     </Button>
-                </div>
+                </header>
             </div>
 
-            {/* Table */}
-            <Card className="shadow-sm">
-                <DataTable
-                    data={view === 'companies' ? companies : allContacts as any}
-                    columns={view === 'companies' ? [...companyColumns, ...customCompanyColumns] : contactColumns as any}
-                    keyField="id"
-                    searchable
-                    searchPlaceholder={`Rechercher ${view === 'companies' ? 'une société' : 'un contact'}...`}
-                    searchFields={view === 'companies' ? ['name', 'industry'] : ['firstName', 'lastName', 'email', 'companyName']}
-                    pagination
-                    pageSize={20}
-                    enableSecondaryColumnsToggle={view === 'companies'}
+            {/* Toolbar */}
+            <div className="flex flex-wrap items-end gap-3">
+                <SegmentedControl
+                    ariaLabel="Afficher"
+                    size="sm"
+                    value={view}
+                    onChange={(v) => {
+                        setQuery("");
+                        setParams({ view: v, q: null });
+                    }}
+                    options={[
+                        { value: "contacts", label: "Contacts", icon: Users },
+                        { value: "companies", label: "Sociétés", icon: Building2 },
+                    ]}
                 />
-            </Card>
+                <div className="w-full sm:w-80">
+                    <Input
+                        size="sm"
+                        type="search"
+                        label={view === "contacts" ? "Rechercher un contact" : "Rechercher une société"}
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder={view === "contacts" ? "Nom, email ou société" : "Nom ou secteur"}
+                        icon={<Search className="size-4" absoluteStrokeWidth aria-hidden />}
+                    />
+                </div>
+                <IconButton
+                    icon={RefreshCw}
+                    label="Actualiser la liste"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refetch()}
+                    isLoading={isFetching && !isPlaceholderData}
+                    className="ml-auto"
+                />
+            </div>
 
-            {drawerTarget && list && (
+            {error && (
+                <p role="alert" className="text-[13px] text-danger-ink">
+                    La liste n&apos;a pas pu être mise à jour.{" "}
+                    <button type="button" className={cn("rounded-sm font-semibold underline", FOCUS_RING)} onClick={() => void refetch()}>
+                        Réessayer
+                    </button>
+                </p>
+            )}
+
+            {/* Table */}
+            <div
+                className={cn(CARD, "overflow-hidden transition-opacity duration-150 motion-reduce:transition-none", isPlaceholderData && "opacity-60")}
+                aria-busy={isPlaceholderData || undefined}
+            >
+                {view === "companies" ? (
+                    <DataTable<CompanyRow>
+                        data={companyItems}
+                        columns={companyColumns}
+                        keyField="id"
+                        pagination={false}
+                        emptyMessage={emptyMessage}
+                        enableSecondaryColumnsToggle
+                    />
+                ) : (
+                    <DataTable<ContactRow>
+                        data={contactItems}
+                        columns={contactColumns}
+                        keyField="id"
+                        pagination={false}
+                        emptyMessage={emptyMessage}
+                    />
+                )}
+                {data.total > 0 && (
+                    <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-line-subtle px-4 py-2.5 text-[12px] text-ink-3">
+                        <span className="tabular-nums">
+                            {fmt(start)} à {fmt(end)} sur {fmt(data.total)} {noun}
+                        </span>
+                        <div className="flex items-center gap-1">
+                            <IconButton
+                                icon={ChevronLeft}
+                                label="Page précédente"
+                                size="sm"
+                                disabled={data.page <= 1}
+                                onClick={() => setParams({ page: String(data.page - 1) }, false)}
+                            />
+                            <span className="px-1 tabular-nums">
+                                Page {data.page} sur {totalPages}
+                            </span>
+                            <IconButton
+                                icon={ChevronRight}
+                                label="Page suivante"
+                                size="sm"
+                                disabled={data.page >= totalPages}
+                                onClick={() => setParams({ page: String(data.page + 1) }, false)}
+                            />
+                        </div>
+                    </nav>
+                )}
+            </div>
+
+            {drawerTarget && (
                 <UnifiedActionDrawer
                     isOpen
                     onClose={closeDrawer}
@@ -421,7 +479,7 @@ export default function SDRListDetailPage({ params }: { params: Promise<{ id: st
                     missionId={list.mission.id}
                     missionName={list.mission.name}
                     enableGooglePhoneLookup
-                    onActionRecorded={fetchList}
+                    onActionRecorded={() => void refetch()}
                     onContactSelect={(newContactId) =>
                         setDrawerTarget((prev) => (prev ? { ...prev, contactId: newContactId } : prev))
                     }

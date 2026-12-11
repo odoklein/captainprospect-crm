@@ -11,7 +11,8 @@
 
 import { DateTime } from "luxon";
 import { prisma } from "@/lib/prisma";
-import { getPaceConfig, type PaceConfig } from "./config";
+import { countsAsCallWhere } from "@/lib/actions/no-call";
+import { getPaceConfig, getPersonalDailyQuota, type PaceConfig } from "./config";
 import { computeEffectiveTime, computePace, type EffectiveTime, type Interval, type PaceResult } from "./pace";
 import { fetchAlloMetricsForLine } from "@/lib/call-enrichment/allo-metrics";
 
@@ -33,10 +34,17 @@ export function minuteOfDay(hhmm: string): number | null {
     return Number(m[1]) * 60 + Number(m[2]);
 }
 
+/** Where today's quota comes from: the SDR's HrProfile, or the setting shared by every SDR. */
+export type QuotaSource = "personal" | "global";
+
 export interface SdrPaceSnapshot {
     pace: PaceResult;
     time: EffectiveTime;
+    /** The config the pace used: `dailyQuota` is the personal one when `quotaSource` is "personal". */
     config: PaceConfig;
+    quotaSource: QuotaSource;
+    /** The quota shared by every SDR, for comparison. */
+    globalDailyQuota: number;
     /** Everything the CRM knows of today's calls: qualified calls + dials not yet qualified. */
     crmCalls: number;
     /** Of `crmCalls`: calls logged with a result (Action, channel CALL). */
@@ -53,6 +61,8 @@ export interface SdrPaceSnapshot {
 /** The reads behind the snapshot; a test injects plain functions. */
 export interface SdrPaceDeps {
     getPaceConfig: () => Promise<PaceConfig>;
+    /** The SDR's own daily quota (HrProfile), null when none is set. Absent: the global quota. */
+    personalDailyQuota?: (sdrId: string) => Promise<number | null>;
     listCallTimes: (sdrId: string, since: Date) => Promise<Date[]>;
     /**
      * Outbound dials placed from the CRM that carry no Action: a second number tried
@@ -67,10 +77,12 @@ export interface SdrPaceDeps {
 
 export const prismaSdrPaceDeps: SdrPaceDeps = {
     getPaceConfig,
+    personalDailyQuota: getPersonalDailyQuota,
+    // Real calls only: rows written without a call (bulk « Hors cible », imported RDV) are not calls.
     listCallTimes: async (sdrId, since) =>
         (
             await prisma.action.findMany({
-                where: { sdrId, channel: "CALL", createdAt: { gte: since } },
+                where: { sdrId, channel: "CALL", createdAt: { gte: since }, AND: [countsAsCallWhere()] },
                 select: { createdAt: true },
             })
         ).map((c) => c.createdAt),
@@ -119,13 +131,17 @@ export async function computeSdrPaceFor(
     const dayStart = new Date(`${todayKey}T00:00:00.000Z`);
     const dayEnd = new Date(`${tomorrowKey}T00:00:00.000Z`);
 
-    const [config, actionTimes, dialTimes, scheduleBlocks, line] = await Promise.all([
+    const [globalConfig, personalQuota, actionTimes, dialTimes, scheduleBlocks, line] = await Promise.all([
         deps.getPaceConfig(),
+        deps.personalDailyQuota ? deps.personalDailyQuota(sdrId) : Promise.resolve(null),
         deps.listCallTimes(sdrId, startOfDay.toJSDate()),
         deps.listDialTimes ? deps.listDialTimes(sdrId, startOfDay.toJSDate()) : Promise.resolve([] as Date[]),
         deps.listScheduleBlocks(sdrId, dayStart, dayEnd),
         deps.alloPhoneNumber(sdrId),
     ]);
+
+    const quotaSource: QuotaSource = personalQuota !== null ? "personal" : "global";
+    const config: PaceConfig = personalQuota !== null ? { ...globalConfig, dailyQuota: personalQuota } : globalConfig;
 
     let alloCalls = 0;
     let alloUsed = false;
@@ -183,6 +199,8 @@ export async function computeSdrPaceFor(
         pace,
         time,
         config,
+        quotaSource,
+        globalDailyQuota: globalConfig.dailyQuota,
         crmCalls: callTimes.length,
         actionCalls: actionTimes.length,
         dialedCalls: dialTimes.length,

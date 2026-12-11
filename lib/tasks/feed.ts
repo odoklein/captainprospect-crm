@@ -72,10 +72,13 @@ async function loadTasks(user: FeedUser, scope: FeedScope, status: FeedStatus, t
         ],
     };
     if (user.role === "SDR") {
-        // An SDR only sees calling work: tasks born from a call (post-call proposals)
-        // and tasks about a call or a callback (« appel », « rappel », « rappeler »…).
+        // Work handed by others is limited to calling work: tasks born from a call
+        // (post-call proposals) and tasks about a call or a callback (« appel »,
+        // « rappel », « rappeler »…). A task the SDR wrote themself always shows,
+        // whatever its title: they added it from quick add and expect to see it.
         (where.AND as Prisma.TaskWhereInput[]).push({
             OR: [
+                { createdById: user.id },
                 { sourceRef: { startsWith: "proposal:" } },
                 { title: { contains: "appel", mode: "insensitive" } },
                 { title: { contains: "call", mode: "insensitive" } },
@@ -170,7 +173,7 @@ async function loadTickets(user: FeedUser, scope: FeedScope, status: FeedStatus,
         ownerLabel: t.assignee ? null : "Non assigné",
         client: t.client,
         project: null,
-        context: `#TC-${String(t.number).padStart(4, "0")} · ${TICKET_CATEGORY_LABELS[t.category] ?? t.category}`,
+        context: `#TC-${String(t.number).padStart(4, "0")}, ${TICKET_CATEGORY_LABELS[t.category] ?? t.category}`,
         href,
         taskId: null,
     }));
@@ -221,7 +224,7 @@ async function loadSystemItems(user: FeedUser, today: string, now: Date): Promis
             title: "Publier le bilan de la semaine",
             dueDay: b.overdue ? b.weekEnd : today,
             client: { id: b.clientId, name: b.clientName },
-            context: `${b.calls} appels · ${b.meetings} RDV`,
+            context: `${b.calls} appels, ${b.meetings} RDV`,
             href: b.href,
         }));
     }

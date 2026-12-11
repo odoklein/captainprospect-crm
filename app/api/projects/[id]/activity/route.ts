@@ -12,9 +12,22 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         }
 
         const { id } = await params;
+
+        // The feed is for the project's people: owner, members, managers.
+        const project = await prisma.project.findUnique({
+            where: { id },
+            select: { ownerId: true, members: { where: { userId: session.user.id }, select: { id: true } } },
+        });
+        if (!project) {
+            return NextResponse.json({ success: false, error: "Projet non trouvé" }, { status: 404 });
+        }
+        if (session.user.role !== "MANAGER" && project.ownerId !== session.user.id && project.members.length === 0) {
+            return NextResponse.json({ success: false, error: "Vous n'avez pas accès à ce projet" }, { status: 403 });
+        }
+
         const { searchParams } = new URL(req.url);
-        const page = parseInt(searchParams.get("page") || "1");
-        const limit = parseInt(searchParams.get("limit") || "30");
+        const page = Math.max(1, parseInt(searchParams.get("page") || "1") || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "30") || 30));
         const actionFilter = searchParams.get("action"); // filter by action type
 
         const whereClause: any = { projectId: id };

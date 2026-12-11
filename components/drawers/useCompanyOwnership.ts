@@ -50,7 +50,7 @@ export function useCompanyOwnership({ companyId, contactId, enabled }: { company
                 setRefusal(null);
             } else if (res.status === 409 || res.status === 403) {
                 setView(json.ownership ?? null);
-                setRefusal(json.error ?? "Entreprise indisponible.");
+                setRefusal(json.error ?? "Société indisponible pour vous en ce moment.");
             }
             // 404 and network errors: nothing to show, the server still guards the call.
         };
@@ -77,7 +77,7 @@ export function useCompanyOwnership({ companyId, contactId, enabled }: { company
     }, []);
 
     /** Why calling and saving are off; null when the SDR may work the company. */
-    const blockedReason = refusal ?? (view?.blocked ? "Entreprise hors cible : tous ses contacts sont bloqués." : null);
+    const blockedReason = refusal ?? (view?.blocked ? "Société hors cible : tous ses contacts sont bloqués." : null);
 
     return { view, blockedReason, absorb };
 }

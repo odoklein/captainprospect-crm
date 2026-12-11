@@ -9,7 +9,7 @@ export default function ManagerCallsJournalPage() {
             scope="team"
             apiBase="/api/manager/calls"
             title="Journal d'appels"
-            subtitle="Chaque appel de l'équipe avec son statut, sa durée, son enregistrement et son résumé."
+            subtitle="Chaque appel de l'équipe avec son résultat, sa durée, son enregistrement et son résumé."
             headerActions={<TelephonyDiagnosticsButton />}
         />
     );

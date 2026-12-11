@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { successResponse, requireRole, withErrorHandler } from "@/lib/api-utils";
+import { absenceState } from "@/app/sdr/meetings/_lib/absence";
 
 // ============================================
 // GET /api/sdr/absent-rdvs
@@ -12,6 +13,9 @@ import { successResponse, requireRole, withErrorHandler } from "@/lib/api-utils"
 // the booking still the last thing logged on the prospect. On top of that the
 // mission must still be running: once it is stopped (paused, completed,
 // archived) its absences leave the SDR's board along with the call queue.
+//
+// The rule itself lives in app/sdr/meetings/_lib/absence.ts (absenceState ===
+// "toCall"), shared with Mes RDV so its banner counts the same absences.
 // ============================================
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -21,6 +25,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         where: {
             sdrId: session.user.id,
             result: "MEETING_BOOKED",
+            confirmationStatus: { not: "CANCELLED" },
             meetingFeedback: {
                 is: {
                     outcome: "NO_SHOW",
@@ -40,7 +45,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
             contactId: true,
             companyId: true,
             campaignId: true,
-            meetingFeedback: { select: { recontactRequested: true, clientNote: true } },
+            meetingFeedback: { select: { outcome: true, recontactRequested: true, clientNote: true, standByAt: true, outOfScopeAt: true } },
             contact: {
                 select: {
                     id: true, firstName: true, lastName: true, title: true,
@@ -70,7 +75,15 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     const handledCompanies = new Set(newer.filter((a) => !a.contactId).map((a) => a.companyId));
 
     const items = rows
-        .filter((r) => !(r.contactId ? handledContacts.has(r.contactId) : handledCompanies.has(r.companyId)))
+        .filter((r) => absenceState({
+            outcome: r.meetingFeedback?.outcome,
+            recontactRequested: r.meetingFeedback?.recontactRequested,
+            standByAt: r.meetingFeedback?.standByAt,
+            outOfScopeAt: r.meetingFeedback?.outOfScopeAt,
+            cancelled: false,
+            missionActive: true,
+            handledAfter: r.contactId ? handledContacts.has(r.contactId) : handledCompanies.has(r.companyId),
+        }) === "toCall")
         .map((r) => {
             const company = r.contact?.company ?? r.company;
             const mission = r.campaign?.mission;

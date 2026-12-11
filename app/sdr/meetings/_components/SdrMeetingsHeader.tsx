@@ -24,8 +24,8 @@ export function SdrMeetingsHeader({ query, onQueryChange, onImport, period }: Sd
                     type="search"
                     value={query}
                     onChange={(e) => onQueryChange(e.target.value)}
-                    placeholder="Contact, entreprise, mission"
-                    aria-label="Rechercher un rendez-vous"
+                    placeholder="Contact, société, mission, liste"
+                    aria-label="Rechercher un RDV"
                     className={cn(FIELD_BASE, "h-10 pl-9 pr-9 text-[14px] [&::-webkit-search-cancel-button]:hidden")}
                 />
                 {query && (

@@ -5,6 +5,8 @@ interface SdrFilterPillsProps {
     statusFilter: StatusFilter;
     onSelect: (filter: StatusFilter) => void;
     counts: Record<StatusFilter, number>;
+    /** Some absences still have to be called back: the « Absents » pill says so in red. */
+    absentAlert?: boolean;
 }
 
 const FILTERS = [
@@ -18,19 +20,20 @@ const FILTERS = [
     { key: "setAside" as const, label: "Mis de côté" },
 ];
 
-export function SdrFilterPills({ statusFilter, onSelect, counts }: SdrFilterPillsProps) {
+/** One row of status filters with their counts; it wraps on narrow screens instead of hiding pills. */
+export function SdrFilterPills({ statusFilter, onSelect, counts, absentAlert = false }: SdrFilterPillsProps) {
     return (
         <SegmentedControl<StatusFilter>
             value={statusFilter}
             onChange={onSelect}
-            ariaLabel="Statut des rendez-vous"
+            ariaLabel="Statut des RDV"
+            className="flex-wrap"
             options={FILTERS.map(({ key, label }) => ({
                 value: key,
                 label,
                 count: counts[key],
-                alert: key === "absent" && counts.absent > 0,
+                alert: key === "absent" && absentAlert,
             }))}
-            sliding
         />
     );
 }

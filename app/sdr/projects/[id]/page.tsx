@@ -1,15 +1,20 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type FormEvent } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
     ArrowLeft, LayoutDashboard, Columns3, List, BarChart3,
-    Activity, Settings, Plus, Loader2, Calendar,
-    Users, CheckCircle2, Clock, AlertTriangle, FolderKanban,
+    Activity, Settings, Plus, Calendar,
+    Users, CheckCircle2, Clock, AlertTriangle, FolderKanban, Circle, CircleDashed, Eye,
 } from "@/components/icons";
 import { AiMark } from "@/components/ui/AiMark";
 import { cn } from "@/lib/utils";
-import { Badge, Tabs, Modal, ModalFooter, LoadingState } from "@/components/ui";
+import {
+    Badge, Button, ConfirmModal, Field, Input, LoadError, Modal, ModalFooter, SegmentedControl, Tabs, Textarea, useToast,
+} from "@/components/ui";
+import { FIELD_BASE, FOCUS_RING } from "@/components/ui/recipes";
 import { KanbanBoard } from "@/components/tasks/KanbanBoard";
 import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";
 import { TaskFilters, TaskFilterState } from "@/components/tasks/TaskFilters";
@@ -22,7 +27,7 @@ const PROJECTS_BASE = "/sdr/projects";
 // TYPES
 // ============================================
 
-// Charts of the « Analytics » tab: downloaded when it is opened.
+// Charts of the « Analytique » tab: downloaded when it is opened.
 const ProjectAnalytics = dynamic(() => import("@/components/projects/ProjectAnalytics").then((m) => ({ default: m.ProjectAnalytics })), { ssr: false });
 
 interface ProjectData {
@@ -41,8 +46,29 @@ interface ProjectData {
     milestones: any[];
     activities: any[];
     taskStats: any;
+    /** What the server lets the caller do (GET /api/projects/[id]). */
+    permissions?: { canEdit: boolean; canDelete: boolean; canManageMembers: boolean };
     createdAt: string;
     updatedAt: string;
+}
+
+type LoadState = "loading" | "ready" | "forbidden" | "missing" | "failed";
+
+const CARD = "rounded-card border border-transparent bg-surface shadow-edge";
+
+const TASK_STATUS: Record<string, { label: string; dot: string; icon: typeof Circle }> = {
+    TODO: { label: "À faire", dot: "text-ink-4", icon: CircleDashed },
+    IN_PROGRESS: { label: "En cours", dot: "text-info", icon: Circle },
+    IN_REVIEW: { label: "En revue", dot: "text-warning", icon: Eye },
+    DONE: { label: "Terminée", dot: "text-success", icon: CheckCircle2 },
+};
+
+const PROJECT_STATUS_LABEL: Record<string, string> = { ACTIVE: "Actif", COMPLETED: "Terminé", ARCHIVED: "Archivé" };
+
+async function readJson(res: Response) {
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success) throw new Error(json?.error || `Erreur ${res.status}`);
+    return json;
 }
 
 // ============================================
@@ -53,11 +79,13 @@ export default function SDRProjectDetailPage() {
     const params = useParams();
     const router = useRouter();
     const projectId = params.id as string;
+    const toast = useToast();
 
     const [project, setProject] = useState<ProjectData | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loadState, setLoadState] = useState<LoadState>("loading");
+    const [retrying, setRetrying] = useState(false);
     const [activeTab, setActiveTab] = useState("overview");
-    const [taskView, setTaskView] = useState<"kanban" | "list">("kanban");
+    const [taskView, setTaskView] = useState<"board" | "list">("board");
     const [selectedTask, setSelectedTask] = useState<string | null>(null);
     const [showTaskDrawer, setShowTaskDrawer] = useState(false);
     const [showNewTask, setShowNewTask] = useState(false);
@@ -69,24 +97,30 @@ export default function SDRProjectDetailPage() {
         search: "", statuses: [], priorities: [], assigneeIds: [], labels: [],
     });
     const [allUsers, setAllUsers] = useState<{ id: string; name: string }[]>([]);
-    const [addMemberUserId, setAddMemberUserId] = useState("");
     const [addMemberLoading, setAddMemberLoading] = useState(false);
 
     const fetchProject = useCallback(async () => {
         try {
-            const res = await fetch(`/api/projects/${projectId}`);
-            const json = await res.json();
-            if (json.success && json.data) {
-                const data = {
-                    ...json.data,
-                    tasks: Array.isArray(json.data.tasks) ? json.data.tasks : [],
-                };
-                setProject(data);
+            const res = await fetch(`/api/projects/${projectId}`, { cache: "no-store" });
+            if (res.status === 403) {
+                setLoadState("forbidden");
+                return;
             }
-        } catch (e) {
-            console.error(e);
+            if (res.status === 404) {
+                setLoadState("missing");
+                return;
+            }
+            const json = await readJson(res);
+            setProject({
+                ...json.data,
+                tasks: Array.isArray(json.data.tasks) ? json.data.tasks : [],
+            });
+            setLoadState("ready");
+        } catch {
+            // Keep what is on screen after a failed refresh; only a first load shows the error.
+            setLoadState((s) => (s === "ready" ? s : "failed"));
         } finally {
-            setLoading(false);
+            setRetrying(false);
         }
     }, [projectId]);
 
@@ -94,8 +128,10 @@ export default function SDRProjectDetailPage() {
         fetchProject();
     }, [fetchProject]);
 
+    const canManageMembers = project?.permissions?.canManageMembers ?? false;
+
     useEffect(() => {
-        if (!project) return;
+        if (!project?.id || !canManageMembers) return;
         fetch("/api/users?role=MANAGER,SDR,DEVELOPER,BUSINESS_DEVELOPER&limit=200")
             .then((r) => r.json())
             .then((json) => {
@@ -104,7 +140,7 @@ export default function SDRProjectDetailPage() {
                 }
             })
             .catch(() => {});
-    }, [project?.id]);
+    }, [project?.id, canManageMembers]);
 
     const allTasks = Array.isArray(project?.tasks) ? project.tasks : [];
 
@@ -121,7 +157,7 @@ export default function SDRProjectDetailPage() {
         return true;
     };
 
-    const filteredTasksKanban = allTasks.filter((t: any) => {
+    const filteredTasksBoard = allTasks.filter((t: any) => {
         if (t.parentTaskId) return false;
         return matchesFilter(t);
     });
@@ -130,29 +166,39 @@ export default function SDRProjectDetailPage() {
 
     const members = project?.members?.map((m) => ({ id: m.user.id, name: m.user.name })) || [];
 
-    // Kanban handlers
+    // Board handlers: move the card at once, put it back if the server refuses.
     const handleStatusChange = async (taskId: string, newStatus: string, newPosition: number) => {
+        const snapshot = project;
+        setProject((p) =>
+            p ? { ...p, tasks: p.tasks.map((t: any) => (t.id === taskId ? { ...t, status: newStatus, position: newPosition } : t)) } : p,
+        );
         try {
-            await fetch(`/api/tasks/${taskId}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ status: newStatus, position: newPosition }),
-            });
+            await readJson(
+                await fetch(`/api/tasks/${taskId}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ status: newStatus, position: newPosition }),
+                }),
+            );
             fetchProject();
         } catch (e) {
-            console.error(e);
+            setProject(snapshot);
+            toast.error("La tâche n'a pas changé de colonne", `${(e as Error).message}. Réessayez.`);
         }
     };
 
     const handleReorder = async (updates: { id: string; position: number; status?: string }[]) => {
         try {
-            await fetch("/api/tasks/reorder", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ updates }),
-            });
+            await readJson(
+                await fetch("/api/tasks/reorder", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ updates }),
+                }),
+            );
         } catch (e) {
-            console.error(e);
+            toast.error("Le nouvel ordre n'a pas été enregistré", `${(e as Error).message}. L'ordre précédent est rétabli.`);
+            fetchProject();
         }
     };
 
@@ -171,142 +217,190 @@ export default function SDRProjectDetailPage() {
         fetchProject();
     };
 
+    const addMember = async (userId: string) => {
+        if (!userId) return;
+        const name = allUsers.find((u) => u.id === userId)?.name ?? "Le membre";
+        setAddMemberLoading(true);
+        try {
+            await readJson(
+                await fetch(`/api/projects/${projectId}/members`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ userId, role: "member" }),
+                }),
+            );
+            toast.success(`${name} ajouté au projet`);
+            fetchProject();
+        } catch (e) {
+            toast.error(`${name} n'a pas été ajouté`, `${(e as Error).message}. Réessayez.`);
+        } finally {
+            setAddMemberLoading(false);
+        }
+    };
+
     // AI Report
     const generateAiReport = async () => {
         if (!project) return;
         setAiReportLoading(true);
         try {
-            const res = await fetch("/api/ai/mistral/project-report", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    projectName: project.name,
-                    projectDescription: project.description,
-                    taskStats: {
-                        total: project.taskStats?.total || 0,
-                        completed: project.taskStats?.completed || 0,
-                        inProgress: (project.taskStats?.byStatus?.IN_PROGRESS || 0) + (project.taskStats?.byStatus?.IN_REVIEW || 0),
-                        overdue: project.taskStats?.overdue || 0,
-                        completionPercent: project.taskStats?.completionPercent || 0,
-                    },
-                    teamMembers: project.taskStats?.byAssignee || [],
-                    startDate: project.startDate,
-                    endDate: project.endDate,
+            const json = await readJson(
+                await fetch("/api/ai/mistral/project-report", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        projectName: project.name,
+                        projectDescription: project.description,
+                        taskStats: {
+                            total: project.taskStats?.total || 0,
+                            completed: project.taskStats?.completed || 0,
+                            inProgress: (project.taskStats?.byStatus?.IN_PROGRESS || 0) + (project.taskStats?.byStatus?.IN_REVIEW || 0),
+                            overdue: project.taskStats?.overdue || 0,
+                            completionPercent: project.taskStats?.completionPercent || 0,
+                        },
+                        teamMembers: project.taskStats?.byAssignee || [],
+                        startDate: project.startDate,
+                        endDate: project.endDate,
+                    }),
                 }),
-            });
-            const json = await res.json();
-            if (json.success) {
-                setAiReport(json.data.report);
-                setShowAiReport(true);
-            }
+            );
+            setAiReport(json.data.report);
+            setShowAiReport(true);
         } catch (e) {
-            console.error(e);
+            toast.error("Le rapport IA n'a pas pu être rédigé", `${(e as Error).message}. Réessayez dans un instant.`);
         } finally {
             setAiReportLoading(false);
         }
     };
 
-    if (loading) {
+    const backLink = (
+        <Link
+            href={PROJECTS_BASE}
+            className={cn("inline-flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-ink-3 transition-colors hover:text-ink", FOCUS_RING)}
+        >
+            <ArrowLeft className="size-4" absoluteStrokeWidth aria-hidden />
+            Projets
+        </Link>
+    );
+
+    if (loadState === "loading" || (loadState === "ready" && !project)) {
         return (
-            <div className="p-6">
-                <LoadingState message="Chargement du projet..." />
+            <div className="mx-auto max-w-7xl space-y-4 p-6" role="status" aria-label="Chargement du projet">
+                <div className="h-7 w-64 animate-pulse rounded-control bg-surface-3 motion-reduce:animate-none" />
+                <div className={cn(CARD, "h-40 animate-pulse motion-reduce:animate-none")} />
             </div>
         );
     }
 
-    if (!project) {
+    if (loadState !== "ready" || !project) {
         return (
-            <div className="p-6 text-center">
-                <p className="text-slate-500">Projet non trouvé</p>
-                <button onClick={() => router.back()} className="mt-4 text-primary-600 hover:underline text-sm">
-                    Retour
-                </button>
+            <div className="mx-auto max-w-7xl space-y-4 p-6">
+                {backLink}
+                {loadState === "failed" ? (
+                    <LoadError
+                        what="ce projet"
+                        retrying={retrying}
+                        onRetry={() => {
+                            setRetrying(true);
+                            fetchProject();
+                        }}
+                    />
+                ) : (
+                    <div role="alert" className={cn(CARD, "px-6 py-12 text-center")}>
+                        <p className="text-[14px] font-semibold text-ink">
+                            {loadState === "forbidden" ? "Vous n'avez pas accès à ce projet" : "Projet non trouvé"}
+                        </p>
+                        <p className="mx-auto mt-1 max-w-[44ch] text-[13px] text-ink-3">
+                            {loadState === "forbidden"
+                                ? "Seuls ses membres le voient. Demandez à son propriétaire de vous ajouter."
+                                : "Il a peut-être été supprimé. Retrouvez vos projets dans la liste."}
+                        </p>
+                        <Button variant="secondary" className="mt-4" onClick={() => router.push(PROJECTS_BASE)}>
+                            Voir mes projets
+                        </Button>
+                    </div>
+                )}
             </div>
         );
     }
 
     const tabs = [
-        { id: "overview", label: "Vue d'ensemble", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-        { id: "tasks", label: `Tâches (${allTasks.length})`, icon: <Columns3 className="w-3.5 h-3.5" /> },
-        { id: "analytics", label: "Analytique", icon: <BarChart3 className="w-3.5 h-3.5" /> },
-        { id: "activity", label: "Activité", icon: <Activity className="w-3.5 h-3.5" /> },
-        { id: "settings", label: "Paramètres", icon: <Settings className="w-3.5 h-3.5" /> },
+        { id: "overview", label: "Vue d'ensemble", icon: <LayoutDashboard className="size-3.5" absoluteStrokeWidth aria-hidden /> },
+        { id: "tasks", label: `Tâches (${allTasks.length})`, icon: <Columns3 className="size-3.5" absoluteStrokeWidth aria-hidden /> },
+        { id: "analytics", label: "Analytique", icon: <BarChart3 className="size-3.5" absoluteStrokeWidth aria-hidden /> },
+        { id: "activity", label: "Activité", icon: <Activity className="size-3.5" absoluteStrokeWidth aria-hidden /> },
+        { id: "settings", label: "Paramètres", icon: <Settings className="size-3.5" absoluteStrokeWidth aria-hidden /> },
     ];
 
+    const percent = project.taskStats?.completionPercent || 0;
+
     return (
-        <div className="p-6 max-w-7xl mx-auto">
+        <div className="mx-auto max-w-7xl p-6">
             {/* Back + Header */}
             <div className="mb-6">
-                <button
-                    onClick={() => router.push(PROJECTS_BASE)}
-                    className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-primary-600 mb-3 transition-colors"
-                >
-                    <ArrowLeft className="w-4 h-4" />
-                    Projets
-                </button>
+                <div className="mb-3">{backLink}</div>
 
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                <header className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
                         <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center"
+                            className="flex size-10 shrink-0 items-center justify-center rounded-control"
                             style={{ backgroundColor: (project.color || "#6366f1") + "20" }}
+                            aria-hidden
                         >
-                            <FolderKanban className="w-5 h-5" style={{ color: project.color || "#6366f1" }} />
+                            <FolderKanban className="size-5" absoluteStrokeWidth style={{ color: project.color || "#6366f1" }} />
                         </div>
-                        <div>
-                            <h1 className="text-xl font-bold text-slate-900">{project.name}</h1>
-                            <div className="flex items-center gap-2 mt-0.5">
+                        <div className="min-w-0">
+                            <h1 className="truncate text-[20px] font-semibold leading-7 tracking-[-0.02em] text-ink" title={project.name}>
+                                {project.name}
+                            </h1>
+                            <div className="mt-0.5 flex items-center gap-2">
                                 <Badge variant={project.status === "ACTIVE" ? "primary" : project.status === "COMPLETED" ? "success" : "default"}>
-                                    {project.status === "ACTIVE" ? "Actif" : project.status === "COMPLETED" ? "Terminé" : "Archivé"}
+                                    {PROJECT_STATUS_LABEL[project.status] ?? "Statut inconnu"}
                                 </Badge>
-                                {project.client && (
-                                    <span className="text-xs text-slate-500">{project.client.name}</span>
-                                )}
+                                {project.client && <span className="text-[12px] text-ink-3">{project.client.name}</span>}
                             </div>
                         </div>
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <button
+                        <Button
+                            variant="secondary"
                             onClick={generateAiReport}
-                            disabled={aiReportLoading}
-                            className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-primary-600 bg-primary-50 border border-primary-200 rounded-lg hover:bg-primary-100 disabled:opacity-50 transition-colors"
+                            isLoading={aiReportLoading}
+                            leftIcon={<AiMark className="size-4" />}
+                            className="active:scale-[0.96]"
                         >
-                            {aiReportLoading ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                                <AiMark className="w-4 h-4" />
-                            )}
                             Rapport IA
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                             onClick={() => handleAddTask()}
-                            className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors"
+                            leftIcon={<Plus className="size-4" absoluteStrokeWidth aria-hidden />}
+                            className="active:scale-[0.96]"
                         >
-                            <Plus className="w-4 h-4" />
                             Nouvelle tâche
-                        </button>
+                        </Button>
                     </div>
-                </div>
+                </header>
             </div>
 
             {/* Progress bar */}
             <div className="mb-6">
-                <div className="flex items-center justify-between text-sm mb-1">
-                    <span className="text-slate-600 font-medium">
-                        {project.taskStats?.completionPercent || 0}% terminé
-                    </span>
-                    <span className="text-slate-500">
-                        {project.taskStats?.completed || 0}/{project.taskStats?.total || 0} tâches
+                <div className="mb-1 flex items-center justify-between text-[13px] tabular-nums">
+                    <span className="font-medium text-ink-2">{percent} % terminé</span>
+                    <span className="text-ink-3">
+                        {project.taskStats?.completed || 0} sur {project.taskStats?.total || 0} {(project.taskStats?.total || 0) > 1 ? "tâches" : "tâche"}
                     </span>
                 </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                    className="h-2 overflow-hidden rounded-full bg-surface-3"
+                    role="progressbar"
+                    aria-valuenow={percent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Avancement du projet"
+                >
                     <div
-                        className="h-full rounded-full transition-all"
-                        style={{
-                            width: `${project.taskStats?.completionPercent || 0}%`,
-                            backgroundColor: project.color || "#6366f1",
-                        }}
+                        className="h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+                        style={{ width: `${percent}%`, backgroundColor: project.color || "#6366f1" }}
                     />
                 </div>
             </div>
@@ -319,172 +413,114 @@ export default function SDRProjectDetailPage() {
                 {/* ---- OVERVIEW ---- */}
                 {activeTab === "overview" && (
                     <div className="space-y-6">
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                            <OverviewStat icon={<FolderKanban className="size-4" absoluteStrokeWidth aria-hidden />} label="Total tâches" value={project.taskStats?.total || 0} />
                             <OverviewStat
-                                icon={<FolderKanban className="w-5 h-5 text-blue-600" />}
-                                label="Total tâches"
-                                value={project.taskStats?.total || 0}
-                                color="blue"
-                            />
-                            <OverviewStat
-                                icon={<Clock className="w-5 h-5 text-amber-600" />}
+                                icon={<Clock className="size-4" absoluteStrokeWidth aria-hidden />}
                                 label="En cours"
                                 value={(project.taskStats?.byStatus?.IN_PROGRESS || 0) + (project.taskStats?.byStatus?.IN_REVIEW || 0)}
-                                color="amber"
                             />
+                            <OverviewStat icon={<CheckCircle2 className="size-4" absoluteStrokeWidth aria-hidden />} label="Terminées" value={project.taskStats?.completed || 0} />
                             <OverviewStat
-                                icon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
-                                label="Terminées"
-                                value={project.taskStats?.completed || 0}
-                                color="emerald"
-                            />
-                            <OverviewStat
-                                icon={<AlertTriangle className="w-5 h-5 text-red-600" />}
+                                icon={<AlertTriangle className="size-4" absoluteStrokeWidth aria-hidden />}
                                 label="En retard"
                                 value={project.taskStats?.overdue || 0}
-                                color="red"
+                                danger={(project.taskStats?.overdue || 0) > 0}
                             />
-                        </div>
+                        </dl>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <div className="lg:col-span-2 space-y-4">
+                        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                            <div className="space-y-4 lg:col-span-2">
                                 {project.description && (
-                                    <div className="bg-white border border-slate-200 rounded-xl p-4">
-                                        <h3 className="text-sm font-semibold text-slate-700 mb-2">Description</h3>
-                                        <p className="text-sm text-slate-600 whitespace-pre-wrap">{project.description}</p>
-                                    </div>
+                                    <section className={cn(CARD, "p-4")}>
+                                        <h2 className="mb-2 text-[14px] font-semibold text-ink-2">Description</h2>
+                                        <p className="whitespace-pre-wrap text-[13px] text-ink-2">{project.description}</p>
+                                    </section>
                                 )}
 
-                                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                                    <h3 className="text-sm font-semibold text-slate-700 mb-3">Activité récente</h3>
-                                    <div className="space-y-3 max-h-64 overflow-y-auto">
-                                        {project.activities?.slice(0, 10).map((a: any) => (
-                                            <div key={a.id} className="flex gap-3">
-                                                <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center shrink-0 mt-0.5">
-                                                    <Activity className="w-3 h-3 text-slate-400" />
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm text-slate-600">
-                                                        <span className="font-medium text-slate-800">{a.user?.name}</span>{" "}
-                                                        {formatActivity(a.action, a.details)}
-                                                        {a.task && (
-                                                            <span className="text-primary-600 ml-1">
-                                                                {a.task.title}
-                                                            </span>
-                                                        )}
-                                                    </p>
-                                                    <p className="text-xs text-slate-400">
-                                                        {new Date(a.createdAt).toLocaleString("fr-FR", {
-                                                            day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-                                                        })}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        ))}
-                                        {(!project.activities || project.activities.length === 0) && (
-                                            <p className="text-sm text-slate-400 text-center py-4">Aucune activité</p>
-                                        )}
-                                    </div>
-                                </div>
+                                <section className={cn(CARD, "p-4")}>
+                                    <h2 className="mb-3 text-[14px] font-semibold text-ink-2">Activité récente</h2>
+                                    <ActivityList
+                                        activities={project.activities?.slice(0, 10) ?? []}
+                                        onTaskClick={handleTaskClick}
+                                        compact
+                                    />
+                                </section>
                             </div>
 
                             <div className="space-y-4">
-                                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                                    <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                                        <Users className="w-4 h-4" /> Équipe ({project.members?.length || 0})
-                                    </h3>
-                                    <div className="space-y-2">
-                                        {project.members?.map((m: any) => {
-                                            const memberTasks = project.taskStats?.byAssignee?.find(
-                                                (a: any) => a.name === m.user.name
-                                            );
+                                <section className={cn(CARD, "p-4")}>
+                                    <h2 className="mb-3 flex items-center gap-2 text-[14px] font-semibold text-ink-2">
+                                        <Users className="size-4" absoluteStrokeWidth aria-hidden /> Équipe <span className="tabular-nums">({project.members?.length || 0})</span>
+                                    </h2>
+                                    <ul className="space-y-2">
+                                        {project.members?.map((m) => {
+                                            const memberTasks = project.taskStats?.byAssignee?.find((a: any) => a.name === m.user.name);
                                             return (
-                                                <div key={m.user.id} className="flex items-center gap-3">
-                                                    <div className="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center text-xs font-bold">
+                                                <li key={m.user.id} className="flex items-center gap-3">
+                                                    <span className="flex size-8 items-center justify-center rounded-full bg-primary-100 text-[12px] font-semibold text-primary-700" aria-hidden>
                                                         {m.user.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()}
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="text-sm font-medium text-slate-700 truncate">{m.user.name}</p>
-                                                        <p className="text-xs text-slate-500">{m.role === "owner" ? "Propriétaire" : m.role === "admin" ? "Admin" : "Membre"}</p>
+                                                    </span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="truncate text-[13px] font-medium text-ink-2" title={m.user.name}>{m.user.name}</p>
+                                                        <p className="text-[12px] text-ink-3">{m.role === "owner" ? "Propriétaire" : m.role === "admin" ? "Administrateur" : "Membre"}</p>
                                                     </div>
                                                     {memberTasks && (
-                                                        <span className="text-xs text-slate-400">{memberTasks.completed}/{memberTasks.count}</span>
+                                                        <span className="text-[12px] text-ink-3 tabular-nums" title="Tâches terminées sur tâches assignées">
+                                                            {memberTasks.completed} sur {memberTasks.count}
+                                                        </span>
                                                     )}
-                                                </div>
+                                                </li>
                                             );
                                         })}
-                                    </div>
-                                    <div className="mt-3 pt-3 border-t border-slate-100">
-                                        <select
-                                            value={addMemberUserId}
-                                            onChange={async (e) => {
-                                                const userId = e.target.value;
-                                                if (!userId) return;
-                                                setAddMemberLoading(true);
-                                                try {
-                                                    const res = await fetch(`/api/projects/${projectId}/members`, {
-                                                        method: "POST",
-                                                        headers: { "Content-Type": "application/json" },
-                                                        body: JSON.stringify({ userId, role: "member" }),
-                                                    });
-                                                    const json = await res.json();
-                                                    if (json.success) {
-                                                        setAddMemberUserId("");
-                                                        fetchProject();
-                                                    }
-                                                } catch (err) {
-                                                    console.error(err);
-                                                } finally {
-                                                    setAddMemberLoading(false);
-                                                }
-                                            }}
-                                            disabled={addMemberLoading}
-                                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400 bg-white disabled:opacity-50"
-                                        >
-                                            <option value="">Ajouter un membre...</option>
-                                            {allUsers
-                                                .filter((u) => !project.members?.some((m: any) => m.user.id === u.id))
-                                                .map((u) => (
-                                                    <option key={u.id} value={u.id}>{u.name}</option>
-                                                ))}
-                                        </select>
-                                        {addMemberLoading && (
-                                            <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                                                <Loader2 className="w-3 h-3 animate-spin" /> Ajout en cours...
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
+                                    </ul>
+                                    {canManageMembers && (
+                                        <div className="mt-3 border-t border-line-subtle pt-3">
+                                            <label htmlFor="project-add-member" className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                                                Ajouter un membre
+                                            </label>
+                                            <select
+                                                id="project-add-member"
+                                                value=""
+                                                onChange={(e) => void addMember(e.target.value)}
+                                                disabled={addMemberLoading}
+                                                aria-busy={addMemberLoading || undefined}
+                                                className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                                            >
+                                                <option value="">{addMemberLoading ? "Ajout en cours" : "Choisir une personne"}</option>
+                                                {allUsers
+                                                    .filter((u) => !project.members?.some((m) => m.user.id === u.id))
+                                                    .map((u) => (
+                                                        <option key={u.id} value={u.id}>{u.name}</option>
+                                                    ))}
+                                            </select>
+                                        </div>
+                                    )}
+                                </section>
 
-                                <div className="bg-white border border-slate-200 rounded-xl p-4">
-                                    <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                                        <Calendar className="w-4 h-4" /> Dates
-                                    </h3>
-                                    <div className="space-y-2 text-sm">
+                                <section className={cn(CARD, "p-4")}>
+                                    <h2 className="mb-3 flex items-center gap-2 text-[14px] font-semibold text-ink-2">
+                                        <Calendar className="size-4" absoluteStrokeWidth aria-hidden /> Dates
+                                    </h2>
+                                    <dl className="space-y-2 text-[13px] tabular-nums">
                                         <div className="flex justify-between">
-                                            <span className="text-slate-500">Créé le</span>
-                                            <span className="text-slate-700">
-                                                {new Date(project.createdAt).toLocaleDateString("fr-FR")}
-                                            </span>
+                                            <dt className="text-ink-3">Créé le</dt>
+                                            <dd className="text-ink-2">{new Date(project.createdAt).toLocaleDateString("fr-FR")}</dd>
                                         </div>
                                         {project.startDate && (
                                             <div className="flex justify-between">
-                                                <span className="text-slate-500">Début</span>
-                                                <span className="text-slate-700">
-                                                    {new Date(project.startDate).toLocaleDateString("fr-FR")}
-                                                </span>
+                                                <dt className="text-ink-3">Début</dt>
+                                                <dd className="text-ink-2">{new Date(project.startDate).toLocaleDateString("fr-FR")}</dd>
                                             </div>
                                         )}
                                         {project.endDate && (
                                             <div className="flex justify-between">
-                                                <span className="text-slate-500">Fin prévue</span>
-                                                <span className="text-slate-700">
-                                                    {new Date(project.endDate).toLocaleDateString("fr-FR")}
-                                                </span>
+                                                <dt className="text-ink-3">Fin prévue</dt>
+                                                <dd className="text-ink-2">{new Date(project.endDate).toLocaleDateString("fr-FR")}</dd>
                                             </div>
                                         )}
-                                    </div>
-                                </div>
+                                    </dl>
+                                </section>
                             </div>
                         </div>
                     </div>
@@ -494,137 +530,105 @@ export default function SDRProjectDetailPage() {
                 {activeTab === "tasks" && (
                     <div className="space-y-4">
                         <div className="flex items-center justify-between gap-4">
-                            <TaskFilters
-                                onFiltersChange={setFilters}
-                                members={members}
-                                className="flex-1"
+                            <TaskFilters onFiltersChange={setFilters} members={members} className="flex-1" />
+                            <SegmentedControl
+                                ariaLabel="Affichage des tâches"
+                                size="sm"
+                                value={taskView}
+                                onChange={setTaskView}
+                                options={[
+                                    { value: "board", label: "Tableau", icon: Columns3 },
+                                    { value: "list", label: "Liste", icon: List },
+                                ]}
                             />
-                            <div className="flex bg-slate-100 border border-slate-200 rounded-lg p-0.5 shrink-0">
-                                <button
-                                    onClick={() => setTaskView("kanban")}
-                                    className={cn(
-                                        "p-1.5 rounded transition-colors",
-                                        taskView === "kanban" ? "bg-white shadow-sm text-primary-600" : "text-slate-500"
-                                    )}
-                                    title="Kanban"
-                                >
-                                    <Columns3 className="w-4 h-4" />
-                                </button>
-                                <button
-                                    onClick={() => setTaskView("list")}
-                                    className={cn(
-                                        "p-1.5 rounded transition-colors",
-                                        taskView === "list" ? "bg-white shadow-sm text-primary-600" : "text-slate-500"
-                                    )}
-                                    title="Liste"
-                                >
-                                    <List className="w-4 h-4" />
-                                </button>
-                            </div>
                         </div>
 
-                        {taskView === "kanban" ? (
+                        {taskView === "board" ? (
                             <KanbanBoard
-                                tasks={filteredTasksKanban}
+                                tasks={filteredTasksBoard}
                                 onStatusChange={handleStatusChange}
                                 onReorder={handleReorder}
                                 onTaskClick={handleTaskClick}
                                 onAddTask={handleAddTask}
                             />
-                        ) : (
-                            <div className="space-y-2">
-                                {filteredTasksList.length === 0 && (
-                                    <p className="text-sm text-slate-400 text-center py-8">Aucune tâche</p>
+                        ) : filteredTasksList.length === 0 ? (
+                            <div className={cn(CARD, "px-6 py-10 text-center")}>
+                                <p className="text-[14px] font-semibold text-ink">
+                                    {allTasks.length === 0 ? "Aucune tâche dans ce projet" : "Aucune tâche ne correspond aux filtres"}
+                                </p>
+                                <p className="mt-1 text-[13px] text-ink-3">
+                                    {allTasks.length === 0 ? "Ajoutez la première pour démarrer." : "Retirez un filtre pour revoir les tâches."}
+                                </p>
+                                {allTasks.length === 0 && (
+                                    <Button className="mt-4" leftIcon={<Plus className="size-4" absoluteStrokeWidth aria-hidden />} onClick={() => handleAddTask()}>
+                                        Nouvelle tâche
+                                    </Button>
                                 )}
-                                {filteredTasksList.map((task: any) => (
-                                    <div
-                                        key={task.id}
-                                        onClick={() => handleTaskClick(task.id)}
-                                        className={cn(
-                                            "flex items-center gap-4 bg-white border border-slate-200 rounded-lg px-4 py-3 hover:border-primary-300 cursor-pointer transition-all",
-                                            task.parentTaskId && "ml-4 border-l-2 border-l-primary-200"
-                                        )}
-                                    >
-                                        <StatusDot status={task.status} />
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-medium text-slate-800 truncate">{task.title}</p>
-                                        </div>
-                                        <PriorityBadge priority={task.priority} />
-                                        {task.assignee && (
-                                            <div className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center text-[10px] font-bold">
-                                                {task.assignee.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()}
-                                            </div>
-                                        )}
-                                        {task.dueDate && (
-                                            <span className={cn(
-                                                "text-xs",
-                                                new Date(task.dueDate) < new Date() && task.status !== "DONE"
-                                                    ? "text-red-600 font-medium"
-                                                    : "text-slate-500"
-                                            )}>
-                                                {new Date(task.dueDate).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
-                                            </span>
-                                        )}
-                                        {(task._count?.subtasks || 0) > 0 && (
-                                            <span className="text-xs text-slate-400">
-                                                {task.subtasks?.filter((s: any) => s.status === "DONE").length || 0}/{task._count?.subtasks} st
-                                            </span>
-                                        )}
-                                    </div>
-                                ))}
                             </div>
+                        ) : (
+                            <ul className="space-y-2">
+                                {filteredTasksList.map((task: any) => {
+                                    const overdue = !!task.dueDate && new Date(task.dueDate) < new Date() && task.status !== "DONE";
+                                    return (
+                                        <li key={task.id} className={cn(task.parentTaskId && "ml-4")}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleTaskClick(task.id)}
+                                                className={cn(
+                                                    CARD,
+                                                    "flex w-full items-center gap-4 rounded-panel px-4 py-3 text-left transition-shadow duration-150 hover:shadow-edge-hover active:scale-[0.99] motion-reduce:transition-none",
+                                                    FOCUS_RING,
+                                                )}
+                                            >
+                                                <TaskStatusTag status={task.status} />
+                                                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink" title={task.title}>
+                                                    {task.parentTaskId && <span className="sr-only">Sous-tâche : </span>}
+                                                    {task.title}
+                                                </span>
+                                                <PriorityBadge priority={task.priority} />
+                                                {task.assignee && (
+                                                    <span
+                                                        className="flex size-6 items-center justify-center rounded-full bg-primary-100 text-[12px] font-semibold text-primary-700"
+                                                        title={`Assignée à ${task.assignee.name}`}
+                                                    >
+                                                        <span aria-hidden>{task.assignee.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()}</span>
+                                                        <span className="sr-only">Assignée à {task.assignee.name}</span>
+                                                    </span>
+                                                )}
+                                                {task.dueDate && (
+                                                    <span className={cn("flex items-center gap-1 text-[12px] tabular-nums", overdue ? "font-medium text-danger-ink" : "text-ink-3")}>
+                                                        {overdue && <AlertTriangle className="size-3.5" absoluteStrokeWidth aria-hidden />}
+                                                        {overdue ? "En retard, " : "Échéance "}
+                                                        {new Date(task.dueDate).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
+                                                    </span>
+                                                )}
+                                                {(task._count?.subtasks || 0) > 0 && (
+                                                    <span className="text-[12px] text-ink-3 tabular-nums">
+                                                        {task.subtasks?.filter((s: any) => s.status === "DONE").length || 0} sur {task._count?.subtasks} sous-tâches
+                                                    </span>
+                                                )}
+                                            </button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
                         )}
                     </div>
                 )}
 
                 {/* ---- ANALYTICS TAB ---- */}
-                {activeTab === "analytics" && project.taskStats && (
-                    <ProjectAnalytics taskStats={project.taskStats} />
-                )}
+                {activeTab === "analytics" && project.taskStats && <ProjectAnalytics taskStats={project.taskStats} />}
 
                 {/* ---- ACTIVITY TAB ---- */}
                 {activeTab === "activity" && (
-                    <div className="space-y-3 max-w-2xl">
-                        {project.activities?.map((a: any) => (
-                            <div key={a.id} className="flex gap-3 py-2">
-                                <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
-                                    <Activity className="w-4 h-4 text-slate-400" />
-                                </div>
-                                <div className="flex-1">
-                                    <p className="text-sm text-slate-700">
-                                        <span className="font-medium">{a.user?.name}</span>{" "}
-                                        {formatActivity(a.action, a.details)}
-                                        {a.task && (
-                                            <button
-                                                onClick={() => handleTaskClick(a.task.id)}
-                                                className="text-primary-600 hover:underline ml-1"
-                                            >
-                                                {a.task.title}
-                                            </button>
-                                        )}
-                                    </p>
-                                    <p className="text-xs text-slate-400">
-                                        {new Date(a.createdAt).toLocaleString("fr-FR", {
-                                            day: "numeric", month: "short", year: "numeric",
-                                            hour: "2-digit", minute: "2-digit",
-                                        })}
-                                    </p>
-                                </div>
-                            </div>
-                        ))}
-                        {(!project.activities || project.activities.length === 0) && (
-                            <p className="text-sm text-slate-400 text-center py-8">Aucune activité</p>
-                        )}
+                    <div className="max-w-2xl">
+                        <ActivityList activities={project.activities ?? []} onTaskClick={handleTaskClick} />
                     </div>
                 )}
 
                 {/* ---- SETTINGS TAB ---- */}
                 {activeTab === "settings" && (
-                    <ProjectSettings
-                        project={project}
-                        onUpdate={fetchProject}
-                        projectsBase={PROJECTS_BASE}
-                    />
+                    <ProjectSettings project={project} onUpdate={fetchProject} projectsBase={PROJECTS_BASE} />
                 )}
             </div>
 
@@ -647,16 +651,11 @@ export default function SDRProjectDetailPage() {
             />
 
             <Modal isOpen={showAiReport} onClose={() => setShowAiReport(false)} title="Rapport IA du projet" size="lg">
-                <div className="prose prose-sm max-w-none">
-                    <div className="whitespace-pre-wrap text-sm text-slate-700">{aiReport}</div>
-                </div>
+                <div className="whitespace-pre-wrap text-[14px] leading-relaxed text-ink-2">{aiReport}</div>
                 <ModalFooter>
-                    <button
-                        onClick={() => setShowAiReport(false)}
-                        className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 rounded-lg"
-                    >
+                    <Button variant="ghost" onClick={() => setShowAiReport(false)}>
                         Fermer
-                    </button>
+                    </Button>
                 </ModalFooter>
             </Modal>
         </div>
@@ -667,170 +666,251 @@ export default function SDRProjectDetailPage() {
 // SUB-COMPONENTS
 // ============================================
 
-function OverviewStat({ icon, label, value, color }: {
-    icon: React.ReactNode; label: string; value: number; color: string;
-}) {
+function OverviewStat({ icon, label, value, danger }: { icon: React.ReactNode; label: string; value: number; danger?: boolean }) {
     return (
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center gap-2 mb-2">
-                {icon}
-                <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">{label}</span>
-            </div>
-            <p className="text-2xl font-bold text-slate-900">{value}</p>
+        <div className={cn(CARD, "flex flex-col p-4")}>
+            <dt className="flex items-center gap-2 text-[12px] font-medium text-ink-3">
+                <span className={danger ? "text-danger" : "text-ink-4"}>{icon}</span>
+                {label}
+            </dt>
+            <dd className={cn("mt-1 text-[24px] font-semibold leading-8 tabular-nums", danger ? "text-danger-ink" : "text-ink")}>{value}</dd>
         </div>
     );
 }
 
-function StatusDot({ status }: { status: string }) {
-    const colors: Record<string, string> = {
-        TODO: "bg-slate-400",
-        IN_PROGRESS: "bg-blue-500",
-        IN_REVIEW: "bg-amber-500",
-        DONE: "bg-emerald-500",
-    };
-    return <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", colors[status] || "bg-slate-300")} />;
-}
-
-function PriorityBadge({ priority }: { priority: string }) {
-    const styles: Record<string, string> = {
-        URGENT: "bg-red-50 text-red-700",
-        HIGH: "bg-orange-50 text-orange-700",
-        MEDIUM: "bg-blue-50 text-blue-700",
-        LOW: "bg-slate-50 text-slate-600",
-    };
-    const labels: Record<string, string> = {
-        URGENT: "Urgent", HIGH: "Haute", MEDIUM: "Moyenne", LOW: "Basse",
-    };
+/** Status as an icon AND a word: never colour alone. */
+function TaskStatusTag({ status }: { status: string }) {
+    const s = TASK_STATUS[status] ?? { label: "Sans statut", dot: "text-ink-4", icon: CircleDashed };
+    const Icon = s.icon;
     return (
-        <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded", styles[priority])}>
-            {labels[priority] || priority}
+        <span className="flex w-[92px] shrink-0 items-center gap-1.5 text-[12px] text-ink-3">
+            <Icon className={cn("size-3.5 shrink-0", s.dot)} absoluteStrokeWidth aria-hidden />
+            {s.label}
         </span>
     );
 }
 
+function PriorityBadge({ priority }: { priority: string }) {
+    const styles: Record<string, string> = {
+        URGENT: "bg-danger-soft text-danger-ink",
+        HIGH: "bg-warning-soft text-warning-ink",
+        MEDIUM: "bg-info-soft text-info-ink",
+        LOW: "bg-surface-3 text-ink-3",
+    };
+    const labels: Record<string, string> = {
+        URGENT: "Urgente", HIGH: "Haute", MEDIUM: "Moyenne", LOW: "Basse",
+    };
+    return (
+        <span className={cn("rounded-md px-1.5 py-0.5 text-[12px] font-medium", styles[priority] ?? styles.LOW)}>
+            {labels[priority] ?? "Sans priorité"}
+        </span>
+    );
+}
+
+function ActivityList({ activities, onTaskClick, compact }: { activities: any[]; onTaskClick: (id: string) => void; compact?: boolean }) {
+    if (activities.length === 0) {
+        return <p className="py-4 text-center text-[13px] text-ink-3">Rien encore. Les tâches créées et modifiées apparaîtront ici.</p>;
+    }
+    return (
+        <ul className={cn("space-y-3", compact && "max-h-64 overflow-y-auto")}>
+            {activities.map((a: any) => (
+                <li key={a.id} className="flex gap-3">
+                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-3" aria-hidden>
+                        <Activity className="size-3 text-ink-4" absoluteStrokeWidth />
+                    </span>
+                    <div className="min-w-0">
+                        <p className="text-[13px] text-ink-2">
+                            <span className="font-medium text-ink">{a.user?.name}</span> {formatActivity(a.action, a.details)}
+                            {a.task && (
+                                <button
+                                    type="button"
+                                    onClick={() => onTaskClick(a.task.id)}
+                                    className={cn("ml-1 rounded-sm text-primary-600 hover:underline", FOCUS_RING)}
+                                >
+                                    {a.task.title}
+                                </button>
+                            )}
+                        </p>
+                        <p className="text-[12px] text-ink-3 tabular-nums">
+                            {new Date(a.createdAt).toLocaleString("fr-FR", {
+                                day: "numeric", month: "short", ...(compact ? {} : { year: "numeric" }), hour: "2-digit", minute: "2-digit",
+                            })}
+                        </p>
+                    </div>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 function ProjectSettings({ project, onUpdate, projectsBase }: { project: ProjectData; onUpdate: () => void; projectsBase: string }) {
+    const { data: session } = useSession();
+    const toast = useToast();
+    const router = useRouter();
     const [name, setName] = useState(project.name);
     const [description, setDescription] = useState(project.description || "");
     const [color, setColor] = useState(project.color || "#6366f1");
     const [status, setStatus] = useState(project.status);
+    const [nameError, setNameError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
-    const router = useRouter();
+    const [savingTemplate, setSavingTemplate] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
-    const save = async () => {
+    const canEdit = project.permissions?.canEdit ?? false;
+    const canDelete = project.permissions?.canDelete ?? false;
+    // Templates are created by managers and developers (POST /api/projects/templates).
+    const canSaveTemplate = ["MANAGER", "DEVELOPER"].includes(session?.user?.role ?? "");
+
+    const save = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!name.trim()) {
+            setNameError("Donnez un nom au projet.");
+            document.getElementById("project-settings-name")?.focus();
+            return;
+        }
+        setNameError(null);
         setSaving(true);
         try {
-            const res = await fetch(`/api/projects/${project.id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, description, color, status }),
-            });
-            if ((await res.json()).success) onUpdate();
-        } catch (e) {
-            console.error(e);
+            await readJson(
+                await fetch(`/api/projects/${project.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, description, color, status }),
+                }),
+            );
+            toast.success("Projet enregistré");
+            onUpdate();
+        } catch (err) {
+            toast.error("Les modifications n'ont pas été enregistrées", `${(err as Error).message}. Réessayez.`);
         } finally {
             setSaving(false);
         }
     };
 
     const saveAsTemplate = async () => {
+        setSavingTemplate(true);
         try {
-            const res = await fetch("/api/projects/templates", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    name: `Modèle - ${project.name}`,
-                    description: project.description,
-                    projectId: project.id,
+            await readJson(
+                await fetch("/api/projects/templates", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: `Modèle ${project.name}`,
+                        description: project.description,
+                        projectId: project.id,
+                    }),
                 }),
-            });
-            if ((await res.json()).success) {
-                alert("Modèle créé");
-            }
-        } catch (e) {
-            console.error(e);
+            );
+            toast.success("Modèle créé", `« Modèle ${project.name} » reprend les tâches de ce projet.`);
+        } catch (err) {
+            toast.error("Le modèle n'a pas été créé", `${(err as Error).message}. Réessayez.`);
+        } finally {
+            setSavingTemplate(false);
         }
     };
 
     const deleteProject = async () => {
-        if (!confirm("Supprimer ce projet et toutes ses tâches ? Cette action est irréversible.")) return;
+        setDeleting(true);
         try {
-            await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
+            await readJson(await fetch(`/api/projects/${project.id}`, { method: "DELETE" }));
+            toast.success(`« ${project.name} » supprimé`);
             router.push(projectsBase);
-        } catch (e) {
-            console.error(e);
+        } catch (err) {
+            toast.error(`« ${project.name} » n'a pas été supprimé`, `${(err as Error).message}. Réessayez.`);
+            setDeleting(false);
+            setConfirmDelete(false);
         }
     };
 
+    if (!canEdit && !canDelete) {
+        return (
+            <div className={cn(CARD, "max-w-xl p-5")}>
+                <p className="text-[14px] font-semibold text-ink">Paramètres réservés</p>
+                <p className="mt-1 text-[13px] text-ink-3">
+                    Seuls le propriétaire ({project.owner.name}), un administrateur du projet ou un manager peuvent modifier ce projet. Vous pouvez travailler sur ses tâches.
+                </p>
+            </div>
+        );
+    }
+
     return (
         <div className="max-w-xl space-y-6">
-            <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nom du projet</label>
-                <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400"
-                />
-            </div>
-            <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
-                <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    rows={4}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-primary-400 resize-none"
-                />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Couleur</label>
-                    <input
-                        type="color"
-                        value={color}
-                        onChange={(e) => setColor(e.target.value)}
-                        className="w-full h-10 rounded-lg border border-slate-200 cursor-pointer"
+            {canEdit && (
+                <form onSubmit={save} noValidate className="space-y-4">
+                    <Input
+                        id="project-settings-name"
+                        label="Nom du projet"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        error={nameError ?? undefined}
                     />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Statut</label>
-                    <select
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                    >
-                        <option value="ACTIVE">Actif</option>
-                        <option value="COMPLETED">Terminé</option>
-                        <option value="ARCHIVED">Archivé</option>
-                    </select>
-                </div>
-            </div>
+                    <Textarea
+                        id="project-settings-description"
+                        label="Description"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        rows={4}
+                    />
+                    <div className="grid grid-cols-2 gap-4">
+                        <Field label="Couleur" htmlFor="project-settings-color">
+                            <input
+                                id="project-settings-color"
+                                type="color"
+                                value={color}
+                                onChange={(e) => setColor(e.target.value)}
+                                className={cn("h-10 w-full cursor-pointer rounded-control border border-line bg-surface", FOCUS_RING)}
+                            />
+                        </Field>
+                        <Field label="Statut" htmlFor="project-settings-status">
+                            <select
+                                id="project-settings-status"
+                                value={status}
+                                onChange={(e) => setStatus(e.target.value)}
+                                className={cn(FIELD_BASE, "h-10 px-3 text-sm")}
+                            >
+                                <option value="ACTIVE">Actif</option>
+                                <option value="COMPLETED">Terminé</option>
+                                <option value="ARCHIVED">Archivé</option>
+                            </select>
+                        </Field>
+                    </div>
 
-            <div className="flex gap-3">
-                <button
-                    onClick={save}
-                    disabled={saving}
-                    className="px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg disabled:opacity-50 flex items-center gap-2"
-                >
-                    {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                    Enregistrer
-                </button>
-                <button
-                    onClick={saveAsTemplate}
-                    className="px-4 py-2 text-sm font-medium text-primary-600 bg-primary-50 hover:bg-primary-100 rounded-lg border border-primary-200"
-                >
-                    Sauvegarder comme modèle
-                </button>
-            </div>
+                    <div className="flex flex-wrap gap-3">
+                        <Button type="submit" isLoading={saving} className="active:scale-[0.96]">
+                            Enregistrer
+                        </Button>
+                        {canSaveTemplate && (
+                            <Button type="button" variant="secondary" isLoading={savingTemplate} onClick={saveAsTemplate} className="active:scale-[0.96]">
+                                Enregistrer comme modèle
+                            </Button>
+                        )}
+                    </div>
+                </form>
+            )}
 
-            <div className="pt-6 border-t border-slate-200">
-                <h3 className="text-sm font-semibold text-red-600 mb-2">Zone de danger</h3>
-                <button
-                    onClick={deleteProject}
-                    className="px-4 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg border border-red-200"
-                >
-                    Supprimer le projet
-                </button>
-            </div>
+            {canDelete && (
+                <section className="border-t border-line-subtle pt-6">
+                    <h2 className="mb-1 text-[14px] font-semibold text-danger-ink">Supprimer le projet</h2>
+                    <p className="mb-3 text-[13px] text-ink-3">Le projet et toutes ses tâches disparaissent pour toute l&apos;équipe.</p>
+                    <Button variant="danger" onClick={() => setConfirmDelete(true)} className="active:scale-[0.96]">
+                        Supprimer « {project.name} »
+                    </Button>
+                </section>
+            )}
+
+            <ConfirmModal
+                isOpen={confirmDelete}
+                onClose={() => !deleting && setConfirmDelete(false)}
+                onConfirm={() => void deleteProject()}
+                title={`Supprimer « ${project.name} » ?`}
+                message={`Le projet et ${(project.taskStats?.total ?? 0) > 1 ? `ses ${project.taskStats.total} tâches` : (project.taskStats?.total ?? 0) === 1 ? "sa tâche" : "son contenu"} seront supprimés pour toute l'équipe. Cette action est définitive.`}
+                confirmText="Supprimer le projet"
+                cancelText="Garder le projet"
+                variant="danger"
+                isLoading={deleting}
+            />
         </div>
     );
 }
@@ -839,21 +919,33 @@ function ProjectSettings({ project, onUpdate, projectsBase }: { project: Project
 // HELPERS
 // ============================================
 
+const STATUS_WORD: Record<string, string> = {
+    TODO: "À faire",
+    IN_PROGRESS: "En cours",
+    IN_REVIEW: "En revue",
+    DONE: "Terminée",
+    ACTIVE: "Actif",
+    COMPLETED: "Terminé",
+    ARCHIVED: "Archivé",
+};
+
 function formatActivity(action: string, details: any): string {
     switch (action) {
         case "project_created": return "a créé le projet";
-        case "project_updated": return "a mis à jour le projet";
+        case "project_updated":
+            return details?.statusTo ? `a passé le projet en « ${STATUS_WORD[details.statusTo] ?? "autre statut"} »` : "a mis à jour le projet";
         case "project_duplicated": return "a dupliqué le projet";
         case "task_created": return "a créé la tâche";
-        case "task_deleted": return `a supprimé la tâche "${details?.title}"`;
-        case "status_changed": return `a changé le statut → ${details?.to}`;
+        case "task_deleted": return `a supprimé la tâche « ${details?.title ?? "sans titre"} »`;
+        case "status_changed":
+            return details?.to ? `a passé en « ${STATUS_WORD[details.to] ?? "autre statut"} » la tâche` : "a changé le statut de la tâche";
         case "assigned": return "a modifié l'assignation de";
         case "priority_changed": return "a changé la priorité de";
-        case "commented": return "a commenté sur";
+        case "commented": return "a commenté";
         case "subtask_created": return "a ajouté une sous-tâche à";
         case "member_added": return "a ajouté un membre au projet";
-        case "milestone_created": return `a créé le jalon "${details?.title}"`;
-        case "bulk_status_change": return `a mis à jour ${details?.taskCount} tâches`;
-        default: return action;
+        case "milestone_created": return `a créé le jalon « ${details?.title ?? "sans titre"} »`;
+        case "bulk_status_change": return `a mis à jour ${details?.taskCount ?? 0} tâches`;
+        default: return "a modifié le projet";
     }
 }

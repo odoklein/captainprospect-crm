@@ -9,7 +9,7 @@ import type { UserRole } from "@prisma/client";
 import { SidebarProvider, useSidebar } from "./SidebarProvider";
 import { PermissionProvider } from "@/lib/permissions/PermissionProvider";
 import { GlobalSidebar, MobileMenuButton } from "./GlobalSidebar";
-import { SdrRail, SdrSectionTabs, sdrRailGroupOf, useSdrRailOpen } from "./SdrRail";
+import { SdrRail, SdrSectionTabs, sdrShowsSectionTabs, useSdrRailOpen } from "./SdrRail";
 import { SdrShellProvider } from "./SdrShellContext";
 import { CallingWorkspaceNav } from "@/components/sdr/CallingWorkspaceNav";
 import { SectionTabs } from "./SectionTabs";
@@ -22,7 +22,9 @@ import { TutorialLauncher } from "@/components/tutorials/TutorialLauncher";
 import { ChangelogProvider } from "@/components/changelog/ChangelogProvider";
 import { ChangelogBanner, ChangelogLauncher } from "@/components/changelog/ChangelogLauncher";
 import { FloatingDock, FloatingDockProvider } from "@/components/layout/FloatingDock";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, ModalFooter } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { requestOpenProspect } from "@/lib/search/open-prospect";
 import { useSdrDailyReport } from "@/components/sdr/useSdrDailyReport";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/lib/use-mounted";
@@ -51,16 +53,30 @@ type SdrCallbackAlert = {
     callbackDate: string;
     note?: string | null;
     contact?: {
+        id?: string | null;
         firstName?: string | null;
         lastName?: string | null;
-        company?: { name?: string | null } | null;
+        title?: string | null;
+        phone?: string | null;
+        email?: string | null;
+        company?: { id?: string | null; name?: string | null } | null;
     } | null;
-    company?: { name?: string | null } | null;
+    company?: { id?: string | null; name?: string | null; phone?: string | null } | null;
     mission?: {
+        id?: string | null;
         name?: string | null;
         client?: { name?: string | null } | null;
     } | null;
 };
+
+function callbackAlertName(alert: SdrCallbackAlert): string {
+    return (
+        [alert.contact?.firstName, alert.contact?.lastName].filter(Boolean).join(" ") ||
+        alert.contact?.company?.name ||
+        alert.company?.name ||
+        "Contact à rappeler"
+    );
+}
 
 function InnerLayout({
     children,
@@ -132,6 +148,8 @@ function InnerLayout({
         let cancelled = false;
 
         const checkDueCallbacks = async () => {
+            // A hidden tab asks nothing: it checks again as soon as it is shown (below).
+            if (document.visibilityState !== "visible") return;
             try {
                 // Only the callbacks due in the last ten minutes: the rest of the list is not needed here.
                 const now = Date.now();
@@ -193,7 +211,7 @@ function InnerLayout({
             <div className="min-h-screen flex items-center justify-center bg-surface-2">
                 <div className="flex flex-col items-center gap-3">
                     <div className="cp-spinner" />
-                    <p className="text-sm text-slate-400 font-medium">Chargement...</p>
+                    <p className="text-sm text-ink-3 font-medium">Chargement…</p>
                 </div>
             </div>
         );
@@ -210,8 +228,7 @@ function InnerLayout({
     const navigation =
         customNavigation || (userRole ? getNavByRole(userRole) : []);
 
-    const sdrGroup = sdrShell ? sdrRailGroupOf(pathname) : null;
-    const showSdrTabs = !!sdrGroup && sdrGroup.id !== "appeler";
+    const showSdrTabs = sdrShell && sdrShowsSectionTabs(pathname);
     const sdrChildren = sdrShell ? (
         <SdrShellProvider
             value={{
@@ -341,7 +358,7 @@ function InnerLayout({
                                 )}
                                 title={
                                     dailyReport.submitted
-                                        ? "Retour du jour envoyé — cliquez pour le modifier"
+                                        ? "Retour du jour envoyé, cliquez pour le modifier"
                                         : `Retour journée obligatoire à partir de ${dailyReport.status.promptTime}`
                                 }
                             >
@@ -404,37 +421,27 @@ function InnerLayout({
                 <Modal
                     isOpen={!!callbackAlert}
                     onClose={() => setCallbackAlert(null)}
-                    title="Rappel à effectuer maintenant"
+                    title="Rappel à faire maintenant"
                     description="L'heure prévue pour ce rappel vient d'arriver."
                     size="sm"
                 >
                     {callbackAlert && (
-                        <div className="space-y-4">
-                            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                        <>
+                            <div className="rounded-panel bg-warning-soft p-4">
                                 <div className="flex items-start gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-                                        <BellRing className="w-5 h-5" />
-                                    </div>
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-control bg-surface text-warning-ink shadow-edge" aria-hidden>
+                                        <BellRing size={20} strokeWidth={1.75} absoluteStrokeWidth />
+                                    </span>
                                     <div className="min-w-0">
-                                        <p className="text-sm font-bold text-slate-900">
-                                            {[
-                                                callbackAlert.contact?.firstName,
-                                                callbackAlert.contact?.lastName,
-                                            ].filter(Boolean).join(" ") ||
-                                                callbackAlert.contact?.company?.name ||
-                                                callbackAlert.company?.name ||
-                                                "Contact à rappeler"}
-                                        </p>
-                                        <p className="text-xs text-slate-600 mt-1">
+                                        <p className="text-[14px] font-semibold text-ink">{callbackAlertName(callbackAlert)}</p>
+                                        <p className="mt-0.5 text-[13px] text-ink-2">
                                             {callbackAlert.contact?.company?.name ||
                                                 callbackAlert.company?.name ||
                                                 callbackAlert.mission?.client?.name ||
                                                 "Société non renseignée"}
-                                            {callbackAlert.mission?.name
-                                                ? ` · ${callbackAlert.mission.name}`
-                                                : ""}
+                                            {callbackAlert.mission?.name ? `, ${callbackAlert.mission.name}` : ""}
                                         </p>
-                                        <p className="text-xs font-semibold text-amber-800 mt-2">
+                                        <p className="mt-2 text-[13px] font-semibold text-warning-ink tabular-nums">
                                             Prévu à{" "}
                                             {new Date(callbackAlert.callbackDate).toLocaleTimeString("fr-FR", {
                                                 hour: "2-digit",
@@ -444,32 +451,53 @@ function InnerLayout({
                                     </div>
                                 </div>
                                 {callbackAlert.note && (
-                                    <p className="mt-3 pt-3 border-t border-amber-200 text-xs text-amber-950">
-                                        {callbackAlert.note}
-                                    </p>
+                                    <p className="mt-3 border-t border-warning-line pt-3 text-[13px] text-ink-2">{callbackAlert.note}</p>
                                 )}
                             </div>
-                            <div className="flex items-center justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setCallbackAlert(null)}
-                                    className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-[13px] font-semibold text-slate-600 hover:bg-slate-50"
-                                >
+                            <ModalFooter>
+                                <Button variant="ghost" onClick={() => setCallbackAlert(null)}>
                                     Fermer
-                                </button>
-                                <button
-                                    type="button"
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    className="gap-2"
                                     onClick={() => {
+                                        const alert = callbackAlert;
                                         setCallbackAlert(null);
-                                        router.push("/sdr/callbacks");
+                                        const companyId = alert.contact?.company?.id ?? alert.company?.id ?? null;
+                                        // No société to open: the Rappels board, where the callback is listed.
+                                        if (!companyId) {
+                                            router.push("/sdr/callbacks");
+                                            return;
+                                        }
+                                        const companyName = alert.contact?.company?.name || alert.company?.name || "Société";
+                                        // The calling screen opens it in its pane (at once if already there, else on arrival).
+                                        requestOpenProspect({
+                                            contactId: alert.contact?.id ?? null,
+                                            companyId,
+                                            name: callbackAlertName(alert),
+                                            firstName: alert.contact?.firstName ?? null,
+                                            lastName: alert.contact?.lastName ?? null,
+                                            companyName,
+                                            title: alert.contact?.title ?? null,
+                                            phone: alert.contact?.phone ?? null,
+                                            email: alert.contact?.email ?? null,
+                                            linkedin: null,
+                                            company: { id: companyId, name: companyName, industry: null, website: null, country: null, phone: alert.company?.phone ?? null },
+                                            listId: "",
+                                            listName: "",
+                                            missionId: alert.mission?.id ?? "",
+                                            missionName: alert.mission?.name ?? "",
+                                            matchedOn: "name",
+                                        });
+                                        if (pathname !== "/sdr/action") router.push("/sdr/action");
                                     }}
-                                    className="h-9 px-4 rounded-lg bg-amber-500 text-white text-[13px] font-semibold hover:bg-amber-600 inline-flex items-center gap-2"
                                 >
-                                    <PhoneCall className="w-4 h-4" />
+                                    <PhoneCall size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
                                     Ouvrir le rappel
-                                </button>
-                            </div>
-                        </div>
+                                </Button>
+                            </ModalFooter>
+                        </>
                     )}
                 </Modal>
 

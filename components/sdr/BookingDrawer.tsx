@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react";
 import { Drawer, useToast } from "@/components/ui";
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import {
@@ -25,6 +25,11 @@ import { cn } from "@/lib/utils";
 import { getGoogleMapsUrl } from "@/lib/google-maps";
 import { trackMeetingBooked } from "@/lib/openreplay/events";
 import { isEmbeddableBookingUrl } from "@/lib/booking/links";
+import { timeZoneNote } from "@/components/drawers/CallFlowBits";
+
+/** Said when the client's calendar holds the slot but the CRM has no RDV yet. */
+const SLOT_HELD_MESSAGE =
+    "Le créneau est réservé dans l'agenda du client mais le RDV n'est pas encore enregistré ici. Ne le reprenez pas : cliquez sur Réessayer.";
 
 // ============================================
 // TYPES
@@ -246,10 +251,11 @@ function CopyPill({ text, label }: { text: string; label: string }) {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
             }}
+            aria-label={copied ? `${label} copié` : `Copier ${label}`}
             title={`Copier ${label}`}
-            className="ml-auto shrink-0 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded transition-colors"
+            className="ml-auto shrink-0 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
-            {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="w-3 h-3 text-emerald-500" aria-hidden /> : <Copy className="w-3 h-3" aria-hidden />}
         </button>
     );
 }
@@ -321,8 +327,8 @@ function BookingConfirmation({
                 <div className="space-y-1">
                     <p className="text-lg font-semibold text-slate-900">RDV confirmé</p>
                     <p className="text-sm text-slate-500">
-                        Rendez-vous avec {contactName}
-                        {companyName ? ` — ${companyName}` : ""} enregistré.
+                        RDV avec {contactName}
+                        {companyName ? ` (${companyName})` : ""} enregistré.
                     </p>
                 </div>
 
@@ -416,10 +422,12 @@ function toPlausibleRdvDate(value: unknown): Date | null {
     }
     if (!d || Number.isNaN(d.getTime())) return null;
 
+    // A booked slot is never in the past (a few minutes of clock drift aside): an older
+    // date is a createdAt or similar, and the SDR enters the slot by hand instead.
     const now = Date.now();
-    const oneWeekAgo = now - 7 * 24 * 3600 * 1000;
+    const notBefore = now - 5 * 60 * 1000;
     const twoYearsAhead = now + 2 * 365 * 24 * 3600 * 1000;
-    if (d.getTime() < oneWeekAgo || d.getTime() > twoYearsAhead) return null;
+    if (d.getTime() < notBefore || d.getTime() > twoYearsAhead) return null;
     return d;
 }
 
@@ -558,7 +566,13 @@ export function BookingDrawer({
     /** Calendar payload of a slot booked before the RDV address was filled in — the
      *  calendar won't send it again, so the manual confirm reuses it. */
     const pendingEventDataRef = useRef<unknown>(null);
+    /** The client's calendar already holds the slot (an embed event came in). */
+    const slotHeldRef = useRef(false);
+    /** Why the last save failed, shown above « Confirmer le RDV » until it goes through. */
+    const [saveFailure, setSaveFailure] = useState<string | null>(null);
     const [iframeLoading, setIframeLoading] = useState(true);
+    const fieldId = useId();
+    const zone = useMemo(() => timeZoneNote(), []);
 
     const [rdvDateLocal, setRdvDateLocal] = useState<string>(rdvDate ?? "");
     const [meetingTypeLocal, setMeetingTypeLocal] = useState<"" | "VISIO" | "PHYSIQUE" | "TELEPHONIQUE">(meetingType ?? "");
@@ -596,7 +610,7 @@ export function BookingDrawer({
             bookingOptions.push({
                 id: `${interl.id}-${idx}`,
                 label: `${interl.firstName} ${interl.lastName}`,
-                sublabel: `${bl.label} · ${bl.durationMinutes} min`,
+                sublabel: `${bl.label}, ${bl.durationMinutes} min`,
                 url: bl.url,
                 interlocuteurId: interl.id,
                 initials,
@@ -665,6 +679,8 @@ export function BookingDrawer({
         setShowManualDate(false);
         bookingHandledRef.current = false;
         pendingEventDataRef.current = null;
+        slotHeldRef.current = false;
+        setSaveFailure(null);
     }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const effectiveRdvDate = onRdvDateChange ? (rdvDate ?? "") : rdvDateLocal;
@@ -701,6 +717,7 @@ export function BookingDrawer({
             type="button"
             onClick={() => handleSelectCalendar(opt.id)}
             aria-pressed={selectedOptionId === opt.id}
+            aria-label={opt.sublabel ? `${opt.label}, ${opt.sublabel}` : opt.label}
             className={cn(
                 "inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-all",
                 selectedOptionId === opt.id
@@ -729,6 +746,20 @@ export function BookingDrawer({
      * it. The other formats hand back to the caller straight away.
      */
     const recordBooking = useCallback(async (eventData: unknown, rdvDateValue: string) => {
+        // Kept until the RDV is saved: the calendar will not send the slot again, so a
+        // retry (« Confirmer le RDV ») resends this payload.
+        pendingEventDataRef.current = eventData;
+        /** The save did not go through: keep everything, say what to do. */
+        const fail = (title: string, message: string) => {
+            bookingHandledRef.current = false;
+            const text = slotHeldRef.current ? SLOT_HELD_MESSAGE : message;
+            setSaveFailure(text);
+            showError(title, text);
+        };
+        if (rdvDateValue && new Date(rdvDateValue).getTime() < Date.now() - 5 * 60 * 1000) {
+            fail("Date passée", "Cette date est déjà passée. Choisissez la date à venir du RDV.");
+            return;
+        }
         // Send only the detail that matches the chosen format: each field keeps its
         // value when the SDR switches type.
         const address = effectiveMeetingType === "PHYSIQUE" ? effectiveMeetingAddress.trim() : "";
@@ -738,35 +769,47 @@ export function BookingDrawer({
         const interlocuteurName = selectedOption?.interlocuteurId ? selectedOption.label : undefined;
 
         setIsProcessing(true);
+        setSaveFailure(null);
         try {
-            const res = await fetch("/api/actions/booking-success", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...(contactId && { contactId }),
-                    ...(companyId && !contactId && { companyId }),
-                    eventData,
-                    rdvDate: isoRdvDate,
-                    ...(effectiveMeetingType && { meetingType: effectiveMeetingType }),
-                    ...(effectiveMeetingCategory && { meetingCategory: effectiveMeetingCategory }),
-                    ...(address && { meetingAddress: address }),
-                    ...(joinUrl && { meetingJoinUrl: joinUrl }),
-                    ...(phone && { meetingPhone: phone }),
-                    ...(selectedOption?.interlocuteurId && { interlocuteurId: selectedOption.interlocuteurId }),
-                    ...(interlocuteurName && { interlocuteurName }),
-                    ...(note?.trim() && { note: note.trim() }),
-                    ...(telephonyCallId && { telephonyCallId }),
-                }),
-            });
-            const json = await res.json();
-            if (!json.success) {
-                bookingHandledRef.current = false;
-                showError("Erreur", json.error || "Impossible d'enregistrer le rendez-vous");
+            let res: Response;
+            try {
+                res = await fetch("/api/actions/booking-success", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        ...(contactId && { contactId }),
+                        ...(companyId && !contactId && { companyId }),
+                        eventData,
+                        rdvDate: isoRdvDate,
+                        ...(effectiveMeetingType && { meetingType: effectiveMeetingType }),
+                        ...(effectiveMeetingCategory && { meetingCategory: effectiveMeetingCategory }),
+                        ...(address && { meetingAddress: address }),
+                        ...(joinUrl && { meetingJoinUrl: joinUrl }),
+                        ...(phone && { meetingPhone: phone }),
+                        ...(selectedOption?.interlocuteurId && { interlocuteurId: selectedOption.interlocuteurId }),
+                        ...(interlocuteurName && { interlocuteurName }),
+                        ...(note?.trim() && { note: note.trim() }),
+                        ...(telephonyCallId && { telephonyCallId }),
+                    }),
+                });
+            } catch {
+                fail("RDV non enregistré", "Pas de connexion. Rien n'est perdu : réessayez dans un instant.");
+                return;
+            }
+            const json = await res.json().catch(() => null);
+            if (!json?.success) {
+                fail(
+                    "RDV non enregistré",
+                    json?.error && /[à-ÿ]/i.test(json.error)
+                        ? `${json.error} Corrigez, puis cliquez sur Réessayer.`
+                        : "L'enregistrement a échoué. Réessayez, ou prévenez votre manager si cela continue.",
+                );
                 return;
             }
 
             bookingHandledRef.current = true;
             pendingEventDataRef.current = null;
+            slotHeldRef.current = false;
             const result: BookingSuccessResult = {
                 actionId: json.data?.actionId,
                 rebookedAbsent: Boolean(json.data?.rebookedAbsent),
@@ -785,10 +828,10 @@ export function BookingDrawer({
                 success("RDV replanifié", `L'absence de ${contactName} est levée : le RDV repasse « À venir »`);
             } else {
                 success(
-                    "Rendez-vous confirmé",
+                    "RDV confirmé",
                     result.callLinked
-                        ? `RDV avec ${contactName} enregistré — l'appel (audio, transcription, fiche) y est rattaché automatiquement`
-                        : `Le rendez-vous avec ${contactName} a été enregistré`,
+                        ? `RDV avec ${contactName} enregistré. L'appel (audio, transcription, fiche) y est rattaché.`
+                        : `Le RDV avec ${contactName} est enregistré.`,
                 );
             }
             trackMeetingBooked({
@@ -802,9 +845,8 @@ export function BookingDrawer({
                 setTimeout(onClose, 1800);
             }
         } catch (err) {
-            bookingHandledRef.current = false;
             console.error("Failed to process booking:", err);
-            showError("Erreur", "Impossible d'enregistrer le rendez-vous");
+            fail("RDV non enregistré", "L'enregistrement a échoué. Réessayez, ou prévenez votre manager si cela continue.");
         } finally {
             setIsProcessing(false);
         }
@@ -831,6 +873,8 @@ export function BookingDrawer({
             // booking — record the action only once.
             if (bookingHandledRef.current) return;
             bookingHandledRef.current = true;
+            slotHeldRef.current = true;
+            pendingEventDataRef.current = bookingPayload;
 
             // Auto-extract date from calendar event → eliminates manual DateTimePicker entry
             const extractedDate = extractDateFromEventData(bookingPayload);
@@ -842,7 +886,8 @@ export function BookingDrawer({
             if (effectiveMeetingType === "PHYSIQUE" && !effectiveMeetingAddress.trim()) {
                 pendingEventDataRef.current = bookingPayload;
                 bookingHandledRef.current = false;
-                showError("Adresse requise", "Créneau reçu — renseignez l'adresse du RDV puis cliquez sur « Confirmer le RDV ».");
+                setSaveFailure("Le créneau est réservé dans l'agenda du client. Renseignez l'adresse du RDV, puis cliquez sur « Confirmer le RDV ».");
+                showError("Adresse requise", "Créneau reçu. Renseignez l'adresse du RDV, puis cliquez sur « Confirmer le RDV ».");
                 return;
             }
             // Use extracted date immediately (state hasn't flushed yet)
@@ -856,7 +901,11 @@ export function BookingDrawer({
     const handleConfirmRdv = useCallback(async () => {
         if (bookingHandledRef.current) return;
         if (!effectiveRdvDate) {
-            showError("Date requise", "Renseignez la date et l'heure du rendez-vous.");
+            showError("Date requise", "Renseignez la date et l'heure du RDV.");
+            return;
+        }
+        if (new Date(effectiveRdvDate).getTime() < Date.now() - 5 * 60 * 1000) {
+            showError("Date passée", "Cette date est déjà passée. Choisissez la date à venir du RDV.");
             return;
         }
         if (effectiveMeetingType === "PHYSIQUE" && !effectiveMeetingAddress.trim()) {
@@ -894,7 +943,7 @@ export function BookingDrawer({
             onClose={handleDismiss}
             size="full"
             className="max-w-[1440px]"
-            title="Planifier un rendez-vous"
+            title="Planifier un RDV"
             description={[contactName, contactInfo?.companyName].filter(Boolean).join(", ")}
             ariaLabel={`Planifier un RDV avec ${contactName}`}
             headerLeft={<CalendarCheck className="size-4 text-ink-3" aria-hidden />}
@@ -1046,7 +1095,7 @@ export function BookingDrawer({
 
                             {/* ── Form: date + type + detail + category ── */}
                             <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest">
-                                Détails du rendez-vous
+                                Détails du RDV
                             </p>
 
                             {/* Date: auto-synced from calendar, or manual fallback */}
@@ -1067,7 +1116,7 @@ export function BookingDrawer({
                             ) : (
                                 <div className="space-y-1">
                                     <DateTimePicker
-                                        label="Date et heure du RDV"
+                                        label={`Date et heure du RDV (${zone})`}
                                         value={effectiveRdvDate}
                                         onChange={setEffectiveRdvDate}
                                         placeholder="Choisir date et heure…"
@@ -1080,12 +1129,13 @@ export function BookingDrawer({
                             )}
 
                             <div className="space-y-2 text-xs text-slate-600">
-                                <p className="font-semibold">Type de réunion</p>
-                                <div className="flex flex-wrap gap-2">
+                                <p className="font-semibold" id={`${fieldId}-type`}>Type de RDV</p>
+                                <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`${fieldId}-type`}>
                                     {(["VISIO", "PHYSIQUE", "TELEPHONIQUE"] as const).map((type) => (
                                         <button
                                             key={type}
                                             type="button"
+                                            aria-pressed={effectiveMeetingType === type}
                                             onClick={() => setEffectiveMeetingType(effectiveMeetingType === type ? "" : type)}
                                             className={cn(
                                                 "px-3 py-1.5 rounded-full border text-xs font-semibold transition-all",
@@ -1102,10 +1152,13 @@ export function BookingDrawer({
 
                             {effectiveMeetingType === "PHYSIQUE" && (
                                 <div className="space-y-1 text-xs">
-                                    <label className="font-semibold text-slate-700">
-                                        Adresse du RDV <span className="text-red-500">*</span>
+                                    <label htmlFor={`${fieldId}-address`} className="font-semibold text-slate-700">
+                                        Adresse du RDV <span className="text-red-500" aria-hidden>*</span>
+                                        <span className="sr-only"> (obligatoire)</span>
                                     </label>
                                     <input
+                                        id={`${fieldId}-address`}
+                                        required
                                         value={effectiveMeetingAddress}
                                         onChange={(e) => setEffectiveMeetingAddress(e.target.value)}
                                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400/30 focus:border-emerald-400"
@@ -1128,24 +1181,28 @@ export function BookingDrawer({
 
                             {effectiveMeetingType === "VISIO" && (
                                 <div className="space-y-1 text-xs">
-                                    <label className="font-semibold text-slate-700">
-                                        Lien de connexion <span className="text-slate-400 font-normal">(auto-détecté si disponible)</span>
+                                    <label htmlFor={`${fieldId}-join`} className="font-semibold text-slate-700">
+                                        Lien de connexion <span className="text-slate-500 font-normal">(repris du calendrier quand il le donne)</span>
                                     </label>
                                     <input
+                                        id={`${fieldId}-join`}
+                                        type="url"
                                         value={effectiveMeetingJoinUrl}
                                         onChange={(e) => setEffectiveMeetingJoinUrl(e.target.value)}
                                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-400/30 focus:border-primary-400"
-                                        placeholder="Auto-récupéré du calendrier, ou saisir manuellement…"
+                                        placeholder="https://…"
                                     />
                                 </div>
                             )}
 
                             {effectiveMeetingType === "TELEPHONIQUE" && (
                                 <div className="space-y-1 text-xs">
-                                    <label className="font-semibold text-slate-700">
-                                        Numéro à appeler <span className="text-slate-400 font-normal">(optionnel)</span>
+                                    <label htmlFor={`${fieldId}-phone`} className="font-semibold text-slate-700">
+                                        Numéro à appeler <span className="text-slate-500 font-normal">(facultatif)</span>
                                     </label>
                                     <input
+                                        id={`${fieldId}-phone`}
+                                        type="tel"
                                         value={effectiveMeetingPhone}
                                         onChange={(e) => setEffectiveMeetingPhone(e.target.value)}
                                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:border-amber-400"
@@ -1155,12 +1212,13 @@ export function BookingDrawer({
                             )}
 
                             <div className="space-y-1 text-xs">
-                                <label className="font-semibold text-slate-700">Catégorie</label>
-                                <div className="flex flex-wrap gap-2">
+                                <p className="font-semibold text-slate-700" id={`${fieldId}-cat`}>Catégorie</p>
+                                <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`${fieldId}-cat`}>
                                     {(["EXPLORATOIRE", "BESOIN"] as const).map((cat) => (
                                         <button
                                             key={cat}
                                             type="button"
+                                            aria-pressed={effectiveMeetingCategory === cat}
                                             onClick={() => setEffectiveMeetingCategory(effectiveMeetingCategory === cat ? "" : cat)}
                                             className={cn(
                                                 "px-3 py-1.5 rounded-full border text-xs font-semibold transition-all",
@@ -1177,6 +1235,11 @@ export function BookingDrawer({
 
                             {/* Confirm button */}
                             <div className="mt-auto pt-4 border-t border-slate-200">
+                                {saveFailure && (
+                                    <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] font-medium text-danger-ink">
+                                        {saveFailure}
+                                    </p>
+                                )}
                                 <button
                                     type="button"
                                     onClick={handleConfirmRdv}
@@ -1191,12 +1254,12 @@ export function BookingDrawer({
                                     {isProcessing ? (
                                         <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />Enregistrement…</>
                                     ) : (
-                                        <><CheckCircle2 className="w-4 h-4" aria-hidden="true" />Confirmer le RDV</>
+                                        <><CheckCircle2 className="w-4 h-4" aria-hidden="true" />{saveFailure && slotHeldRef.current ? "Réessayer" : "Confirmer le RDV"}</>
                                     )}
                                 </button>
                                 {!effectiveRdvDate ? (
                                     <p className="text-[11px] text-amber-600 mt-2 text-center">
-                                        Renseignez la date du RDV — sans elle, le rendez-vous resterait « à confirmer ».
+                                        Renseignez la date du RDV : sans elle, il resterait « à confirmer ».
                                     </p>
                                 ) : (
                                     <p className="text-[11px] text-slate-400 mt-2 text-center">
@@ -1307,7 +1370,7 @@ export function BookingDrawer({
                                         {isProcessing && (
                                             <div className="absolute inset-0 bg-white/95 z-20 flex flex-col items-center justify-center gap-3">
                                                 <Loader2 className="w-8 h-8 text-primary-600 animate-spin" />
-                                                <p className="text-sm font-medium text-slate-700">Enregistrement du rendez-vous…</p>
+                                                <p className="text-sm font-medium text-slate-700">Enregistrement du RDV…</p>
                                             </div>
                                         )}
                                     </div>

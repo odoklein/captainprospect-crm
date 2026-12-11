@@ -1,3 +1,5 @@
+import type { AbsenceState } from "../_lib/absence";
+
 export type MeetingResult = "MEETING_BOOKED" | "MEETING_CANCELLED";
 
 export interface MeetingFeedbackData {
@@ -40,6 +42,8 @@ export interface Meeting {
     meetingPhone?: string | null;
     confirmationStatus?: "PENDING" | "CONFIRMED" | "CANCELLED";
     meetingFeedback?: MeetingFeedbackData | null;
+    /** Where this absence stands (server rule shared with /api/sdr/absent-rdvs); null when not an absence. */
+    absenceState?: AbsenceState | null;
     history?: RdvHistoryEntry[];
     contact: {
         /** null on a RDV booked on a company with no contact (stand-in built from the company). */
@@ -66,6 +70,7 @@ export interface Meeting {
     mission: {
         id: string;
         name: string;
+        isActive?: boolean;
         client: {
             id: string;
             name: string;
@@ -95,5 +100,5 @@ export interface List {
 }
 
 export type RdvStatus = "upcoming" | "past" | "cancelled";
-export type DetailDrawerTab = "detail" | "note" | "history";
+export type DetailDrawerTab = "detail" | "history";
 export type StatusFilter = RdvStatus | "all" | "valid" | "absent" | "negative" | "setAside";

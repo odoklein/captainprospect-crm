@@ -12,11 +12,12 @@
 
 import { DateInput } from "@/components/ui/DateInput";
 import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useMemo, useState, type FormEvent } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, CheckCircle2, ListChecks, PhoneCall, Plus, TriangleAlert, Users } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { useToast } from "@/components/ui";
+import { LoadError, useToast } from "@/components/ui";
 import { TaskDetailDrawer } from "@/components/tasks/TaskDetailDrawer";
 import {
     AccueilCard,
@@ -75,7 +76,7 @@ function MyCallbacksCard({ count, href }: { count: CallbackCount; href: string |
                     {calm
                         ? "Rien en retard ni prévu pour aujourd'hui."
                         : count.late > 0
-                          ? `Dont ${count.late} en retard · le reste est prévu aujourd'hui`
+                          ? `Dont ${count.late} en retard, le reste est prévu aujourd'hui`
                           : "Tous prévus aujourd'hui"}
                 </p>
             </div>
@@ -105,7 +106,7 @@ function TeamCallbacksCard({ counts }: { counts: CallbackCount[] }) {
                             <Initials name={c.sdrName} size="sm" />
                             <span className="text-ink">{c.sdrName}</span>
                             <span className="tabular-nums">{c.urgent}</span>
-                            {c.late > 0 && <span className="font-semibold">· {c.late} en retard</span>}
+                            {c.late > 0 && <span className="font-semibold">dont {c.late} en retard</span>}
                         </li>
                     ))}
                 </ul>
@@ -156,6 +157,7 @@ function QuickAdd({
         // Keep the person picked: managers often hand out several tasks in a row.
         const person = people.find((p) => p.id === assigneeId);
         if (person) success("Tâche envoyée", `${person.name} la voit dans « Mes tâches », sur sa page Appeler. Retrouvez-la dans la vue Équipe.`);
+        else success("Tâche ajoutée", dueDay ? "Elle apparaît dans la liste, à son échéance." : "Elle apparaît dans la liste, sans échéance.");
         onCreated();
     }
 
@@ -207,13 +209,13 @@ function QuickAdd({
 // ── Rows ────────────────────────────────────────────────────────────────────
 
 function DueTag({ item, today }: { item: WorkItem; today: string }) {
-    if (item.done) return <span className={cn("inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-bold", PILL.emerald)}>Fait</span>;
+    if (item.done) return <span className={cn("inline-flex h-6 items-center rounded-full border px-2 text-xs font-bold", PILL.emerald)}>Fait</span>;
     if (!item.dueDay) return null;
     if (item.dueDay < today) {
-        return <span className={cn("inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-bold tabular-nums", PILL.rose)}>+{lateDays(item.dueDay, today)} j</span>;
+        return <span className={cn("inline-flex h-6 items-center rounded-full border px-2 text-xs font-bold tabular-nums", PILL.rose)}>{lateDays(item.dueDay, today)} j de retard</span>;
     }
-    if (item.dueDay === today) return <span className={cn("inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-bold", PILL.amber)}>Aujourd'hui</span>;
-    return <span className="text-[11px] font-bold text-ink-3 whitespace-nowrap">{shortDay(item.dueDay)}</span>;
+    if (item.dueDay === today) return <span className={cn("inline-flex h-6 items-center rounded-full border px-2 text-xs font-bold", PILL.amber)}>Aujourd'hui</span>;
+    return <span className="text-xs font-bold text-ink-3 whitespace-nowrap">{shortDay(item.dueDay)}</span>;
 }
 
 function ItemRow({
@@ -234,7 +236,7 @@ function ItemRow({
 }) {
     const meta = [hideClient ? null : item.client?.name, item.project && item.project.name !== item.client?.name ? item.project.name : null, item.context, !showOwner ? item.ownerLabel : null]
         .filter(Boolean)
-        .join(" · ");
+        .join(", ");
     const owner = item.owner?.name ?? item.ownerLabel;
 
     const main = (
@@ -243,7 +245,7 @@ function ItemRow({
                 <span className={cn("flex items-center gap-2 text-sm font-bold", item.done ? "text-ink-4 line-through" : "text-ink")}>
                     <span className="truncate">{item.title}</span>
                     {item.priority === "URGENT" && !item.done && (
-                        <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide", BADGE.rose)}>Urgent</span>
+                        <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold", BADGE.rose)}>Urgent</span>
                     )}
                 </span>
                 {meta && <span className="mt-0.5 block truncate text-xs font-semibold text-ink-3">{meta}</span>}
@@ -299,22 +301,50 @@ function ItemRow({
 // ── Page ────────────────────────────────────────────────────────────────────
 
 /** `projectsHref`: the role's project board base (e.g. "/manager/projects"), or none to hide the link. */
-export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; projectsHref?: string }) {
+export function TaskFeed(props: { title?: string; projectsHref?: string }) {
+    // The filters live in the URL (useSearchParams), which needs a Suspense boundary.
+    return (
+        <Suspense fallback={null}>
+            <TaskFeedInner {...props} />
+        </Suspense>
+    );
+}
+
+function TaskFeedInner({ title = "Tâches", projectsHref }: { title?: string; projectsHref?: string }) {
     const queryClient = useQueryClient();
-    const { error: showError } = useToast();
-    const [scope, setScope] = useState<FeedScope>("mine");
-    const [status, setStatus] = useState<Status>("open");
-    const [groupBy, setGroupBy] = useState<GroupBy>("due");
+    const { error: showError, addToast } = useToast();
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    // Filters are kept in the URL: a reload or a shared link shows the same list.
+    const scope: FeedScope = searchParams.get("scope") === "team" ? "team" : "mine";
+    const status: Status = searchParams.get("status") === "done" ? "done" : "open";
+    const groupParam = searchParams.get("group");
+    const groupBy: GroupBy = groupParam === "client" || groupParam === "project" ? groupParam : "due";
+    const setParam = useCallback(
+        (name: string, value: string, fallback: string) => {
+            const next = new URLSearchParams(searchParams.toString());
+            if (value === fallback) next.delete(name);
+            else next.set(name, value);
+            const qs = next.toString();
+            router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [router, pathname, searchParams],
+    );
+    const setScope = (v: FeedScope) => setParam("scope", v, "mine");
+    const setStatus = (v: Status) => setParam("status", v, "open");
+    const setGroupBy = (v: GroupBy) => setParam("group", v, "due");
     const [hiddenSources, setHiddenSources] = useState<Set<WorkSource>>(new Set());
     // Ticked or reopened here, shown at once while the list refetches.
     const [flipped, setFlipped] = useState<Map<string, boolean>>(new Map());
     const [openTaskId, setOpenTaskId] = useState<string | null>(null);
 
     const key = [...TASK_FEED_KEY, scope, status];
-    const { data, isLoading, isError, refetch } = useQuery<TaskFeedPayload>({
+    const { data, isLoading, isError, isFetching, refetch } = useQuery<TaskFeedPayload>({
         queryKey: key,
         queryFn: async () => {
             const res = await fetch(`/api/tasks/feed?scope=${scope}&status=${status}`);
+            if (!res.ok) throw new Error(`feed ${res.status}`);
             const json = await res.json();
             if (!json.success) throw new Error(json.error ?? "feed");
             return json.data;
@@ -362,9 +392,17 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
 
     const refresh = () => queryClient.invalidateQueries({ queryKey: TASK_FEED_KEY });
 
-    async function toggle(item: WorkItem) {
+    const unflip = (id: string) =>
+        setFlipped((prev) => {
+            const m = new Map(prev);
+            m.delete(id);
+            return m;
+        });
+
+    // Ticked at once (optimistic), then the list is fetched again so the counts and
+    // the « À faire » list drop the finished task. « Annuler » in the toast reopens it.
+    async function setDone(item: WorkItem, next: boolean, announce: boolean) {
         if (!item.taskId) return;
-        const next = !item.done;
         setFlipped((prev) => new Map(prev).set(item.id, next));
         const res = await fetch(`/api/tasks/${item.taskId}`, {
             method: "PATCH",
@@ -372,13 +410,24 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
             body: JSON.stringify({ status: next ? "DONE" : "TODO" }),
         }).catch(() => null);
         if (!res?.ok) {
-            setFlipped((prev) => {
-                const m = new Map(prev);
-                m.delete(item.id);
-                return m;
-            });
-            showError("Tâche non mise à jour", res?.status === 403 ? "Vous n'avez pas accès à cette tâche." : "Réessayez dans un instant.");
+            unflip(item.id);
+            showError("Tâche non mise à jour", res?.status === 403 ? "Vous n'avez pas accès à cette tâche." : "Vérifiez votre connexion, puis réessayez.");
+            return;
         }
+        if (announce) {
+            addToast({
+                type: "success",
+                title: next ? "Tâche terminée" : "Tâche rouverte",
+                message: `« ${item.title} »`,
+                action: { label: "Annuler", onClick: () => void setDone({ ...item, done: next }, !next, false) },
+            });
+        }
+        await refresh();
+        unflip(item.id);
+    }
+
+    function toggle(item: WorkItem) {
+        void setDone(item, !item.done, true);
     }
 
     function toggleSource(source: WorkSource) {
@@ -392,6 +441,7 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
 
     const today = data?.day ?? "";
     const showOwner = scope === "team";
+    const openCount = visible.filter((i) => !i.done).length;
     const lateCount = visible.filter((i) => !i.done && i.dueDay && i.dueDay < today).length;
     const todayCount = visible.filter((i) => !i.done && i.dueDay === today).length;
 
@@ -401,12 +451,12 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
         <div className="mx-auto w-full max-w-5xl space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-0">
-                    <h1 className="text-2xl font-black tracking-tight text-ink">{title}</h1>
-                    <p className="mt-0.5 text-sm font-semibold text-ink-3">
+                    <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.02em] text-ink">{title}</h1>
+                    <p className="mt-0.5 text-[13px] text-ink-3 tabular-nums">
                         {status === "done"
                             ? "Terminées ces 14 derniers jours"
                             : data
-                              ? `${visible.length} à faire · ${lateCount} en retard · ${todayCount} aujourd'hui`
+                              ? `${openCount} à faire, ${lateCount} en retard, ${todayCount} aujourd'hui`
                               : "Tout ce qui vous attend, d'où que ça vienne"}
                     </p>
                 </div>
@@ -489,20 +539,19 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
                         ))}
                     </div>
                 ) : isError ? (
-                    <div className="space-y-3">
-                        <EmptyBlock icon={TriangleAlert} tone="rose" title="Liste indisponible" hint="Le chargement a échoué." />
-                        <div className="text-center">
-                            <button type="button" onClick={() => refetch()} className={cn("text-xs font-bold text-ink-2 underline underline-offset-2", FOCUS)}>
-                                Réessayer
-                            </button>
-                        </div>
-                    </div>
+                    <LoadError what="vos tâches" variant="inline" onRetry={() => void refetch()} retrying={isFetching} />
                 ) : visible.length === 0 ? (
                     <EmptyBlock
                         icon={status === "open" ? CheckCircle2 : ListChecks}
                         tone={status === "open" ? "emerald" : "slate"}
                         title={status === "open" ? "Rien à faire pour l'instant" : "Rien de terminé ces 14 derniers jours"}
-                        hint={hiddenSources.size > 0 ? "Certaines origines sont masquées par les filtres." : undefined}
+                        hint={
+                            hiddenSources.size > 0
+                                ? "Certaines origines sont masquées : réactivez-les au-dessus de la liste."
+                                : status === "open"
+                                  ? "Ajoutez une tâche avec le champ au-dessus de la liste."
+                                  : undefined
+                        }
                     />
                 ) : groupBy === "due" ? (
                     <div className="space-y-5">
@@ -528,7 +577,7 @@ export function TaskFeed({ title = "Tâches", projectsHref }: { title?: string; 
                                     {groupBy === "client" ? <Users className="h-3.5 w-3.5" aria-hidden /> : <ListChecks className="h-3.5 w-3.5" aria-hidden />}
                                     <span className="truncate">{g.label}</span>
                                     <span className="tabular-nums font-bold text-ink-4">{g.items.length}</span>
-                                    {g.urgent > 0 && <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] normal-case", BADGE.rose)}>{g.urgent} à traiter</span>}
+                                    {g.urgent > 0 && <span className={cn("rounded-md px-1.5 py-0.5 text-xs normal-case", BADGE.rose)}>{g.urgent} à traiter</span>}
                                     {groupBy === "project" && g.key && projectsHref && (
                                         <span className="ml-auto normal-case tracking-normal">
                                             <TextLink href={`${projectsHref}/${g.key}`}>Tableau</TextLink>

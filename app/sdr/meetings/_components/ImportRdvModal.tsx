@@ -40,7 +40,7 @@ interface ImportResult {
 interface SdrImportRdvModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (created: number) => void;
 }
 
 function parseCSVLine(line: string, delimiter: string): string[] {
@@ -217,7 +217,7 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
       const json = await res.json().catch(() => ({}));
       if (json.success && json.data) {
         setResult(json.data);
-        if (json.data.created > 0) onSuccess();
+        if (json.data.created > 0) onSuccess(json.data.created);
       } else {
         setError(json.error || "Erreur lors de l'import");
       }

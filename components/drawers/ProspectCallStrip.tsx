@@ -30,6 +30,8 @@ export function ProspectCallStrip({
     onAddPhone,
     addPhoneLabel = "Numéro",
     onFindPhone,
+    keyHints = false,
+    blockedReason = null,
 }: {
     phone: string | null;
     phoneKind: "Direct" | "Standard";
@@ -39,8 +41,6 @@ export function ProspectCallStrip({
     email: string | null;
     linkedin: string | null;
     website: string | null;
-    /** Inside a card that already draws the border (the docked fiche). */
-    embedded?: boolean;
     /** Whose line is about to ring ("Marie Durand"): shown next to the kind of line. */
     who?: string | null;
     /** Under the number: what else to try (e.g. mobiles behind a switchboard). */
@@ -53,6 +53,10 @@ export function ProspectCallStrip({
     addPhoneLabel?: string;
     /** No number: look it up on the web (AI enrichment). */
     onFindPhone?: () => void;
+    /** The pane's single-key shortcuts are on: C calls, E writes an email. */
+    keyHints?: boolean;
+    /** Why this prospect must not be called (exclusion, another SDR's company): the button says so. */
+    blockedReason?: string | null;
 }) {
     const [copied, setCopied] = useState(false);
     const url = (u: string) => (u.startsWith("http") ? u : `https://${u}`);
@@ -118,7 +122,14 @@ export function ProspectCallStrip({
                 )}
                 {email &&
                     (onEmail ? (
-                        <button type="button" onClick={onEmail} className={quick} aria-label={`Écrire à ${email}`} title={`Écrire à ${email}`}>
+                        <button
+                            type="button"
+                            onClick={onEmail}
+                            className={quick}
+                            aria-label={`Écrire à ${email}`}
+                            aria-keyshortcuts={keyHints ? "E" : undefined}
+                            title={keyHints ? `Écrire à ${email} (E)` : `Écrire à ${email}`}
+                        >
                             <Mail size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />
                         </button>
                     ) : (
@@ -142,12 +153,26 @@ export function ProspectCallStrip({
                             <PhoneOff size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Raccrocher
                         </button>
                     ) : (
-                        <button type="button" onClick={onCall} aria-keyshortcuts="C" title="Appeler (C)" className={cn(pill, "bg-success focus-visible:ring-success")}>
+                        <button
+                            type="button"
+                            onClick={onCall}
+                            aria-keyshortcuts={keyHints ? "C" : undefined}
+                            aria-disabled={blockedReason ? true : undefined}
+                            aria-describedby={blockedReason ? "strip-call-blocked" : undefined}
+                            title={blockedReason ?? (keyHints ? "Appeler (C)" : "Appeler")}
+                            className={cn(pill, blockedReason ? "bg-ink-3 hover:brightness-100" : "bg-success", "focus-visible:ring-success")}
+                        >
                             <Phone size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden /> Appeler
                         </button>
                     ))}
             </div>
-            {hint && !live && shown && <p className="mt-2 text-[12px] leading-4 text-ink-3 text-pretty">{hint}</p>}
+            {blockedReason && !live && shown ? (
+                <p id="strip-call-blocked" className="mt-2 text-[12px] leading-4 text-danger-ink text-pretty">
+                    {blockedReason}
+                </p>
+            ) : (
+                hint && !live && shown && <p className="mt-2 text-[12px] leading-4 text-ink-3 text-pretty">{hint}</p>
+            )}
         </section>
     );
 }

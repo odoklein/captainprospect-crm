@@ -233,30 +233,30 @@ export const MANAGER_NAV: NavSection[] = [
 // SDR NAVIGATION — Grouped Sections
 // ============================================
 
-// The SDR shell shows this as a 5-destination rail (components/layout/SdrRail.tsx);
-// this list still feeds the search. Accueil and Mode Focus redirect to Appeler.
+// The SDR shell shows this as a 5-destination rail (components/layout/SdrRail.tsx):
+// same groups, same labels, same permissions; keep the two in step. This list
+// still feeds the search. Accueil and Mode Focus redirect to Appeler.
 export const SDR_NAV: NavSection[] = [
   {
-    title: "Activité",
+    title: "Appeler",
     items: [
       {
         href: "/sdr/action",
         icon: Phone,
-        label: "Appeler",
+        label: "Poste d'appel",
         permission: "pages.action",
       },
       {
-        href: "/sdr/appels",
-        icon: Headphones,
-        label: "Mes appels",
+        href: "/sdr/lists",
+        icon: Database,
+        label: "Mes listes",
         permission: "pages.action",
       },
-      {
-        href: "/sdr/messages",
-        icon: MessageSquareText,
-        label: "Messages",
-        permission: "pages.action",
-      },
+    ],
+  },
+  {
+    title: "Agenda",
+    items: [
       {
         href: "/sdr/callbacks",
         icon: CalendarClock,
@@ -276,9 +276,49 @@ export const SDR_NAV: NavSection[] = [
         permission: "pages.action",
       },
       {
+        href: "/sdr/planning",
+        icon: CalendarRange,
+        label: "Planning",
+        permission: "pages.planning",
+      },
+    ],
+  },
+  {
+    title: "Messages",
+    items: [
+      {
+        href: "/sdr/messages",
+        icon: MessageSquareText,
+        label: "SMS",
+        permission: "pages.action",
+      },
+      {
+        href: "/sdr/emails",
+        icon: Mail,
+        label: "Emails",
+        permission: "pages.email",
+      },
+      {
+        href: "/sdr/comms",
+        icon: MessagesSquare,
+        label: "Équipe",
+        permission: "pages.action",
+      },
+    ],
+  },
+  {
+    title: "Historique",
+    items: [
+      {
         href: "/sdr/history",
         icon: History,
         label: "Historique",
+        permission: "pages.action",
+      },
+      {
+        href: "/sdr/appels",
+        icon: Headphones,
+        label: "Mes appels",
         permission: "pages.action",
       },
       {
@@ -290,24 +330,12 @@ export const SDR_NAV: NavSection[] = [
     ],
   },
   {
-    title: "Espace de travail",
+    title: "Moi",
     items: [
-      {
-        href: "/sdr/emails",
-        icon: Mail,
-        label: "Email Hub",
-        permission: "pages.email",
-      },
-      {
-        href: "/sdr/planning",
-        icon: CalendarRange,
-        label: "Planning",
-        permission: "pages.planning",
-      },
       {
         href: "/sdr/tasks",
         icon: ListChecks,
-        label: "Tâches",
+        label: "Mes tâches",
         permission: "pages.dashboard",
       },
       {
@@ -331,18 +359,9 @@ export const SDR_NAV: NavSection[] = [
 // No planning, no projects, no VOIP, no comms
 // ============================================
 
+// The old « Accueil » (/sdr) only redirected to /sdr/action (next.config.ts):
+// « Appeler » below is that page, so it is listed once (the search keys items by href).
 export const BOOKER_NAV: NavSection[] = [
-  {
-    // No title — home
-    items: [
-      {
-        href: "/sdr",
-        icon: LayoutDashboard,
-        label: "Accueil",
-        permission: "pages.dashboard",
-      },
-    ],
-  },
   {
     title: "Prospection",
     items: [
@@ -449,7 +468,7 @@ export const BD_NAV: NavSection[] = [
       {
         href: "/sdr/opportunities",
         icon: Briefcase,
-        label: "Opportunites",
+        label: "Opportunités",
         permission: "pages.opportunities",
       },
       {

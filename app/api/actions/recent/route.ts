@@ -179,7 +179,12 @@ export async function GET(request: NextRequest) {
           type = "call";
           break;
         case "BARRAGE_STANDARD":
-          actionText = "a eu un barrage ou le mauvais interlocuteur";
+          actionText = "a eu un barrage";
+          type = "call";
+          break;
+        case "BAD_CONTACT":
+        case "MAUVAIS_INTERLOCUTEUR":
+          actionText = "est tombé sur le mauvais interlocuteur";
           type = "call";
           break;
         case "REFUS":

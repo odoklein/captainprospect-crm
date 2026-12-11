@@ -40,7 +40,8 @@ interface SDRStats {
     meetingsBooked: number;
     callbacksPending: number;
     opportunitiesGenerated: number;
-    weeklyProgress: number;
+    /** null when last week had no call at the same moment: nothing to compare. */
+    weeklyProgress: number | null;
 }
 
 interface BDStats {
@@ -528,7 +529,15 @@ export default function BDDashboardPage() {
             </Card>
 
             {/* Weekly Progress */}
-            {sdrStats && (
+            {sdrStats && sdrStats.weeklyProgress === null && (
+                <Card className="!p-4">
+                    <h3 className="font-medium text-slate-900">Évolution vs semaine dernière</h3>
+                    <p className="text-xs text-slate-500 mt-2">
+                        Pas encore de données : aucun appel la semaine dernière à la même heure.
+                    </p>
+                </Card>
+            )}
+            {sdrStats && sdrStats.weeklyProgress !== null && (
                 <Card className="!p-4">
                     <div className="flex items-center justify-between gap-3 mb-4">
                         <h3 className="font-medium text-slate-900">Évolution vs semaine dernière</h3>

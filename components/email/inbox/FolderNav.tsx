@@ -23,7 +23,7 @@ interface FolderNavProps {
 // ============================================
 
 const FOLDERS = [
-    { id: "inbox", label: "Boîte de réception", icon: Inbox },
+    { id: "inbox", label: "Réception", icon: Inbox },
     { id: "unread", label: "Non lus", icon: MailOpen },
     { id: "starred", label: "Favoris", icon: Star },
     { id: "sent", label: "Envoyés", icon: Send },

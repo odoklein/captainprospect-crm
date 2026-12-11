@@ -15,13 +15,11 @@ import {
     ChevronDown,
     Clock,
     Loader2,
-    Phone,
-    Calendar,
-    UserPlus,
     CheckCheck,
     Maximize2,
     Minimize2,
 } from "@/components/icons";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import { RichTextEditor } from "./RichTextEditor";
 import { MessageContent } from "./MessageContent";
 import { MessageAttachments } from "./MessageAttachments";
@@ -68,6 +66,8 @@ export function ThreadView({
     const [isSending, setIsSending] = useState(false);
     const [showMenu, setShowMenu] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    const menuButtonRef = useRef<HTMLButtonElement>(null);
     const typingDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const typingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,8 +113,29 @@ export function ThreadView({
     }, [thread.id, onTyping]);
 
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        messagesEndRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
     }, [thread.messages]);
+
+    // The actions menu closes on a click outside or Escape (focus back on its button).
+    useEffect(() => {
+        if (!showMenu) return;
+        const onDown = (e: MouseEvent) => {
+            if (!menuRef.current?.contains(e.target as Node) && !menuButtonRef.current?.contains(e.target as Node)) setShowMenu(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            setShowMenu(false);
+            menuButtonRef.current?.focus();
+        };
+        document.addEventListener("mousedown", onDown);
+        document.addEventListener("keydown", onKey);
+        menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+        return () => {
+            document.removeEventListener("mousedown", onDown);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [showMenu]);
 
     const handleSend = async () => {
         const trimmed = messageContent.trim();
@@ -149,8 +170,9 @@ export function ThreadView({
         return thread.subject;
     };
 
-    const isDirectMessage = thread.channelType === "DIRECT";
     const threadTitle = getThreadTitle();
+    const hasStatusActions = thread.status === "OPEN" || thread.status === "RESOLVED";
+    const ICON_BUTTON = cn("rounded-control p-2 transition-colors active:scale-[0.96]", FOCUS_RING);
 
     return (
         <div className="flex flex-col h-full bg-white dark:bg-[#151c2a]">
@@ -163,9 +185,12 @@ export function ThreadView({
                         <div className="flex items-center gap-2">
                             <h3 className="font-semibold text-slate-900 dark:text-white truncate text-sm">{threadTitle}</h3>
                             {isRecipientOnline && (
-                                <span className="relative flex h-2 w-2 items-center justify-center shrink-0" title="En ligne">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                <span className="flex items-center gap-1.5 shrink-0 text-[12px] text-success-ink">
+                                    <span className="relative flex h-2 w-2 items-center justify-center" aria-hidden>
+                                        <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
+                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
+                                    </span>
+                                    En ligne
                                 </span>
                             )}
                         </div>
@@ -175,72 +200,61 @@ export function ThreadView({
                 <div className="flex items-center gap-0.5 shrink-0">
                     {onFocusModeChange && (
                         <button
+                            type="button"
                             onClick={() => onFocusModeChange(!focusMode)}
-                            className={cn(
-                                "p-2 rounded-lg transition-colors",
-                                focusMode
-                                    ? "text-primary-600 bg-primary-500/10"
-                                    : "text-slate-500 hover:text-primary-600 hover:bg-primary-500/5"
-                            )}
-                            title={focusMode ? "Quitter le mode focus" : "Mode focus (plein écran chat)"}
+                            aria-pressed={!!focusMode}
+                            aria-label={focusMode ? "Quitter le plein écran" : "Afficher la discussion en plein écran"}
+                            className={cn(ICON_BUTTON, focusMode ? "text-primary-700 bg-primary-50" : "text-ink-3 hover:text-ink hover:bg-surface-3")}
                         >
-                            {focusMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                            {focusMode ? <Minimize2 className="w-4 h-4" absoluteStrokeWidth aria-hidden /> : <Maximize2 className="w-4 h-4" absoluteStrokeWidth aria-hidden />}
                         </button>
                     )}
-                    <button className="p-2 text-slate-500 hover:text-primary-600 hover:bg-primary-500/5 rounded-lg transition-colors">
-                        <Phone className="w-4 h-4" />
-                    </button>
-                    <div className="relative">
-                        <button
-                            onClick={() => setShowMenu(!showMenu)}
-                            className={cn(
-                                "p-2 rounded-lg transition-colors",
-                                showMenu
-                                    ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                                    : "text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                            )}
-                        >
-                            <MoreVertical className="w-4 h-4" />
-                        </button>
-                        {showMenu && (
-                            <>
-                                <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-                                <div className="absolute right-0 top-full mt-1 w-52 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 py-2 z-20">
-                                    <button className="w-full flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700">
-                                        <Calendar className="w-4 h-4 text-slate-400" />
-                                        <span>Planifier un RDV</span>
-                                    </button>
-                                    <button className="w-full flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700">
-                                        <UserPlus className="w-4 h-4 text-slate-400" />
-                                        <span>Assigner</span>
-                                    </button>
-                                    {(thread.status === "OPEN" || thread.status === "RESOLVED") && (
-                                        <>
-                                            <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
-                                            {thread.status === "OPEN" && (
-                                                <button
-                                                    onClick={() => { onStatusChange("RESOLVED"); setShowMenu(false); }}
-                                                    className="w-full flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
-                                                >
-                                                    <CheckCircle className="w-4 h-4 text-emerald-500" />
-                                                    <span>Marquer comme résolu</span>
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => { onStatusChange("ARCHIVED"); setShowMenu(false); }}
-                                                className="w-full flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
-                                            >
-                                                <Archive className="w-4 h-4 text-slate-400" />
-                                                <span>Archiver</span>
-                                            </button>
-                                        </>
+                    {hasStatusActions && (
+                        <div className="relative">
+                            <button
+                                ref={menuButtonRef}
+                                type="button"
+                                onClick={() => setShowMenu(!showMenu)}
+                                aria-label="Actions de la discussion"
+                                aria-haspopup="menu"
+                                aria-expanded={showMenu}
+                                className={cn(ICON_BUTTON, showMenu ? "bg-surface-3 text-ink" : "text-ink-3 hover:text-ink hover:bg-surface-3")}
+                            >
+                                <MoreVertical className="w-4 h-4" absoluteStrokeWidth aria-hidden />
+                            </button>
+                            {showMenu && (
+                                <div
+                                    ref={menuRef}
+                                    role="menu"
+                                    aria-label="Actions de la discussion"
+                                    className="absolute right-0 top-full mt-1 w-56 rounded-panel border border-transparent bg-surface py-1.5 shadow-overlay z-20"
+                                >
+                                    {thread.status === "OPEN" && (
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => { onStatusChange("RESOLVED"); setShowMenu(false); }}
+                                            className={cn("w-full flex items-center gap-3 px-4 py-2 text-[14px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink", FOCUS_RING)}
+                                        >
+                                            <CheckCircle className="w-4 h-4 text-success" absoluteStrokeWidth aria-hidden />
+                                            <span>Marquer comme résolue</span>
+                                        </button>
                                     )}
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => { onStatusChange("ARCHIVED"); setShowMenu(false); }}
+                                        className={cn("w-full flex items-center gap-3 px-4 py-2 text-[14px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink", FOCUS_RING)}
+                                    >
+                                        <Archive className="w-4 h-4 text-ink-3" absoluteStrokeWidth aria-hidden />
+                                        <span>Archiver</span>
+                                    </button>
                                 </div>
-                            </>
-                        )}
-                    </div>
-                    <button onClick={onClose} className="p-2 text-slate-500 hover:text-slate-800 dark:hover:text-white rounded-lg transition-colors">
-                        <X className="w-4 h-4" />
+                            )}
+                        </div>
+                    )}
+                    <button type="button" onClick={onClose} aria-label="Fermer la discussion" className={cn(ICON_BUTTON, "text-ink-3 hover:text-ink hover:bg-surface-3")}>
+                        <X className="w-4 h-4" absoluteStrokeWidth aria-hidden />
                     </button>
                 </div>
             </header>
@@ -308,7 +322,7 @@ export function ThreadView({
                             </div>
                         )}
                         <MessageAttachments files={files} onChange={setFiles} disabled={isSending} />
-                        <div className="relative bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-sm focus-within:ring-2 focus-within:ring-primary-500/20 focus-within:border-primary-500 transition-all">
+                        <div className="relative bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-sm focus-within:ring-2 focus-within:ring-primary-500/20 focus-within:border-primary-500 transition-[box-shadow,border-color]">
                             <RichTextEditor
                                 value={messageContent}
                                 onChange={(v, ids) => {
@@ -325,7 +339,7 @@ export function ThreadView({
                                 maxRows={6}
                             />
                             <div className="flex justify-between items-center px-3 pb-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
-                                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                                <div className="flex items-center gap-2 text-[12px] text-ink-3">
                                     <span>Visible par : Tous les participants</span>
                                 </div>
                                 <div className="flex gap-2">
@@ -392,7 +406,7 @@ function MessageBubble({
     return (
         <div className={cn("flex gap-2.5 group", sameAuthor && "mt-0.5", isOwn ? "flex-row-reverse" : "flex-row")}>
             {showAvatar ? (
-                <div className={cn("size-7 rounded-full flex items-center justify-center text-[10px] font-semibold flex-shrink-0 mt-0.5", isOwn ? "bg-primary-600 text-white" : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300")}>
+                <div aria-hidden className={cn("size-7 rounded-full flex items-center justify-center text-[12px] font-semibold flex-shrink-0 mt-0.5", isOwn ? "bg-primary-600 text-white" : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300")}>
                     {message.author.initials}
                 </div>
             ) : <div className="size-7 flex-shrink-0 w-[26px]" />}
@@ -401,7 +415,7 @@ function MessageBubble({
                 {showAvatar && (
                     <div className={cn("flex items-baseline gap-1.5 px-0.5", isOwn && "flex-row-reverse")}>
                         <span className="text-xs font-semibold text-slate-900 dark:text-white">{isOwn ? "Vous" : message.author.name}</span>
-                        <span className="text-[11px] text-slate-400 flex items-center gap-0.5">
+                        <span className="text-[12px] text-ink-3 flex items-center gap-0.5">
                             {format(new Date(message.createdAt), "HH:mm", { locale: fr })}
                             {(message as { isOptimistic?: boolean }).isOptimistic && (
                                 <span className="flex items-center gap-0.5 text-primary-500"><Loader2 className="w-2.5 h-2.5 animate-spin" /> Envoi…</span>
@@ -411,7 +425,7 @@ function MessageBubble({
                 )}
                 <div className={cn("px-3 py-2 text-sm leading-snug shadow-sm", (message as { isOptimistic?: boolean }).isOptimistic && "opacity-90", isOwn ? "bg-primary-500 text-white rounded-xl rounded-tr-sm" : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl rounded-tl-sm")}>
                     <MessageContent content={message.content} isOwn={isOwn} className={isOwn ? "text-white" : ""} />
-                    {message.isEdited && <span className={cn("text-[10px] ml-2", isOwn ? "text-primary-200" : "text-slate-400")}>(modifié)</span>}
+                    {message.isEdited && <span className={cn("text-[12px] ml-2", isOwn ? "text-primary-100" : "text-ink-3")}>(modifié)</span>}
                 </div>
                 {hasReadReceipt && (
                     <span className="text-xs font-medium text-slate-400 flex items-center gap-1">Lu <CheckCheck className="w-3.5 h-3.5" /></span>

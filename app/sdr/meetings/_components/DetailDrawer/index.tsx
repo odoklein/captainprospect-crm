@@ -1,12 +1,14 @@
-import { Check, FileText, History, Loader2, MessageSquare, Save, X } from "@/components/icons";
+import { useId } from "react";
+import { FileText, History, Save } from "@/components/icons";
 import { Button, Drawer } from "@/components/ui";
+import { FOCUS_RING } from "@/components/ui/recipes";
+import { cn } from "@/lib/utils";
 import { formatScheduledDate, getAvatarColor, getInitials, getRdvStatus } from "../../_lib/formatters";
 import { StatusBadge } from "../StatusBadge";
 import { MeetingFeedbackPanel } from "../MeetingFeedbackPanel";
-import { DetailTab } from "./DetailTab";
-import { NoteTab } from "./NoteTab";
+import { DetailTab, MEETING_CATEGORY_LABELS, MEETING_TYPE_LABELS } from "./DetailTab";
 import { HistoryTab } from "./HistoryTab";
-import type { Meeting } from "../../_types";
+import type { DetailDrawerTab, Meeting } from "../../_types";
 import type { SdrDetailDrawerState } from "../../_hooks/useSdrDetailDrawer";
 
 interface DetailDrawerProps {
@@ -14,124 +16,133 @@ interface DetailDrawerProps {
     drawer: SdrDetailDrawerState;
     isSaving: boolean;
     isCancelling: boolean;
+    /** Closes the fiche; the shell asks first when edits are not saved. */
     onClose: () => void;
     onSave: () => void;
     onOpenReschedule: (meeting: Meeting) => void;
     onOpenCancel: (meeting: Meeting) => void;
+    onOpenDelete: (meeting: Meeting) => void;
 }
 
-export function DetailDrawer({ meeting, drawer, isSaving, isCancelling, onClose, onSave, onOpenReschedule, onOpenCancel }: DetailDrawerProps) {
-    const { editNote, setEditNote, setEditResult, editMeetingType, editMeetingCategory, savingError, detailDrawerTab, setDetailDrawerTab } = drawer;
+const TABS: { key: DetailDrawerTab; label: string; Icon: typeof FileText }[] = [
+    { key: "detail", label: "Détail", Icon: FileText },
+    { key: "history", label: "Historique", Icon: History },
+];
+
+export function DetailDrawer({ meeting, drawer, isSaving, isCancelling, onClose, onSave, onOpenReschedule, onOpenCancel, onOpenDelete }: DetailDrawerProps) {
+    const { editMeetingType, editMeetingCategory, savingError, detailDrawerTab, setDetailDrawerTab, isDirty } = drawer;
+    const tabsId = useId();
+    const name = [meeting.contact.firstName, meeting.contact.lastName].filter(Boolean).join(" ") || "Société (sans contact)";
+
+    const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        const next = TABS[(index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+        setDetailDrawerTab(next.key);
+        document.getElementById(`${tabsId}-tab-${next.key}`)?.focus();
+    };
 
     return (
         <Drawer
             isOpen
             onClose={onClose}
-            title="Fiche du rendez-vous"
+            title="Fiche du RDV"
             description={formatScheduledDate(meeting)}
             size="xl"
             footer={
-                <div className="flex items-center justify-between gap-4 w-full">
+                <div className="flex w-full flex-wrap items-center justify-between gap-3">
                     <Button variant="ghost" onClick={onClose}>
-                        Annuler
+                        Fermer
                     </Button>
-                    {savingError && (
-                        <p className="text-sm text-red-600 bg-red-50 px-4 py-2 rounded-lg flex-1">{savingError}</p>
-                    )}
-                    <Button onClick={onSave} disabled={isSaving} className="gap-2 ml-auto">
-                        {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    {savingError ? (
+                        <p role="alert" className="flex-1 rounded-control bg-danger-soft px-4 py-2 text-[13px] text-danger-ink">
+                            {savingError}
+                        </p>
+                    ) : isDirty ? (
+                        <p className="flex-1 text-right text-[13px] text-ink-3" aria-live="polite">
+                            Modifications non enregistrées
+                        </p>
+                    ) : null}
+                    <Button onClick={onSave} isLoading={isSaving} disabled={isSaving} className="gap-2">
+                        <Save className="size-4" absoluteStrokeWidth aria-hidden />
                         Enregistrer
                     </Button>
                 </div>
             }
         >
             <div className="space-y-5">
-                {/* Header summary block, aligned with the manager /rdv panel */}
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <div
-                                className="w-11 h-11 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"
-                                style={{ backgroundColor: getAvatarColor(meeting) }}
-                            >
-                                {getInitials(meeting)}
-                            </div>
-                            <div>
-                                <p className="font-semibold text-slate-900">
-                                    {meeting.contact.firstName} {meeting.contact.lastName}
-                                </p>
-                                <p className="text-xs text-slate-500">
-                                    {meeting.contact.title || "—"} · {meeting.contact.company.name}
-                                </p>
-                            </div>
+                <div className="rounded-panel border border-transparent bg-surface p-4 shadow-edge">
+                    <div className="flex items-center gap-3">
+                        <div
+                            className="flex size-11 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold text-white"
+                            style={{ backgroundColor: getAvatarColor(meeting) }}
+                            aria-hidden
+                        >
+                            {getInitials(meeting)}
                         </div>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                className="rdv-btn"
-                                style={{ fontSize: 12, padding: "6px 10px", background: "var(--greenLight)", color: "var(--green)", border: "1px solid rgba(5,150,105,0.2)" }}
-                                onClick={() => setEditResult("MEETING_BOOKED")}
-                            >
-                                <Check size={13} /> Confirmer
-                            </button>
-                            <button
-                                type="button"
-                                className="rdv-btn"
-                                style={{ fontSize: 12, padding: "6px 10px", background: "var(--redLight)", color: "var(--red)", border: "1px solid rgba(220,38,38,0.2)" }}
-                                onClick={() => onOpenCancel(meeting)}
-                            >
-                                <X size={13} /> Annuler
-                            </button>
+                        <div className="min-w-0">
+                            <p className="truncate font-semibold text-ink" title={name}>{name}</p>
+                            <p className="truncate text-[12px] text-ink-3">
+                                {[meeting.contact.title, meeting.contact.company.name].filter(Boolean).join(", ")}
+                            </p>
                         </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                         <StatusBadge status={getRdvStatus(meeting)} />
-                        <span className="rdv-pill" style={{ background: "var(--surface2)", color: "var(--ink2)", padding: "4px 12px" }}>
-                            {editMeetingType || meeting.meetingType || "Type non défini"}
+                        <span className="rounded-full bg-surface-2 px-3 py-0.5 text-[12px] text-ink-2">
+                            {editMeetingType ? MEETING_TYPE_LABELS[editMeetingType] : "Type non renseigné"}
                         </span>
-                        <span className="rdv-pill" style={{ background: "var(--surface2)", color: "var(--ink2)", padding: "4px 12px" }}>
-                            {editMeetingCategory || meeting.meetingCategory || "Catégorie non définie"}
+                        <span className="rounded-full bg-surface-2 px-3 py-0.5 text-[12px] text-ink-2">
+                            {editMeetingCategory ? MEETING_CATEGORY_LABELS[editMeetingCategory] : "Catégorie non renseignée"}
                         </span>
                     </div>
                 </div>
 
                 {/* The client's verdict and, above all, its comment: at the top of the
                     fiche, before the tabs, so it is read without hunting for it. */}
-                {meeting.meetingFeedback && (
-                    <MeetingFeedbackPanel feedback={meeting.meetingFeedback} />
-                )}
+                {meeting.meetingFeedback && <MeetingFeedbackPanel feedback={meeting.meetingFeedback} />}
 
-                {/* Tabs, matching the manager drawer's own tab bar visual language */}
-                <div style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--border)" }}>
-                    {[
-                        { key: "detail" as const, label: "Détail", Icon: FileText },
-                        { key: "note" as const, label: "Note interne", Icon: MessageSquare },
-                        { key: "history" as const, label: "Historique", Icon: History },
-                    ].map(({ key, label, Icon }) => (
-                        <button
-                            key={key}
-                            className={`rdv-tab ${detailDrawerTab === key ? "active" : ""}`}
-                            onClick={() => setDetailDrawerTab(key)}
-                        >
-                            <Icon size={13} style={{ display: "inline", marginRight: 5, verticalAlign: -2 }} />
-                            {label}
-                        </button>
-                    ))}
+                <div role="tablist" aria-label="Sections de la fiche" className="flex gap-1 border-b border-line">
+                    {TABS.map(({ key, label, Icon }, index) => {
+                        const active = detailDrawerTab === key;
+                        return (
+                            <button
+                                key={key}
+                                id={`${tabsId}-tab-${key}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                aria-controls={`${tabsId}-panel-${key}`}
+                                tabIndex={active ? 0 : -1}
+                                onClick={() => setDetailDrawerTab(key)}
+                                onKeyDown={(e) => onTabKeyDown(e, index)}
+                                className={cn(
+                                    "-mb-px inline-flex items-center gap-1.5 rounded-t-control border-b-2 px-3 py-2 text-[13px] font-medium transition-colors duration-150",
+                                    active ? "border-primary text-ink" : "border-transparent text-ink-3 hover:bg-surface-2 hover:text-ink",
+                                    FOCUS_RING,
+                                )}
+                            >
+                                <Icon className="size-3.5" absoluteStrokeWidth aria-hidden />
+                                {label}
+                            </button>
+                        );
+                    })}
                 </div>
 
-                {detailDrawerTab === "detail" && (
-                    <DetailTab
-                        meeting={meeting}
-                        drawer={drawer}
-                        isCancelling={isCancelling}
-                        onOpenReschedule={onOpenReschedule}
-                        onOpenCancel={onOpenCancel}
-                    />
-                )}
-
-                {detailDrawerTab === "note" && <NoteTab note={editNote} onChange={setEditNote} />}
-
-                {detailDrawerTab === "history" && <HistoryTab meeting={meeting} />}
+                <div role="tabpanel" id={`${tabsId}-panel-${detailDrawerTab}`} aria-labelledby={`${tabsId}-tab-${detailDrawerTab}`}>
+                    {detailDrawerTab === "detail" ? (
+                        <DetailTab
+                            meeting={meeting}
+                            drawer={drawer}
+                            isCancelling={isCancelling}
+                            onOpenReschedule={onOpenReschedule}
+                            onOpenCancel={onOpenCancel}
+                            onOpenDelete={onOpenDelete}
+                        />
+                    ) : (
+                        <HistoryTab meeting={meeting} />
+                    )}
+                </div>
             </div>
         </Drawer>
     );

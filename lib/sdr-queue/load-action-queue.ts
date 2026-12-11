@@ -101,7 +101,10 @@ export async function loadActionQueue(params: ActionQueueParams) {
         ? `AND m.id IN (${sdrTodayMissionIds.map((id) => `'${id.replace(/'/g, "''")}'`).join(",")})`
         : "";
 
-    const shouldBypassAssignmentGate = Boolean(missionId);
+    // A chosen mission skips the SDRAssignment join only for SDRs, already held to
+    // their planning above. A business developer stays on missions assigned to them
+    // even when the request names another one.
+    const shouldBypassAssignmentGate = Boolean(missionId) && isSdr;
 
     // Anti-doublon (lib/ownership): a company owned by another SDR, being worked
     // by someone else right now, or HS / refus définitif in its mission is not in

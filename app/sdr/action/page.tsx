@@ -34,7 +34,7 @@ import {
 } from "@/components/icons";
 import { isCallActive, useIslandExtra, useSoftphone, type IslandAction } from "@/components/telephony/softphone-context";
 import { useCallQualified } from "@/components/telephony/PostCallSuggestion";
-import { Badge, Button, EmptyState, DataTable, useToast, TableSkeleton, Modal } from "@/components/ui";
+import { Badge, Button, ConfirmModal, EmptyState, DataTable, LoadError, useToast, TableSkeleton, Modal } from "@/components/ui";
 import type { Column } from "@/components/ui/DataTable";
 import dynamic from "next/dynamic";
 import { ScriptCompanionContent } from "@/components/sdr/ScriptCompanion";
@@ -50,7 +50,7 @@ import { AbsentsToTreatButton, ABSENTS_TO_TREAT_QUERY_KEY, type AbsentToTreat } 
 import { BriefBanner, BriefButton, BriefSheet, HEADER_CONTROL, useMissionBrief } from "@/components/sdr/MissionBrief";
 import { MyTasksButton } from "@/components/sdr/MyTasksButton";
 import { QuickAccess, QuickAccessBar } from "@/components/sdr/home/QuickAccess";
-import { MY_STATS_KEY, QUICK_ACCESS_KEY } from "@/components/sdr/home/data";
+import { CALLBACKS_DUE_KEY, MY_STATS_KEY, QUICK_ACCESS_KEY } from "@/components/sdr/home/data";
 import { EmptyStage, EndOfDayCard, MissionCard, QueueList, type RowHint, QueueResizer } from "@/components/sdr/cockpit/Cockpit";
 import { useSdrShell } from "@/components/layout/SdrShellContext";
 import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
@@ -75,6 +75,8 @@ import { matchesCallTarget } from "@/lib/telephony/client-state";
 import { contactedWarningContext } from "@/lib/sdr-queue/last-action";
 import { SDR_ACTION_QUEUES_KEY, sdrActionQueueKey, sdrClientBookingKey } from "@/lib/query-keys";
 import { BULK_ACTIONS_MAX } from "@/lib/actions/bulk-limit";
+import { noCallNote } from "@/lib/actions/no-call";
+import { singleKeyShortcutsOn, useSingleKeyShortcuts } from "@/lib/sdr/shortcuts";
 
 // ============================================
 // SDR calling page (« Appeler »): one list of the prospects to call, the
@@ -444,6 +446,13 @@ export default function SDRActionPage() {
         allowedMissionIds?: string[];
     } | null>(null);
     const [todayBlocksLoading, setTodayBlocksLoading] = useState(true);
+    // Missions, lists or today's plan did not load: never read that as « no mission ».
+    const [filtersError, setFiltersError] = useState(false);
+    const [filtersAttempt, setFiltersAttempt] = useState(0);
+    const retryFilters = useCallback(() => {
+        setTodayBlocksLoading(true);
+        setFiltersAttempt((n) => n + 1);
+    }, []);
     const [selectedMissionId, setSelectedMissionId] = useState<string | null>(null);
     const [selectedListId, setSelectedListIdState] = useState<string | null>(null);
     const setSelectedListId = useCallback((value: string | null | ((prev: string | null) => string | null)) => {
@@ -486,6 +495,7 @@ export default function SDRActionPage() {
     const {
         data: queueData,
         isLoading: queueInitialLoading,
+        isFetching: queueFetching,
         error: queueFetchError,
     } = useQuery({
         queryKey: queueQueryKey,
@@ -510,10 +520,10 @@ export default function SDRActionPage() {
     });
     const queueItems = useMemo(() => queueData?.items ?? [], [queueData]);
     const queuePaused = queueData?.paused ?? null;
-    const queueFetchErrorMsg = queueFetchError ? (queueFetchError as Error).message : null;
     // Table view multi-select for bulk delete (disqualify)
     const [tableSelectedIds, setTableSelectedIds] = useState<Set<string>>(new Set());
     const [isBulkDisqualifying, setIsBulkDisqualifying] = useState(false);
+    const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
 
     // Table view filters (client-side on current queue) — contacts only by default
     const [tableFilters, setTableFilters] = useState<QueueFilters>(DEFAULT_QUEUE_FILTERS);
@@ -540,7 +550,7 @@ export default function SDRActionPage() {
             delete document.documentElement.dataset.sdrCockpit;
         };
     }, [layout]);
-    const { pace } = useSdrPace();
+    const { pace, loading: paceLoading } = useSdrPace();
     const { report: shellReport } = useSdrShell();
     const missionBrief = useMissionBrief(selectedMissionId);
     const openBrief = () => {
@@ -585,6 +595,10 @@ export default function SDRActionPage() {
                 const todayJson = await todayRes.json();
                 if (signal.aborted) return;
 
+                // One of the three failed: say so (with a retry) instead of « Aucune mission active ».
+                const failed = !missionsJson.success || !listsJson.success || !todayJson.success;
+                setFiltersError(failed);
+                if (failed) showError("Missions et listes non chargées", "Vérifiez votre connexion, puis réessayez depuis l'écran d'appel.");
                 if (todayJson.success) {
                     setTodayBlocksData(todayJson.data);
                 }
@@ -621,18 +635,21 @@ export default function SDRActionPage() {
             } catch (err) {
                 if ((err as Error).name === "AbortError") return;
                 console.error("Failed to load filters:", err);
-                showError("Impossible de charger les missions et listes");
+                showError("Missions et listes non chargées", "Vérifiez votre connexion, puis réessayez depuis l'écran d'appel.");
+                setFiltersError(true);
                 setTodayBlocksLoading(false);
             }
         };
         loadFilters();
         return () => controller.abort();
-    }, [showError]);
+    }, [showError, filtersAttempt, setSelectedListId]);
 
     useEffect(() => {
         // Until missions and today's plan have loaded there is nothing to check the
         // choice against (the early start above relies on this).
         if (todayBlocksLoading) return;
+        // Nothing reliable to check against: keep the mission and list in use (the queue may still load).
+        if (filtersError) return;
         const allowedMissionIds = todayBlocksData ? selectableMissionIdsOf(todayBlocksData) : null;
 
         const availableMissions = allowedMissionIds
@@ -650,7 +667,7 @@ export default function SDRActionPage() {
         setSelectedMissionId(nextMissionId);
         const firstList = lists.find((l) => l.mission.id === nextMissionId);
         setSelectedListId(firstList?.id ?? null);
-    }, [todayBlocksLoading, selectedMissionId, missions, todayBlocksData, lists, setSelectedListId]);
+    }, [todayBlocksLoading, filtersError, selectedMissionId, missions, todayBlocksData, lists, setSelectedListId]);
 
     const statusLabels = ACTION_RESULT_LABELS;
 
@@ -699,6 +716,8 @@ export default function SDRActionPage() {
     const guide = useAppelerGuide(session?.user?.id);
     if (softCall && !guide.state.called) guide.mark("called");
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    // Single-key hints are hidden while those shortcuts are off (Paramètres > Raccourcis clavier).
+    const keysOn = useSingleKeyShortcuts();
     const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
     useQuestionMarkKey(openShortcuts, true);
     const placeCall = useCallback((phone: string, context?: Pick<PhoneAttemptContext, "contactId" | "companyId" | "targetName" | "companyName">) => {
@@ -824,28 +843,30 @@ export default function SDRActionPage() {
     // Why is the table empty? (so SDR/BD see a clear reason instead of a generic empty message)
     // `switchToType`: the other tab (Contacts / Sociétés) has rows — the empty state offers to open it.
     const emptyTableReason = useMemo((): { title: string; description: string; icon: typeof AlertCircle; switchToType?: { type: "contact" | "company"; count: number } } => {
-        if (missions.length === 0) {
+        // Missions, lists or today's plan failed to load: the four checks below would read
+        // that as « no mission » or « no list », so they are skipped (the screens show LoadError).
+        if (!filtersError && missions.length === 0) {
             return {
                 icon: AlertCircle,
                 title: "Aucune mission active",
                 description: "Vous n'êtes affecté à aucune mission en cours. Demandez à votre manager de vous en attribuer une.",
             };
         }
-        if (selectableMissions.length === 0) {
+        if (!filtersError && selectableMissions.length === 0) {
             return {
                 icon: AlertCircle,
                 title: "Aucune mission planifiée aujourd'hui",
                 description: "Vous ne pouvez travailler que sur les missions de votre planning du jour. Demandez à votre manager de vous ajouter un créneau.",
             };
         }
-        if (!selectedMissionId) {
+        if (!filtersError && !selectedMissionId) {
             return {
                 icon: AlertCircle,
                 title: "Sélectionnez une mission",
                 description: "Choisissez une mission en haut de la page pour voir les prospects à appeler.",
             };
         }
-        if (filteredLists.length === 0) {
+        if (!filtersError && filteredLists.length === 0) {
             return {
                 icon: AlertCircle,
                 title: "Cette mission n'a pas de listes",
@@ -890,6 +911,13 @@ export default function SDRActionPage() {
                 description: `Rien n'a disparu : toutes les lignes restantes ont déjà été appelées dans les dernières 24 h. ${parts.join(" ")} Les résultats finaux (RDV pris, refus, faux numéro…) ne reviennent pas. Actualisez la page pour voir les lignes revenues.`,
             };
         }
+        if (filtersError && queueItems.length === 0) {
+            return {
+                icon: RefreshCw,
+                title: "Missions et listes non chargées",
+                description: "Vérifiez votre connexion, puis réessayez. Si cela continue, prévenez votre manager.",
+            };
+        }
         if (queueItems.length === 0) {
             return {
                 icon: AlertCircle,
@@ -902,7 +930,7 @@ export default function SDRActionPage() {
             title: "Aucun contact affiché",
             description: "Aucun contact ne correspond aux critères actuels. Réinitialisez les filtres ou la recherche.",
         };
-    }, [missions.length, selectableMissions.length, selectedMissionId, filteredLists.length, tableFilters, hasTableFiltersActive, queueItems, filteredQueueItems.length, queuePaused]);
+    }, [filtersError, missions.length, selectableMissions.length, selectedMissionId, filteredLists.length, tableFilters, hasTableFiltersActive, queueItems, filteredQueueItems.length, queuePaused]);
 
     // A full phone number that matches nothing in the queue: ask the CRM whether the
     // prospect exists elsewhere (other mission, excluded, off-planning) and say so.
@@ -988,10 +1016,10 @@ export default function SDRActionPage() {
                 }
                 refreshQueue();
             } else {
-                showError("Erreur de synchronisation", json.error ?? "Impossible de contacter Allo.");
+                showError("Appels Allo non récupérés", json.error ?? "Allo n'a pas répondu. Réessayez dans quelques minutes.");
             }
         } catch {
-            showError("Erreur réseau", "La synchronisation a échoué.");
+            showError("Appels Allo non récupérés", "Vérifiez votre connexion, puis réessayez.");
         } finally {
             setIsSyncingCalls(false);
         }
@@ -1264,6 +1292,7 @@ export default function SDRActionPage() {
     useCallQualified((q) => {
         setActionsCompleted((c) => c + 1);
         refreshQueue();
+        void queryClient.invalidateQueries({ queryKey: CALLBACKS_DUE_KEY });
         if (!unifiedDrawerOpen || q.companyId !== unifiedDrawerCompanyId) return;
         if (autoMode) openAutoRow(autoRowKey);
         else closeUnifiedDrawer();
@@ -1297,9 +1326,11 @@ export default function SDRActionPage() {
     );
 
 
+    // Confirmed in a ConfirmModal (bulkConfirmOpen). Recorded without a call: no call
+    // count, no daily goal (lib/actions/no-call).
     const handleBulkDisqualify = async () => {
+        setBulkConfirmOpen(false);
         if (tableSelectedIds.size === 0) return;
-        if (!confirm(`Marquer ${tableSelectedIds.size} élément(s) « Hors cible » ?`)) return;
 
         const keysToRemove = new Set(tableSelectedIds);
         const rowsToProcess = filteredQueueItems.filter((r) => keysToRemove.has(queueRowKey(r)));
@@ -1326,7 +1357,7 @@ export default function SDRActionPage() {
                             campaignId: row.campaignId,
                             channel: row.channel,
                             result: "HORS_CIBLE" as const,
-                            note: "Hors cible",
+                            note: noCallNote("hors cible (sélection multiple)"),
                         })),
                     }),
                 });
@@ -1340,15 +1371,21 @@ export default function SDRActionPage() {
         setActionsCompleted((c) => c + rowsToProcess.length - failCount);
         refreshQueue();
 
+        const done = rowsToProcess.length - failCount;
         if (failCount > 0) {
-            showError("Erreur", `${failCount} élément(s) n'ont pas pu être traités.`);
+            showError(
+                "Classement « Hors cible » incomplet",
+                `${failCount} prospect${failCount > 1 ? "s n'ont" : " n'a"} pas pu être classé${failCount > 1 ? "s" : ""} : ${failCount > 1 ? "ils sont revenus" : "il est revenu"} dans la liste. Réessayez, et prévenez votre manager si cela continue.`,
+            );
         } else {
-            success(`${rowsToProcess.length} élément(s) marqué(s) « Hors cible ».`);
+            success(`${done} prospect${done > 1 ? "s" : ""} marqué${done > 1 ? "s" : ""} « Hors cible »`);
         }
     };
+    const bulkCount = tableSelectedIds.size;
+    const bulkPlural = bulkCount > 1 ? "s" : "";
 
     // Any overlay open? Table keyboard navigation must not fire underneath.
-    const overlayOpen = showStatsModal || unifiedDrawerOpen || briefOpen || !!alreadyContactedModalInfo;
+    const overlayOpen = showStatsModal || unifiedDrawerOpen || briefOpen || bulkConfirmOpen || !!alreadyContactedModalInfo;
 
     // With the pane open, the number and the call button live in the pane:
     // the list keeps who, what happened last and what is due.
@@ -1517,6 +1554,8 @@ export default function SDRActionPage() {
         if (layout !== "cockpit") return;
         const onKey = (e: KeyboardEvent) => {
             if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+            // Single keys turned off in Paramètres > Raccourcis clavier (WCAG 2.1.4).
+            if (!singleKeyShortcutsOn()) return;
             const el = e.target as HTMLElement | null;
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
             if (document.querySelector('[aria-modal="true"]')) return;
@@ -1586,14 +1625,14 @@ export default function SDRActionPage() {
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={openShortcuts}>
                     <Keyboard /> Raccourcis clavier
-                    <span className="ml-auto pl-3 text-xs text-ink-4">?</span>
+                    {keysOn && <span className="ml-auto pl-3 text-xs text-ink-3">?</span>}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={isSyncingCalls} onSelect={() => void handleSyncCalls()}>
                     <PhoneCall />
                     <span className="min-w-0 flex-1">
                         Récupérer les appels Allo
-                        <span className="block text-xs text-ink-4">
+                        <span className="block text-xs text-ink-3">
                             {syncResult ? `${syncResult.enriched} mis à jour sur ${syncResult.total}` : "Résumés et transcriptions des dernières 24 h"}
                         </span>
                     </span>
@@ -1634,13 +1673,22 @@ export default function SDRActionPage() {
                     onActionRecorded={() => {
                         guide.mark("saved");
                         const rowKey = unifiedDrawerContactId ?? unifiedDrawerCompanyId ?? "";
-                        if (rowKey) setActionsCompleted((c) => c + 1);
+                        if (rowKey) {
+                            setActionsCompleted((c) => c + 1);
+                            // The saved prospect leaves the list at once; the reload below runs in the
+                            // background and puts it back if the server still lists it.
+                            void queryClient.cancelQueries({ queryKey: queueQueryKey });
+                            queryClient.setQueryData<typeof queueData>(queueQueryKey, (prev) =>
+                                prev ? { ...prev, items: prev.items.filter((r) => queueRowKey(r) !== rowKey) } : prev);
+                        }
                         // Mode auto: the result is saved, next row (computed before the queue refreshes).
                         if (autoMode && !autoCallActive) openAutoRow(autoRowKey);
                         refreshQueue();
                         // Cockpit: the cards are off screen while a prospect is open, so they reload once, on return.
                         void queryClient.invalidateQueries({ queryKey: MY_STATS_KEY });
                         void queryClient.invalidateQueries({ queryKey: QUICK_ACCESS_KEY });
+                        // The rail's Agenda badge: a callback set or done changes it.
+                        void queryClient.invalidateQueries({ queryKey: CALLBACKS_DUE_KEY });
                     }}
                     onProspectAdded={refreshQueue}
                     onReopen={(companyId, contactId) => {
@@ -1713,8 +1761,34 @@ export default function SDRActionPage() {
             info={alreadyContactedModalInfo}
         />
         <AppelerShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        <ConfirmModal
+            isOpen={bulkConfirmOpen}
+            onClose={() => setBulkConfirmOpen(false)}
+            onConfirm={() => void handleBulkDisqualify()}
+            title={`Marquer ${bulkCount} prospect${bulkPlural} hors cible ?`}
+            message={`${bulkCount > 1 ? "Ils sortent" : "Il sort"} de la file et ne ${bulkCount > 1 ? "seront" : "sera"} plus ${bulkCount > 1 ? "proposés" : "proposé"} à l'appel. Ce classement est enregistré sans appel : il ne compte pas dans vos appels du jour.`}
+            confirmText={`Marquer ${bulkCount} prospect${bulkPlural} hors cible`}
+            variant="danger"
+            isLoading={isBulkDisqualifying}
+        />
         </>
     );
+
+    // A reload failed but the last rows are still there: say they may be out of date.
+    const staleQueueNotice = (className?: string) =>
+        queueFetchError && queueItems.length > 0 ? (
+            <div role="alert" className={cn("flex items-center justify-between gap-2 rounded-control bg-warning-soft px-3 py-2 text-[12px] text-warning-ink", className)}>
+                <span className="min-w-0">La file n&apos;a pas pu être actualisée : les lignes affichées peuvent dater.</span>
+                <button
+                    type="button"
+                    onClick={() => refreshQueue()}
+                    disabled={queueFetching}
+                    className="shrink-0 rounded-sm font-semibold underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
+                >
+                    Réessayer
+                </button>
+            </div>
+        ) : null;
 
     // ========== COCKPIT: queue on the left, the prospect at the centre ==========
     if (layout === "cockpit") {
@@ -1728,7 +1802,16 @@ export default function SDRActionPage() {
                       : "Dans le rythme"
                   : `En retard de ${pace.behindBy} appel${pace.behindBy > 1 ? "s" : ""}`
             : null;
-        const emptyQueue = (
+        // A failed load is never « nobody to call »: the queue, or the missions and lists behind it.
+        const queueLoadFailed = !!queueFetchError && queueItems.length === 0;
+        const filtersLoadFailed = filtersError && !queueData;
+        const loadErrorEl = (variant: "card" | "inline") =>
+            queueLoadFailed ? (
+                <LoadError variant={variant} what="la file d'appels" onRetry={refreshQueue} retrying={queueFetching} />
+            ) : filtersLoadFailed ? (
+                <LoadError variant={variant} what="vos missions et listes" onRetry={retryFilters} retrying={todayBlocksLoading} />
+            ) : null;
+        const emptyQueue = loadErrorEl("card") ?? (
             <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
                 <p className="text-[14px] font-semibold text-ink text-balance">{emptyTableReason.title}</p>
                 <p className="mx-auto mt-1 max-w-[48ch] text-[13px] text-ink-3 text-pretty">{emptyTableDescription}</p>
@@ -1754,10 +1837,19 @@ export default function SDRActionPage() {
                 <aside aria-label="File d'appels" className="relative flex w-[var(--cp-queue-w,340px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
                     <QueueResizer />
                     <div className="space-y-2 p-3">
-                        {shellReport?.due && !shellReport.submitted && <EndOfDayCard done={pace?.callsDone ?? actionsCompleted} onOpen={shellReport.open} />}
+                        {shellReport?.due && !shellReport.submitted && <EndOfDayCard done={pace?.callsDone ?? null} onOpen={shellReport.open} />}
                         <MissionCard
                             picker={
-                                selectableMissions.length > 0 ? (
+                                filtersError && selectableMissions.length === 0 ? (
+                                    <div className="flex items-center justify-between gap-2 px-1">
+                                        <p className="min-w-0 text-[13px] font-semibold text-danger-ink" role="alert">
+                                            Missions non chargées
+                                        </p>
+                                        <Button variant="secondary" size="sm" onClick={retryFilters} disabled={todayBlocksLoading}>
+                                            Réessayer
+                                        </Button>
+                                    </div>
+                                ) : selectableMissions.length > 0 ? (
                                     <ContextSelect
                                         label="Mission"
                                         value={selectedMissionId ?? ""}
@@ -1769,7 +1861,9 @@ export default function SDRActionPage() {
                                     <p className="px-1 text-[13px] font-semibold text-ink">Aucune mission aujourd&apos;hui</p>
                                 )
                             }
-                            done={pace?.callsDone ?? actionsCompleted}
+                            // Today's calls come from the pace API only: the session counter is « traités », elsewhere.
+                            done={pace?.callsDone ?? null}
+                            doneLoading={paceLoading}
                             goal={pace?.dayQuota ?? 0}
                             paceLine={paceLine}
                             paceTone={pace ? (pace.goalReached || pace.status === "ON_TRACK" ? "success" : pace.status === "LATE" ? "danger" : "warning") : "neutral"}
@@ -1799,6 +1893,7 @@ export default function SDRActionPage() {
                         channelLabels={CHANNEL_LABELS}
                     />
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2">
+                        {staleQueueNotice("mx-3 mb-2")}
                         <QueueList
                             rows={filteredQueueItems.map((r) => ({
                                 key: queueRowKey(r),
@@ -1813,7 +1908,11 @@ export default function SDRActionPage() {
                             }}
                             onIntent={prefetchRowByKey}
                             loading={queueInitialLoading || (todayBlocksLoading && !queueData)}
-                            empty={outOfQueueHits.length > 0 ? null : <div className="px-3 py-6 text-center text-[13px] text-ink-3">{emptyTableReason.title}</div>}
+                            empty={
+                                outOfQueueHits.length > 0
+                                    ? null
+                                    : loadErrorEl("inline") ?? <div className="px-3 py-6 text-center text-[13px] text-ink-3">{emptyTableReason.title}</div>
+                            }
                         />
                         {outOfQueueHits.length > 0 && (
                             <section aria-labelledby="hors-file-titre" className="pb-2">
@@ -1848,6 +1947,8 @@ export default function SDRActionPage() {
                 </aside>
 
                 <section aria-label="Prospect" className="relative min-w-0 flex-1">
+                    {/* The empty stage carries the visible h1 (« Bonjour »); with a prospect open the screen keeps one. */}
+                    {unifiedDrawerOpen && <h1 className="sr-only">Poste d&apos;appel</h1>}
                     {!unifiedDrawerOpen && (
                         <div className="flex h-full flex-col">
                             {missionBrief.unread && !briefBannerHidden && currentMission && (
@@ -1967,7 +2068,7 @@ export default function SDRActionPage() {
                         <Button
                             variant="danger"
                             size="sm"
-                            onClick={handleBulkDisqualify}
+                            onClick={() => setBulkConfirmOpen(true)}
                             disabled={isBulkDisqualifying}
                             className="gap-2"
                         >
@@ -1982,27 +2083,15 @@ export default function SDRActionPage() {
                 </div>
             )}
 
+            {staleQueueNotice()}
             {/* Data Table */}
             <div className="overflow-hidden rounded-xl border border-line bg-surface">
                 {queueInitialLoading || todayBlocksLoading ? (
                     <TableSkeleton columns={5} rows={12} />
-                ) : queueFetchError ? (
-                    <EmptyState
-                        icon={RefreshCw}
-                        title={queueFetchErrorMsg ?? "Erreur"}
-                        description="Vérifiez votre connexion et réessayez."
-                        action={
-                            <Button
-                                variant="secondary"
-                                onClick={() => refreshQueue()}
-                                className="gap-2"
-                            >
-                                <RefreshCw className="w-4 h-4" />
-                                Réessayer
-                            </Button>
-                        }
-                        className="rounded-2xl border-0"
-                    />
+                ) : queueFetchError && queueItems.length === 0 ? (
+                    <LoadError variant="inline" what="la file d'appels" onRetry={refreshQueue} retrying={queueFetching} />
+                ) : filtersError && !queueData ? (
+                    <LoadError variant="inline" what="vos missions et listes" onRetry={retryFilters} retrying={todayBlocksLoading} />
                 ) : filteredQueueItems.length === 0 ? (
                     <EmptyState
                         icon={emptyTableReason.icon}

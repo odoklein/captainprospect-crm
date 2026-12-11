@@ -47,6 +47,17 @@ export async function POST(req: NextRequest) {
         // If creating from existing project, build structure
         let templateStructure = structure;
         if (projectId && !structure) {
+            // Only from a project the caller can read: owner, member or manager.
+            const source = await prisma.project.findUnique({
+                where: { id: projectId },
+                select: { ownerId: true, members: { where: { userId: session.user.id }, select: { id: true } } },
+            });
+            if (!source) {
+                return NextResponse.json({ success: false, error: "Projet non trouvé" }, { status: 404 });
+            }
+            if (session.user.role !== "MANAGER" && source.ownerId !== session.user.id && source.members.length === 0) {
+                return NextResponse.json({ success: false, error: "Vous n'avez pas accès à ce projet" }, { status: 403 });
+            }
             const tasks = await prisma.task.findMany({
                 where: { projectId, parentTaskId: null },
                 include: {

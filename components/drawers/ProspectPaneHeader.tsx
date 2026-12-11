@@ -110,7 +110,7 @@ export function ProspectPaneHeader({
                                 onSaved={() => onSaved("contact")}
                                 onError={onError}
                             >
-                                <p className="truncate text-[16px] font-semibold leading-6 tracking-[-0.01em] text-ink">{displayName}</p>
+                                <p className="truncate text-[16px] font-semibold leading-6 tracking-[-0.01em] text-ink" title={displayName}>{displayName}</p>
                             </QuickRename>
                         ) : company ? (
                             <InlineField
@@ -121,12 +121,12 @@ export function ProspectPaneHeader({
                                 onSave={saveCompany("name", "Nom")}
                             />
                         ) : (
-                            <p className="truncate text-[16px] font-semibold leading-6 text-ink">{displayName}</p>
+                            <p className="truncate text-[16px] font-semibold leading-6 text-ink" title={displayName}>{displayName}</p>
                         )}
                     </div>
                     {status && <StatusBadge {...status} />}
                 </div>
-                {context && <p className="mt-0.5 truncate text-[12px] leading-4 text-ink-3">{context}</p>}
+                {context && <p className="mt-0.5 truncate text-[12px] leading-4 text-ink-3" title={context}>{context}</p>}
 
                 {(company || contact) && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Informations du prospect, modifiables">
@@ -203,6 +203,8 @@ export function ProspectPaneHeader({
 function StatusBadge({ label, when, fresh }: { label: string; when?: string | null; fresh: boolean }) {
     return (
         <span
+            // Cut short on a narrow pane: the full text stays one hover away.
+            title={when ? `${label}, ${when}` : label}
             className={cn(
                 "inline-flex h-6 max-w-[45%] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium",
                 fresh ? "bg-accent-soft text-accent-soft-ink" : "bg-surface-2 text-ink-2",

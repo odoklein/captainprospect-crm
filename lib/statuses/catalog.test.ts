@@ -5,9 +5,9 @@ import { outcomeOf } from "@/lib/manager-home/outcomes";
 import { statusFamily } from "@/lib/workspace/status-family";
 import { callStatus, CALL_STATUSES, canonicalStatus, codesOfStatus, foldStatusCounts, loggableCode, OTHER_RESULTS, RESULT_LABELS, STATUS_FILTER_OPTIONS } from "./catalog";
 
-test("twelve statuses, keys 1 to 9, 0, S for « Géré par le siège » and O for « Orienté », with distinct names", () => {
-    assert.deepEqual(CALL_STATUSES.map((s) => s.key), ["1", "2", "O", "3", "4", "5", "6", "7", "8", "9", "S", "0"]);
-    assert.equal(new Set(CALL_STATUSES.map((s) => s.label)).size, 12);
+test("thirteen statuses, keys 1 to 9, 0, M for « Mauvais interlocuteur », O for « Orienté », S for « Géré par le siège », with distinct names", () => {
+    assert.deepEqual(CALL_STATUSES.map((s) => s.key), ["1", "2", "M", "O", "3", "4", "5", "6", "7", "8", "9", "S", "0"]);
+    assert.equal(new Set(CALL_STATUSES.map((s) => s.label)).size, 13);
     assert.equal(new Set(STATUS_FILTER_OPTIONS.map((o) => o.label)).size, STATUS_FILTER_OPTIONS.length);
 });
 
@@ -25,11 +25,13 @@ test("an older code counts in the same family as the status that replaced it", (
     }
 });
 
-test("an older client's code is stored as the current one; the wrong person stays apart", () => {
+test("an older client's code is stored as the current one; « Barrage » and « Mauvais interlocuteur » stay apart", () => {
     assert.equal(loggableCode("RELANCE"), "CALLBACK_REQUESTED");
     assert.equal(loggableCode("NOT_INTERESTED"), "REFUS");
     assert.equal(loggableCode("BAD_CONTACT"), "BAD_CONTACT");
-    assert.equal(callStatus("BAD_CONTACT")?.code, "BARRAGE_STANDARD");
+    assert.equal(callStatus("BAD_CONTACT")?.label, "Mauvais interlocuteur");
+    assert.equal(loggableCode("MAUVAIS_INTERLOCUTEUR"), "BAD_CONTACT");
+    assert.equal(callStatus("BARRAGE_SECRETAIRE")?.code, "BARRAGE_STANDARD");
     assert.equal(loggableCode("MEETING_CANCELLED"), null);
     assert.equal(loggableCode("N_IMPORTE_QUOI"), null);
 });

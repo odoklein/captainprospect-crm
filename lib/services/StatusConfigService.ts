@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { ActionPriorityLabel, ExclusionTarget } from "@prisma/client";
-import { CALL_STATUSES, LINKEDIN_STATUS_CODES, OTHER_RESULTS, WRONG_PERSON_CODE, callStatus, loggableCode } from "@/lib/statuses/catalog";
+import { CALL_STATUSES, LINKEDIN_STATUS_CODES, OTHER_RESULTS, callStatus, loggableCode } from "@/lib/statuses/catalog";
 
 // ============================================
 // STATUS CONFIG SERVICE
@@ -82,7 +82,6 @@ const LINKEDIN_DEFINITIONS = LINKEDIN_STATUS_CODES.map((code, i) => otherDefinit
  * they had, so replacing the statuses does not bring old rows back in the queue.
  */
 const OLD_CODE_PRIORITY: Record<string, { order: number; label: ActionPriorityLabel }> = {
-    BAD_CONTACT: { order: 999, label: "SKIP" },
     MAUVAIS_INTERLOCUTEUR: { order: 999, label: "SKIP" },
     GERE_PAR_SIEGE: { order: 999, label: "SKIP" },
     INVALIDE: { order: 4, label: "RETRY" },
@@ -125,18 +124,13 @@ export async function getEffectiveStatusConfig(context: ScopeContext): Promise<E
 
 /**
  * The definition to log `code` with. An older code is turned into the status
- * that replaced it; « Pas bon contact » keeps its own code (the person leaves
- * the queue). Null when the code is not a result one can log.
+ * that replaced it. Null when the code is not a result one can log.
  */
 export function resolveLoggableStatus(code: string): EffectiveStatusDefinition | null {
     const stored = loggableCode(code);
     if (!stored) return null;
     const own = CALL_DEFINITIONS.find((d) => d.code === stored);
     if (own) return own;
-    if (stored === WRONG_PERSON_CODE) {
-        const parent = CALL_DEFINITIONS.find((d) => d.code === callStatus(stored)?.code);
-        return parent ? { ...parent, code: stored, priorityLabel: "SKIP", priorityOrder: 999 } : null;
-    }
     return otherDefinition(stored, 99);
 }
 

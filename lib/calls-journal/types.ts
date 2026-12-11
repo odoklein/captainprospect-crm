@@ -45,7 +45,7 @@ export interface JournalFacet {
 }
 
 export interface JournalKpis {
-    /** Calls matching every filter. */
+    /** Calls matching every filter. In the unqualified view: only calls that can be qualified (« Hors CRM » numbers left out). */
     calls: number;
     meetings: number;
     /** Sum of measured durations, and how many calls carry one. Never extrapolated. */
@@ -65,7 +65,8 @@ export interface JournalResponse {
     total: number;
     rows: JournalRow[];
     kpis: JournalKpis;
-    /** Calls placed from the integrated phone more than the grace period ago, with no status logged. */
+    /** Calls placed from the integrated phone more than the grace period ago, with no result logged,
+     *  to a number that matches a CRM prospect. « Hors CRM » calls never count here; `total` still lists them. */
     unqualified: number;
     facets: { statuses: JournalFacet[]; sdrs: JournalFacet[]; missions: JournalFacet[] };
     /** Integrated phone (Twilio) usable for this agency. */

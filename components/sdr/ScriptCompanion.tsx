@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -101,16 +101,28 @@ export function ScriptCompanionContent({
         staleTime: 0,
     });
 
+    // A background refetch (staleTime 0) must not wipe what is being typed: the server text
+    // replaces the field only while the field still holds the previous server text.
+    const serverDraftRef = useRef<string | null>(null);
+    const tabSetForRef = useRef<string | null>(null);
     useEffect(() => {
         if (companionData) {
-            setAdditionalDraft(companionData.additionalDraft || companionData.additionalShared || "");
-            if (companionData.defaultTab === "ai" || companionData.defaultTab === "base" || companionData.defaultTab === "additional") {
-                setActiveTab(companionData.defaultTab);
+            const server = companionData.additionalDraft || companionData.additionalShared || "";
+            setAdditionalDraft((current) => (serverDraftRef.current === null || current === serverDraftRef.current ? server : current));
+            serverDraftRef.current = server;
+            // The default tab is chosen once per campaign, not at every refetch.
+            if (tabSetForRef.current !== companionData.campaignId) {
+                tabSetForRef.current = companionData.campaignId;
+                if (companionData.defaultTab === "ai" || companionData.defaultTab === "base" || companionData.defaultTab === "additional") {
+                    setActiveTab(companionData.defaultTab);
+                }
             }
         } else {
+            serverDraftRef.current = null;
             setAdditionalDraft("");
         }
     }, [companionData]);
+    const uid = useId();
 
     const hasUnsavedChanges = useMemo(
         () => (companionData?.additionalDraft ?? companionData?.additionalShared ?? "") !== additionalDraft,
@@ -127,12 +139,14 @@ export function ScriptCompanionContent({
                 body: JSON.stringify({ draft: additionalDraft }),
             });
             const json = await res.json();
-            if (!json.success) throw new Error(json.error || "Impossible de sauvegarder le brouillon");
+            if (!json.success) throw new Error(json.error || "Le brouillon n'a pas été enregistré. Réessayez.");
+            // The saved text is now the server's: the refetch may replace the field.
+            serverDraftRef.current = additionalDraft;
             await refetchCompanionData();
-            success("Brouillon sauvegardé", "Votre script additionel a bien été enregistré.");
+            success("Brouillon enregistré", "Votre script additionnel est enregistré.");
         } catch (err) {
-            const message = err instanceof Error ? err.message : "Erreur inattendue";
-            showError("Sauvegarde", message);
+            const message = err instanceof Error && err.message !== "Failed to fetch" ? err.message : "Pas de connexion. Votre texte est gardé, réessayez dans un instant.";
+            showError("Brouillon non enregistré", message);
         } finally {
             setIsSavingDraft(false);
         }
@@ -148,17 +162,18 @@ export function ScriptCompanionContent({
                 body: JSON.stringify({ content: additionalDraft }),
             });
             const json = await res.json();
-            if (!json.success) throw new Error(json.error || "Impossible de partager le script");
+            if (!json.success) throw new Error(json.error || "Le script n'a pas été partagé. Réessayez.");
+            serverDraftRef.current = additionalDraft;
             await Promise.all([
                 refetchCompanionData(),
                 queryClient.invalidateQueries({
                     queryKey: sdrScriptCompanionDataKey(selectedCampaign.id),
                 }),
             ]);
-            success("Script partagé", "Le script additionel est maintenant partagé avec l'équipe.");
+            success("Script partagé", "Le script additionnel est maintenant partagé avec l'équipe.");
         } catch (err) {
-            const message = err instanceof Error ? err.message : "Erreur inattendue";
-            showError("Partage", message);
+            const message = err instanceof Error && err.message !== "Failed to fetch" ? err.message : "Pas de connexion. Votre texte est gardé, réessayez dans un instant.";
+            showError("Script non partagé", message);
         } finally {
             setIsPublishing(false);
         }
@@ -173,7 +188,19 @@ export function ScriptCompanionContent({
                             key={t.id}
                             type="button"
                             role="tab"
+                            id={`${uid}-tab-${t.id}`}
                             aria-selected={activeTab === t.id}
+                            aria-controls={activeTab === t.id ? `${uid}-panel` : undefined}
+                            tabIndex={activeTab === t.id ? 0 : -1}
+                            onKeyDown={(e) => {
+                                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const i = SCRIPT_TABS.findIndex((x) => x.id === activeTab);
+                                const next = SCRIPT_TABS[(i + (e.key === "ArrowRight" ? 1 : -1) + SCRIPT_TABS.length) % SCRIPT_TABS.length];
+                                setActiveTab(next.id);
+                                document.getElementById(`${uid}-tab-${next.id}`)?.focus();
+                            }}
                             onClick={() => setActiveTab(t.id)}
                             className={cn(
                                 "h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
@@ -204,7 +231,7 @@ export function ScriptCompanionContent({
             )}
 
             {!campaignsLoading && campaigns.length > 0 && companionData && (
-                <div key={activeTab} className="cp-rise">
+                <div key={activeTab} className="cp-rise" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${activeTab}`}>
                     {activeTab === "base" ? (
                         <ScriptReader content={companionData.baseScript} vars={vars} stickyTop={inPane ? 45 : 0} emptyText="Aucun script de base configuré sur cette campagne." />
                     ) : activeTab === "ai" ? (
@@ -219,7 +246,11 @@ export function ScriptCompanionContent({
                         </div>
                     ) : (
                         <div className="space-y-2.5">
+                            <label htmlFor={`${uid}-additional`} className="sr-only">
+                                Script additionnel
+                            </label>
                             <textarea
+                                id={`${uid}-additional`}
                                 value={additionalDraft}
                                 onChange={(e) => setAdditionalDraft(e.target.value)}
                                 rows={14}
@@ -227,7 +258,7 @@ export function ScriptCompanionContent({
                                 className="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-[13px] leading-relaxed text-ink placeholder:text-ink-4 focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/10"
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-ink-4">
-                                <span className={cn(hasUnsavedChanges && "text-warning-ink")}>{hasUnsavedChanges ? "Modifications non sauvegardées" : "Brouillon à jour"}</span>
+                                <span className={cn(hasUnsavedChanges && "text-warning-ink")}>{hasUnsavedChanges ? "Modifications non enregistrées" : "Brouillon à jour"}</span>
                                 {companionData.sharedUpdatedAt && (
                                     <span>
                                         Partagé le {new Date(companionData.sharedUpdatedAt).toLocaleString("fr-FR")}
@@ -237,7 +268,7 @@ export function ScriptCompanionContent({
                             </div>
                             <div className="flex gap-2">
                                 <Button size="sm" onClick={handleSaveDraft} variant="secondary" disabled={isSavingDraft || isPublishing} isLoading={isSavingDraft}>
-                                    Sauvegarder le brouillon
+                                    Enregistrer le brouillon
                                 </Button>
                                 <Button size="sm" onClick={handleShare} disabled={isPublishing || isSavingDraft || !additionalDraft.trim()} isLoading={isPublishing}>
                                     Partager avec l&apos;équipe

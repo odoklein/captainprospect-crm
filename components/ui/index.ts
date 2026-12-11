@@ -34,6 +34,7 @@ export { ContextMenu, useContextMenu } from "./ContextMenu";
 // Page Scaffolding Components
 export { PageHeader } from "./PageHeader";
 export { EmptyState } from "./EmptyState";
+export { LoadError } from "./LoadError";
 export { LoadingState } from "./LoadingState";
 export { StatCard } from "./StatCard";
 export { Tabs } from "./Tabs";

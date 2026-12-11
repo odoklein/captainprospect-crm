@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findLiveCallbacks, type CallbackScope } from "@/lib/callbacks/pending";
+import { isCallbackDue } from "@/lib/callbacks/due";
 
 // ============================================
 // GET /api/sdr/callbacks/count
@@ -13,6 +14,8 @@ import { findLiveCallbacks, type CallbackScope } from "@/lib/callbacks/pending";
 //   - BD: every callback on their assigned missions;
 //   - Booker: every callback.
 // `assignedOnly` is accepted for backward compatibility and has no effect.
+// dueCount follows lib/callbacks/due.ts (late, or due within 30 minutes);
+// callbacks without a time are counted apart in undatedCount.
 // ============================================
 
 export async function GET() {
@@ -42,7 +45,7 @@ export async function GET() {
         const scope: CallbackScope = {};
         if (isBusinessDeveloper) {
             if (assignedMissionIds.length === 0) {
-                return NextResponse.json({ success: true, count: 0, dueCount: 0, nextCallbackDate: null, nextName: null });
+                return NextResponse.json({ success: true, count: 0, dueCount: 0, undatedCount: 0, nextCallbackDate: null, nextName: null });
             }
             scope.missionIds = assignedMissionIds;
         } else if (!isBooker) {
@@ -69,13 +72,17 @@ export async function GET() {
             nextAction?.company?.name ||
             null;
 
-        // Due now (time passed, or no time set): the rail's Agenda badge.
-        const dueCount = live.filter((c) => !c.callbackDate || new Date(c.callbackDate).getTime() <= now).length;
+        // « À faire » now (late, or due within 30 minutes): the rail's Agenda badge.
+        // A callback with no time is not « à faire maintenant »: counted apart.
+        const nowDate = new Date(now);
+        const dueCount = live.filter((c) => isCallbackDue(c.callbackDate, nowDate)).length;
+        const undatedCount = live.filter((c) => !c.callbackDate).length;
 
         return NextResponse.json({
             success: true,
             count: live.length,
             dueCount,
+            undatedCount,
             nextCallbackDate: nextRow?.callbackDate ? new Date(nextRow.callbackDate).toISOString() : null,
             nextName,
         });

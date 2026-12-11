@@ -34,9 +34,9 @@ const POSITIVE = new Set(["INTERESTED", "PROJET_A_SUIVRE", "REPLIED"]);
 const CALLBACK = new Set(["CALLBACK_REQUESTED", "RAPPEL", "RELANCE"]);
 /** A closed file: the « À clore » statuses, and the wrong person. */
 const DEAD_LABELS: Record<string, string> = Object.fromEntries(
-    [...CALL_STATUSES.filter((s) => s.group === "close").flatMap((s) => codesOfStatus(s.code)), WRONG_PERSON_CODE].map((code) => [
+    [...CALL_STATUSES.filter((s) => s.group === "close").flatMap((s) => codesOfStatus(s.code)), ...codesOfStatus(WRONG_PERSON_CODE)].map((code) => [
         code,
-        code === WRONG_PERSON_CODE ? "Mauvais interlocuteur" : statusLabel(code),
+        statusLabel(code),
     ]),
 );
 

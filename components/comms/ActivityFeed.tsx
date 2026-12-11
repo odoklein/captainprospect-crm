@@ -124,7 +124,7 @@ export function ActivityFeed({
                     onClick={() => onItemClick?.(item.details.threadId)}
                     className="w-full text-left flex gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors group"
                 >
-                    <div className="mt-0.5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0 group-hover:bg-white group-hover:shadow-sm transition-all">
+                    <div className="mt-0.5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0 group-hover:bg-white group-hover:shadow-sm transition-[background-color,box-shadow]">
                         {getIcon(item.type)}
                     </div>
                     <div className="flex-1 min-w-0">

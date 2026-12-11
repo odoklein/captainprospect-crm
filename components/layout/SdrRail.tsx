@@ -11,6 +11,10 @@
 // The bottom holds what the shared top bar used to: search (⌘K), the end-of-day
 // report when it is due, notifications and the profile menu.
 //
+// Each page carries the permission of its SDR_NAV entry (lib/navigation/config.ts):
+// pages the person may not open are left out, and a destination left with none is
+// hidden. While permissions load, every page shows (no flicker for normal users).
+//
 // Alt+1 to Alt+5 jump between the five destinations. The panel is also a glance at
 // the day: a ring around the mark fills with today's calls against the goal (green
 // on track, amber behind, red late), Agenda counts the callbacks due now and Moi the
@@ -21,8 +25,9 @@
 // ============================================
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import type { LucideIcon } from "@/components/icons";
 import {
     CalendarDays,
@@ -43,21 +48,27 @@ import { TopbarTabs, TopbarTitle } from "./Topbar";
 import { useDockItems } from "./FloatingDock";
 import { useBrand } from "@/lib/brand/client";
 import { useCallbacksDue } from "@/components/sdr/home/data";
-import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
 import { urgentTaskCount, useMyTasksFeed } from "@/components/sdr/MyTasksButton";
+import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
+import { usePermissions } from "@/lib/permissions/PermissionProvider";
 import { cn } from "@/lib/utils";
 
-type RailPage = { href: string; label: string; hint?: string };
+/** `permission`: the key of the page's SDR_NAV entry; `roles`: only these roles see it. */
+type RailPage = { href: string; label: string; hint?: string; permission: string; roles?: string[] };
 type RailGroup = { id: string; label: string; icon: LucideIcon; href: string; pages: RailPage[]; match: string[] };
 
+// Labels match SDR_NAV in lib/navigation/config.ts (the search reads that list).
 export const SDR_RAIL: RailGroup[] = [
     {
         id: "appeler",
         label: "Appeler",
         icon: Phone,
         href: "/sdr/action",
-        match: ["/sdr/action"],
-        pages: [{ href: "/sdr/action", label: "Poste d'appel" }],
+        match: ["/sdr/action", "/sdr/lists"],
+        pages: [
+            { href: "/sdr/action", label: "Poste d'appel", permission: "pages.action" },
+            { href: "/sdr/lists", label: "Mes listes", permission: "pages.action" },
+        ],
     },
     {
         id: "agenda",
@@ -66,10 +77,10 @@ export const SDR_RAIL: RailGroup[] = [
         href: "/sdr/callbacks",
         match: ["/sdr/callbacks", "/sdr/meetings", "/sdr/calendar", "/sdr/planning"],
         pages: [
-            { href: "/sdr/callbacks", label: "Rappels" },
-            { href: "/sdr/meetings", label: "Mes RDV" },
-            { href: "/sdr/calendar", label: "Calendrier" },
-            { href: "/sdr/planning", label: "Planning" },
+            { href: "/sdr/callbacks", label: "Rappels", permission: "pages.action" },
+            { href: "/sdr/meetings", label: "Mes RDV", permission: "pages.opportunities" },
+            { href: "/sdr/calendar", label: "Calendrier", permission: "pages.action" },
+            { href: "/sdr/planning", label: "Planning", permission: "pages.planning" },
         ],
     },
     {
@@ -79,8 +90,9 @@ export const SDR_RAIL: RailGroup[] = [
         href: "/sdr/messages",
         match: ["/sdr/messages", "/sdr/emails", "/sdr/comms"],
         pages: [
-            { href: "/sdr/messages", label: "SMS et messages" },
-            { href: "/sdr/emails", label: "Emails" },
+            { href: "/sdr/messages", label: "SMS", permission: "pages.action" },
+            { href: "/sdr/emails", label: "Emails", permission: "pages.email" },
+            { href: "/sdr/comms", label: "Équipe", hint: "Discussions avec l'équipe", permission: "pages.action" },
         ],
     },
     {
@@ -88,11 +100,12 @@ export const SDR_RAIL: RailGroup[] = [
         label: "Historique",
         icon: History,
         href: "/sdr/history",
-        match: ["/sdr/history", "/sdr/appels", "/sdr/stats"],
+        match: ["/sdr/history", "/sdr/appels", "/sdr/stats", "/sdr/opportunities"],
         pages: [
-            { href: "/sdr/history", label: "Mes actions" },
-            { href: "/sdr/appels", label: "Mes appels", hint: "Écoute et résumés" },
-            { href: "/sdr/stats", label: "Mes stats" },
+            { href: "/sdr/history", label: "Historique", permission: "pages.action" },
+            { href: "/sdr/appels", label: "Mes appels", hint: "Écoute et résumés", permission: "pages.action" },
+            { href: "/sdr/stats", label: "Mes stats", permission: "pages.action" },
+            { href: "/sdr/opportunities", label: "Opportunités", permission: "pages.opportunities", roles: ["BUSINESS_DEVELOPER"] },
         ],
     },
     {
@@ -102,9 +115,9 @@ export const SDR_RAIL: RailGroup[] = [
         href: "/sdr/tasks",
         match: ["/sdr/tasks", "/sdr/projects", "/sdr/support-technique", "/sdr/settings", "/sdr/notifications"],
         pages: [
-            { href: "/sdr/tasks", label: "Mes tâches" },
-            { href: "/sdr/projects", label: "Projets" },
-            { href: "/sdr/support-technique", label: "Support technique" },
+            { href: "/sdr/tasks", label: "Mes tâches", permission: "pages.dashboard" },
+            { href: "/sdr/projects", label: "Projets", permission: "pages.projects" },
+            { href: "/sdr/support-technique", label: "Support technique", permission: "pages.ticket_requests" },
         ],
     },
 ];
@@ -115,6 +128,33 @@ const isIn = (pathname: string, prefixes: string[]) =>
 export function sdrRailGroupOf(pathname: string): RailGroup | null {
     if (pathname === "/sdr") return SDR_RAIL[0];
     return SDR_RAIL.find((g) => isIn(pathname, g.match)) ?? null;
+}
+
+/** The calling screen has its own header: no section tabs there (Mes listes does get them). */
+export function sdrShowsSectionTabs(pathname: string): boolean {
+    const group = sdrRailGroupOf(pathname);
+    if (!group) return false;
+    return !(pathname === "/sdr" || isIn(pathname, ["/sdr/action"]));
+}
+
+/**
+ * The rail as this person may use it: pages they lack the permission (or role) for
+ * are dropped, a destination left without pages is hidden, and its icon goes to
+ * its first remaining page. While permissions load (or if they failed to load)
+ * every page shows: the pages check access themselves.
+ */
+export function useSdrRail(): RailGroup[] {
+    const { hasPermission, isLoading, error } = usePermissions();
+    const { data: session } = useSession();
+    const role = session?.user?.role as string | undefined;
+    return useMemo(() => {
+        const known = !isLoading && !error;
+        return SDR_RAIL.map((g) => {
+            const pages = g.pages.filter((p) => (!p.roles || (!!role && p.roles.includes(role))) && (!known || hasPermission(p.permission)));
+            const href = pages.some((p) => p.href === g.href) ? g.href : pages[0]?.href ?? g.href;
+            return { ...g, pages, href };
+        }).filter((g) => g.pages.length > 0);
+    }, [hasPermission, isLoading, error, role]);
 }
 
 const RAIL_OPEN_KEY = "cp:sdr-rail-open";
@@ -158,7 +198,8 @@ export function SdrRail({
     const pathname = usePathname();
     const router = useRouter();
     const brand = useBrand();
-    const active = sdrRailGroupOf(pathname);
+    const rail = useSdrRail();
+    const activeId = sdrRailGroupOf(pathname)?.id ?? null;
     const mark = (brand.companyShortName || brand.name || "S").trim().charAt(0).toUpperCase();
     // A flyout closed with Échap stays closed until the pointer or focus leaves its item (WCAG 1.4.13).
     const [dismissed, setDismissed] = useState<string | null>(null);
@@ -187,14 +228,14 @@ export function SdrRail({
         const onKey = (e: KeyboardEvent) => {
             if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
             const n = /^Digit([1-9])$/.exec(e.code)?.[1];
-            const group = n ? SDR_RAIL[Number(n) - 1] : undefined;
+            const group = n ? rail[Number(n) - 1] : undefined;
             if (!group) return;
             e.preventDefault();
             router.push(group.href);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [router]);
+    }, [router, rail]);
 
     const toggle = (
         <button
@@ -227,7 +268,7 @@ export function SdrRail({
                     <Link
                         href="/sdr/action"
                         aria-label={`${brand.productName || brand.name}, poste d'appel${dayLine ? `. ${dayLine}` : ""}`}
-                        className="cp-rail-logo relative grid size-8 shrink-0 place-items-center rounded-[10px] text-[14px] font-bold transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-500 motion-reduce:transition-none"
+                        className="cp-rail-logo relative grid size-8 shrink-0 place-items-center rounded-[10px] text-[14px] font-bold transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus motion-reduce:transition-none"
                     >
                         {mark}
                         {ringTone && (
@@ -239,8 +280,8 @@ export function SdrRail({
                     </Link>
                     {open ? (
                         <span className="flex min-w-0 flex-col" aria-hidden>
-                            <span className="truncate text-[14px] font-semibold leading-5 text-[#0a0a0a]">{brand.productName || brand.name}</span>
-                            {dayLine && <span className="truncate text-[12px] leading-4 text-[#737373] tabular-nums">{dayLine}</span>}
+                            <span className="truncate text-[14px] font-semibold leading-5 text-ink">{brand.productName || brand.name}</span>
+                            {dayLine && <span className="truncate text-[12px] leading-4 text-ink-3 tabular-nums">{dayLine}</span>}
                         </span>
                     ) : (
                         dayLine && (
@@ -276,8 +317,8 @@ export function SdrRail({
 
             <nav className="cp-nav" aria-label="Destinations">
                 <ul className="cp-nav-items">
-                    {SDR_RAIL.map((g, i) => {
-                        const on = active?.id === g.id;
+                    {rail.map((g, i) => {
+                        const on = activeId === g.id;
                         const Icon = g.icon;
                         const closed = dismissed === g.id;
                         const shortcut = `Alt+${i + 1}`;
@@ -321,7 +362,7 @@ export function SdrRail({
                                         </span>
                                     )}
                                     {open && !badge && (
-                                        <kbd className="ml-auto text-[11px] font-medium text-[#a3a3a3] tabular-nums opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100" aria-hidden>
+                                        <kbd className="ml-auto text-[12px] font-medium text-ink-3 tabular-nums opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100" aria-hidden>
                                             {`Alt ${i + 1}`}
                                         </kbd>
                                     )}
@@ -371,27 +412,27 @@ export function SdrRail({
                                                 : "invisible -translate-x-1 opacity-0 group-hover/rail:visible group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-focus-within/rail:visible group-focus-within/rail:translate-x-0 group-focus-within/rail:opacity-100",
                                         )}
                                     >
-                                        <div className="w-64 rounded-2xl border border-black/[0.06] bg-white p-1.5 shadow-[0_16px_40px_-8px_rgb(0_0_0/0.18),0_4px_12px_-2px_rgb(0_0_0/0.08)]">
-                                            <p className="flex items-center justify-between px-2.5 pb-1.5 pt-1.5 text-[12px] font-medium text-[#a3a3a3]" aria-hidden>
+                                        <div className="w-64 rounded-panel border border-transparent bg-surface p-1.5 shadow-overlay">
+                                            <p className="flex items-center justify-between px-2.5 pb-1.5 pt-1.5 text-[12px] font-medium text-ink-3" aria-hidden>
                                                 {g.label}
-                                                <kbd className="rounded-md bg-[#f7f7f7] px-1.5 py-0.5 font-sans text-[11px] font-medium text-[#737373] tabular-nums">{`Alt ${i + 1}`}</kbd>
+                                                <kbd className="rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[12px] font-medium text-ink-3 tabular-nums">{`Alt ${i + 1}`}</kbd>
                                             </p>
                                             <ul aria-label={`Pages ${g.label}`}>
                                                 {g.pages.map((p) => {
-                                                    const here = pathname === p.href;
+                                                    const here = pathname === p.href || pathname.startsWith(`${p.href}/`);
                                                     return (
                                                         <li key={p.href}>
                                                             <Link
                                                                 href={p.href}
                                                                 aria-current={here ? "page" : undefined}
                                                                 className={cn(
-                                                                    "flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5 py-2 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500",
-                                                                    here ? "bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white shadow-[0_0_0_1px_#3b82f6,inset_0_1px_0_rgb(255_255_255/0.25)]" : "text-[#525252] hover:bg-[#f2f2f2] hover:text-[#0a0a0a]",
+                                                                    "flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5 py-2 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none",
+                                                                    here ? "bg-primary text-primary-fg shadow-edge" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
                                                                 )}
                                                             >
                                                                 <span className="flex min-w-0 flex-col">
                                                                     <span className={cn("text-[14px] leading-5", here ? "font-semibold" : "font-medium")}>{p.label}</span>
-                                                                    {p.hint && <span className={cn("text-[12px] leading-4", here ? "text-white/80" : "text-[#a3a3a3]")}>{p.hint}</span>}
+                                                                    {p.hint && <span className={cn("text-[12px] leading-4", here ? "text-primary-fg/80" : "text-ink-3")}>{p.hint}</span>}
                                                                 </span>
                                                             </Link>
                                                         </li>
@@ -423,11 +464,11 @@ export function SdrRail({
                                 "cp-nav-item",
                                 open ? "w-full" : "w-9",
                                 d.active && "cp-nav-item-active",
-                                !d.active && d.tone === "danger" && "!text-red-600",
-                                !d.active && d.tone === "live" && "!text-emerald-600",
+                                !d.active && d.tone === "danger" && "!text-danger-ink",
+                                !d.active && d.tone === "live" && "!text-success-ink",
                             )}
                         >
-                            {d.pulse && <span className="absolute inset-0.5 rounded-[9px] ring-2 ring-emerald-400/70 motion-safe:animate-pulse" aria-hidden />}
+                            {d.pulse && <span className="absolute inset-0.5 rounded-[9px] ring-2 ring-success/70 motion-safe:animate-pulse" aria-hidden />}
                             <span className="cp-nav-icon-wrap" style={d.tone && !d.active ? { color: "inherit" } : undefined}>
                                 <DockIcon {...ICON} aria-hidden />
                             </span>
@@ -435,7 +476,7 @@ export function SdrRail({
                                 <span className="truncate">{d.label}</span>
                             </span>
                             {!!d.badge && (
-                                <span className={cn("cp-nav-badge", !open && "cp-nav-badge-collapsed", d.tone === "danger" && "!bg-red-500 !text-white")} aria-hidden>
+                                <span className={cn("cp-nav-badge", !open && "cp-nav-badge-collapsed", d.tone === "danger" && "!bg-danger !text-white")} aria-hidden>
                                     {d.badge > 9 && !open ? "9+" : d.badge}
                                 </span>
                             )}
@@ -452,13 +493,13 @@ export function SdrRail({
                         className={cn(
                             "cp-nav-item",
                             open ? "w-full" : "w-9",
-                            report.submitted ? "!text-emerald-700" : report.mustFill && "!bg-amber-100 !text-amber-900 hover:!bg-amber-200",
+                            report.submitted ? "!text-success-ink" : report.mustFill && "!bg-warning-soft !text-warning-ink hover:!bg-warning-soft/80",
                         )}
                     >
                         <span className="cp-nav-icon-wrap relative" style={{ color: "inherit" }}>
                             {report.submitted ? <CheckCircle2 {...ICON} aria-hidden /> : <ClipboardCheck {...ICON} aria-hidden />}
                             {report.mustFill && !report.submitted && !open && (
-                                <span className="absolute -right-1 -top-1 size-2 rounded-full bg-amber-500 ring-2 ring-[#f7f7f7]" aria-hidden />
+                                <span className="absolute -right-1 -top-1 size-2 rounded-full bg-warning ring-2 ring-surface-2" aria-hidden />
                             )}
                         </span>
                         <span className={cn("cp-nav-label", open ? "cp-nav-label-visible" : "cp-nav-label-hidden")}>
@@ -484,8 +525,11 @@ export function SdrRail({
  */
 export function SdrSectionTabs({ flush = false }: { flush?: boolean }) {
     const pathname = usePathname();
-    const group = sdrRailGroupOf(pathname);
-    if (!group || group.id === "appeler") return null;
+    const rail = useSdrRail();
+    const id = sdrRailGroupOf(pathname)?.id;
+    // The visible pages only; a page reached by its address keeps the destination's title.
+    const group = rail.find((g) => g.id === id) ?? sdrRailGroupOf(pathname);
+    if (!group || !sdrShowsSectionTabs(pathname)) return null;
     return (
         <div className="cp-topbar" data-flush={flush || undefined}>
             <TopbarTitle>{group.label}</TopbarTitle>

@@ -34,6 +34,9 @@ export async function GET() {
                     crmQualified: snapshot.actionCalls,
                     crmDialled: snapshot.dialedCalls,
                 },
+                // The SDR's own quota (HrProfile) when set, else the one shared by every SDR.
+                quotaSource: snapshot.quotaSource,
+                globalDailyQuota: snapshot.globalDailyQuota,
                 isCallingTime: time.isCallingTime,
                 forgivenPauseMinutes: Math.round(time.forgivenPauseMinutes),
                 config,

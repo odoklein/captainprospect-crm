@@ -1,7 +1,7 @@
 "use client";
 
-// « Mes appels » — the SDR's own call journal: every call with its status,
-// recording, summary and transcript; and, under « Sans statut », the calls
+// « Mes appels »: the SDR's own call journal, every call with its result,
+// recording, summary and transcript; and, under « À qualifier », the calls
 // placed from the integrated phone that still have no result, each one
 // qualified in the usual action drawer and linked to that exact call.
 
@@ -30,7 +30,7 @@ export default function MyCallsPage() {
                 scope="mine"
                 apiBase="/api/sdr/calls"
                 title="Mes appels"
-                subtitle="Vos appels avec leur statut, leur enregistrement et leur résumé. Qualifiez ceux restés sans statut."
+                subtitle="Vos appels avec leur résultat, leur enregistrement et leur résumé. Qualifiez ceux restés sans résultat."
                 onQualify={setQualifying}
                 refreshKey={refreshKey}
             />

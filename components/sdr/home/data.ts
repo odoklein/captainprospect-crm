@@ -8,7 +8,7 @@ import type { MyStats, MyStatsPeriod } from "@/lib/sdr-stats/types";
 
 export interface CallbacksDue {
     count?: number;
-    /** Time passed, or no time set. */
+    /** « À faire » (lib/callbacks/due isCallbackDue): late, or due within 30 minutes. */
     dueCount?: number;
     nextCallbackDate?: string | null;
     nextName?: string | null;
@@ -22,6 +22,8 @@ export interface QuickAccessData {
 /** Both are marked stale after each recorded result (see app/sdr/action/page.tsx). */
 export const QUICK_ACCESS_KEY = ["sdr", "quick-access"] as const;
 export const MY_STATS_KEY = ["sdr", "my-stats"] as const;
+/** The rail's Agenda badge and the Rappels card; also marked stale after each recorded result. */
+export const CALLBACKS_DUE_KEY = ["sdr", "rail", "callbacks-due"] as const;
 
 async function getData<T>(url: string): Promise<T> {
     const res = await fetch(url);
@@ -33,7 +35,7 @@ async function getData<T>(url: string): Promise<T> {
 /** Callbacks due now and the next one: the rail's Agenda badge and the Rappels card. */
 export function useCallbacksDue() {
     return useQuery<CallbacksDue>({
-        queryKey: ["sdr", "rail", "callbacks-due"],
+        queryKey: CALLBACKS_DUE_KEY,
         queryFn: async () => {
             const res = await fetch("/api/sdr/callbacks/count");
             const json = await res.json().catch(() => null);

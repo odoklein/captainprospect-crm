@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useId } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Check, Search, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -325,6 +325,10 @@ interface MultiSelectProps {
     disabled?: boolean;
     maxSelections?: number;
     className?: string;
+    /** id of the trigger button. */
+    id?: string;
+    /** Names the field from an outside label when `label` is not used. */
+    "aria-labelledby"?: string;
 }
 
 export function MultiSelect({
@@ -337,7 +341,13 @@ export function MultiSelect({
     disabled = false,
     maxSelections,
     className,
+    id,
+    "aria-labelledby": labelledBy,
 }: MultiSelectProps) {
+    const autoId = useId();
+    const triggerId = id ?? `${autoId}-trigger`;
+    const labelId = `${autoId}-label`;
+    const listId = `${autoId}-list`;
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const containerRef = useRef<HTMLDivElement>(null);
@@ -374,35 +384,45 @@ export function MultiSelect({
     };
 
     return (
-        <div className={cn("relative", className)} ref={containerRef}>
+        <div
+            className={cn("relative", className)}
+            ref={containerRef}
+            onKeyDown={(e) => {
+                if (e.key === "Escape" && isOpen) {
+                    e.stopPropagation();
+                    setIsOpen(false);
+                    document.getElementById(triggerId)?.focus();
+                }
+            }}
+        >
             {label && (
-                <label className="mb-1.5 block text-[13px] font-medium text-ink-2">
+                <label id={labelId} htmlFor={triggerId} className="mb-1.5 block text-[13px] font-medium text-ink-2">
                     {label}
                 </label>
             )}
 
-            {/* Trigger */}
-            <button
-                type="button"
-                onClick={() => !disabled && setIsOpen(!isOpen)}
-                disabled={disabled}
+            {/* Field: the chips and their remove buttons sit beside the trigger,
+                never inside it (a button inside a button is invalid). */}
+            <div
+                onClick={(e) => {
+                    if (disabled || e.target !== e.currentTarget) return;
+                    setIsOpen(!isOpen);
+                }}
                 className={cn(
-                    "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-sm",
+                    "w-full flex items-center gap-2 px-2.5 py-1.5 text-sm",
                     "bg-surface border rounded-control text-left min-h-10 shadow-2xs",
-                    "transition-[border-color,box-shadow] duration-150 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/12",
+                    "transition-[border-color,box-shadow] duration-150 focus-within:ring-4 focus-within:ring-primary-500/12",
                     error
                         ? "border-danger"
                         : isOpen
                             ? "border-primary-400 ring-4 ring-primary-500/12"
                             : "border-line hover:border-line-strong",
-                    disabled && "opacity-50 cursor-not-allowed bg-surface-2"
+                    disabled ? "opacity-50 cursor-not-allowed bg-surface-2" : "cursor-pointer"
                 )}
             >
-                <div className="flex-1 flex flex-wrap gap-1">
-                    {selectedOptions.length === 0 ? (
-                        <span className="px-1 text-ink-4">{placeholder}</span>
-                    ) : (
-                        selectedOptions.map((opt) => (
+                {selectedOptions.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                        {selectedOptions.map((opt) => (
                             <span
                                 key={opt.value}
                                 className="inline-flex h-6 items-center gap-1 pl-2 pr-1 bg-primary-50 text-primary-700 border border-primary-100 rounded-md text-xs font-medium"
@@ -411,22 +431,43 @@ export function MultiSelect({
                                 <button
                                     type="button"
                                     onClick={(e) => removeOption(opt.value, e)}
+                                    disabled={disabled}
                                     aria-label={`Retirer ${opt.label}`}
-                                    className="inline-flex size-4 items-center justify-center rounded hover:bg-primary-100 hover:text-primary-900"
+                                    className="inline-flex size-4 items-center justify-center rounded hover:bg-primary-100 hover:text-primary-900 focus-visible:outline-2 focus-visible:outline-focus"
                                 >
-                                    <X className="w-3 h-3" />
+                                    <X className="w-3 h-3" aria-hidden />
                                 </button>
                             </span>
-                        ))
-                    )}
-                </div>
-                <ChevronDown
-                    className={cn(
-                        "w-4 h-4 text-ink-4 transition-transform flex-shrink-0",
-                        isOpen && "rotate-180"
-                    )}
-                />
-            </button>
+                        ))}
+                    </div>
+                )}
+                <button
+                    id={triggerId}
+                    type="button"
+                    onClick={() => !disabled && setIsOpen(!isOpen)}
+                    disabled={disabled}
+                    aria-haspopup="listbox"
+                    aria-expanded={isOpen}
+                    aria-controls={isOpen ? listId : undefined}
+                    aria-labelledby={label ? `${labelId} ${triggerId}` : labelledBy ? `${labelledBy} ${triggerId}` : undefined}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 self-stretch text-left focus:outline-none disabled:cursor-not-allowed"
+                >
+                    <span className={cn("px-1 truncate", selectedOptions.length === 0 ? "text-ink-4" : "sr-only")}>
+                        {selectedOptions.length === 0
+                            ? placeholder
+                            : selectedOptions.length === 1
+                                ? "1 sélectionné"
+                                : `${selectedOptions.length} sélectionnés`}
+                    </span>
+                    <ChevronDown
+                        aria-hidden
+                        className={cn(
+                            "w-4 h-4 text-ink-4 transition-transform motion-reduce:transition-none flex-shrink-0",
+                            isOpen && "rotate-180"
+                        )}
+                    />
+                </button>
+            </div>
 
             <FieldMessage error={error} />
 
@@ -440,12 +481,13 @@ export function MultiSelect({
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Rechercher…"
+                            aria-label="Filtrer les choix"
                             className="w-full h-9 px-3 bg-surface-2 border border-line rounded-[10px] text-sm text-ink placeholder:text-ink-4 focus:outline-none focus:border-primary-400 focus:bg-surface"
                         />
                     </div>
 
                     {/* Options */}
-                    <div role="listbox" aria-multiselectable className="max-h-60 overflow-y-auto p-1">
+                    <div id={listId} role="listbox" aria-multiselectable aria-labelledby={label ? labelId : labelledBy} className="max-h-60 overflow-y-auto p-1">
                         {filteredOptions.length === 0 ? (
                             <div className="px-3 py-3 text-sm text-ink-3 text-center">
                                 Aucun résultat
@@ -455,6 +497,8 @@ export function MultiSelect({
                                 <button
                                     key={option.value}
                                     type="button"
+                                    role="option"
+                                    aria-selected={value.includes(option.value)}
                                     onClick={() => toggleOption(option.value)}
                                     disabled={
                                         option.disabled ||

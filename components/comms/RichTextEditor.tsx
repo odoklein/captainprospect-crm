@@ -234,7 +234,7 @@ export function RichTextEditor({
         <div className={cn("relative", className)}>
             {/* Toolbar - only visible when focused and has content */}
             <div className={cn(
-                "flex items-center gap-1 px-3 pt-2 transition-all",
+                "flex items-center gap-1 px-3 pt-2 transition-opacity",
                 (isFocused || value) ? "opacity-100" : "opacity-0 h-0 overflow-hidden pt-0"
             )}>
                 <button
@@ -243,6 +243,7 @@ export function RichTextEditor({
                     disabled={disabled}
                     className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-50 disabled:pointer-events-none"
                     title="Gras (Ctrl+B)"
+                    aria-label="Gras (Ctrl+B)"
                 >
                     <Bold className="w-3.5 h-3.5" />
                 </button>
@@ -252,6 +253,7 @@ export function RichTextEditor({
                     disabled={disabled}
                     className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-50 disabled:pointer-events-none"
                     title="Italique (Ctrl+I)"
+                    aria-label="Italique (Ctrl+I)"
                 >
                     <Italic className="w-3.5 h-3.5" />
                 </button>
@@ -261,13 +263,14 @@ export function RichTextEditor({
                     disabled={disabled}
                     className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-50 disabled:pointer-events-none"
                     title="Code"
+                    aria-label="Code"
                 >
                     <Code className="w-3.5 h-3.5" />
                 </button>
                 <div className="w-px h-4 bg-slate-200 mx-1" />
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <AtSign className="w-3 h-3" />
-                    mentionner
+                <span className="text-[12px] text-ink-3 flex items-center gap-1">
+                    <AtSign className="w-3 h-3" aria-hidden />
+                    @ pour mentionner
                 </span>
             </div>
 
@@ -285,6 +288,7 @@ export function RichTextEditor({
                         onBlur?.();
                     }}
                     placeholder={placeholder}
+                    aria-label={placeholder || "Message"}
                     disabled={disabled}
                     rows={minRows}
                     className={cn(

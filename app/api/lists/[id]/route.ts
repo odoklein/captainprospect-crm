@@ -11,6 +11,7 @@ import { fetchListReach } from '@/lib/lists/stock-sql';
 import { EMPTY_REACH } from '@/lib/lists/stock';
 import { listReadiness } from '@/lib/lists/readiness';
 import { audit, AUDIT_ACTIONS } from '@/lib/audit';
+import { canReadMission } from '@/lib/lists/access';
 import { isQueueCooldownEnabled, setQueueCooldownEnabled, QUEUE_COOLDOWN_HOURS } from '@/lib/sdr-queue/cooldown';
 
 // ============================================
@@ -21,7 +22,7 @@ export const GET = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    const session = await requireRole(['MANAGER', 'CLIENT', 'SDR'], request);
+    const session = await requireRole(['MANAGER', 'CLIENT', 'SDR', 'BUSINESS_DEVELOPER', 'BOOKER'], request);
     const { id } = await params;
 
     const list = await prisma.list.findUnique({
@@ -57,6 +58,10 @@ export const GET = withErrorHandler(async (
 
     if (!list) {
         throw new NotFoundError('Liste introuvable');
+    }
+    // An SDR, a BD or a client reads only lists of missions they may see.
+    if (!(await canReadMission(session.user, list.missionId))) {
+        return errorResponse("Vous n'avez pas accès à cette liste", 403);
     }
 
     const [queueCooldownEnabled, reach, readiness] = await Promise.all([

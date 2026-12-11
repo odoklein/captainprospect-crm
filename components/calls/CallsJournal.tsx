@@ -16,7 +16,8 @@
 // qualifies; « @camille #acme » in the search picks the SDR and the mission.
 // ============================================
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronRight, Headphones, Pause, Phone, PhoneIncoming, Play, RefreshCw } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -300,8 +301,13 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
     const prev = unqualified ? null : k?.previous ?? null;
     const filtered = activeFilterCount(filters) > 0;
     const firstRow = data ? (data.page - 1) * data.limit + 1 : 0;
+    // Calls behind the « Enregistrés » share: the journal's, or every listed call (hors CRM included).
+    const listed = unqualified ? data?.total ?? 0 : k?.calls ?? 0;
+    // The period still runs (it ends today): the comparison stops at the same hour.
+    const periodRunning = filters.end === today;
 
     const showPane = Boolean(open) && wide === true;
+    const columnCount = 4 + (scope === "team" ? 1 : 0) + (!unqualified && !showPane ? 1 : 0) + 1;
     const resolveStatus = (code: string) => statusMeta.get(code) ?? null;
     const resetFilters = () => {
         setQ("");
@@ -309,7 +315,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
     };
 
     const shortcuts: ShortcutGroup[] = [
-        { title: "Se déplacer", keys: [[["j"], "Appel suivant (et page suivante)"], [["k"], "Appel précédent"], [["1", "2"], "Journal, Sans statut"], [["/"], "Rechercher (@sdr, #mission)"]] },
+        { title: "Se déplacer", keys: [[["j"], "Appel suivant (et page suivante)"], [["k"], "Appel précédent"], [["1", "2"], "Journal, À qualifier"], [["/"], "Rechercher (@sdr, #mission)"]] },
         {
             title: "Agir",
             keys: [
@@ -369,7 +375,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                             onChange={(id) => setFilters({ view: id, results: [] })}
                             tabs={[
                                 { id: "journal", label: "Journal", count: data && !unqualified ? data.total : null, hotkey: "1" },
-                                { id: "unqualified", label: "Sans statut", count: data?.unqualified ?? null, tone: "primary", hotkey: "2" },
+                                { id: "unqualified", label: "À qualifier", count: data?.unqualified ?? null, tone: "primary", hotkey: "2" },
                             ]}
                         />
                     }
@@ -415,21 +421,23 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                                     </div>
                                 ) : unqualified ? (
                                     <p className="mt-3 text-[12px] text-ink-3">
-                                        Appels passés avec le téléphone intégré depuis plus de 10 minutes, sans statut enregistré par le SDR.
+                                        Appels passés avec le téléphone intégré depuis plus de 10 minutes, sans résultat enregistré.
+                                        {data.total > data.unqualified && " Les numéros inconnus du CRM sont listés à part, sous « Hors CRM » : ils ne sont pas à qualifier."}
                                     </p>
                                 ) : null
                             }
                         >
                             <Metric
-                                label={unqualified ? "Sans statut" : "Appels"}
+                                label={unqualified ? "À qualifier" : "Appels qualifiés"}
                                 value={<AnimatedNumber value={k.calls} format={int} />}
+                                hint={unqualified && data.total > k.calls ? `${int(data.total - k.calls)} hors CRM en plus` : prev && periodRunning ? "Comparé à la même heure" : undefined}
                                 delta={prev && <Delta now={k.calls} before={prev.calls} />}
                             />
                             {!unqualified && (
                                 <Metric
                                     label="RDV"
                                     value={<AnimatedNumber value={k.meetings} format={int} />}
-                                    hint={k.calls ? `${((k.meetings / k.calls) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %` : undefined}
+                                    hint={k.calls ? `${((k.meetings / k.calls) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % des appels qualifiés` : undefined}
                                     delta={prev && <Delta now={k.meetings} before={prev.meetings} />}
                                 />
                             )}
@@ -446,7 +454,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                             <Metric
                                 label="Enregistrés"
                                 value={<AnimatedNumber value={k.withRecording} format={int} />}
-                                hint={k.calls ? `${Math.round((k.withRecording / k.calls) * 100)} %` : undefined}
+                                hint={listed ? `${Math.round((k.withRecording / listed) * 100)} % des appels` : undefined}
                             />
                         </MetricStrip>
                     )}
@@ -455,22 +463,22 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                         <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-[13px] text-danger-ink">
                             <span>
                                 {error}
-                                {data ? " · Les derniers résultats restent affichés." : ""}
+                                {data ? ". Les derniers résultats restent affichés." : ". Vérifiez votre connexion, puis réessayez."}
                             </span>
-                            <button type="button" onClick={() => setReload((n) => n + 1)} className="rounded-lg border border-current px-3 py-1.5 font-semibold">
+                            <button type="button" onClick={() => setReload((n) => n + 1)} className={cn("rounded-control bg-surface px-3 py-1.5 font-semibold text-danger-ink shadow-edge transition-colors hover:bg-surface-2 active:scale-[0.96]", FOCUS_RING)}>
                                 Réessayer
                             </button>
                         </div>
                     )}
                     {!data && !error && <TableSkeleton />}
-                    {data && rows.length === 0 && <JournalEmpty unqualified={unqualified} filtered={filtered} telephonyEnabled={data.telephonyEnabled} onReset={resetFilters} />}
+                    {data && rows.length === 0 && <JournalEmpty unqualified={unqualified} filtered={filtered} telephonyEnabled={data.telephonyEnabled} mine={scope === "mine"} onReset={resetFilters} />}
                     {data && rows.length > 0 && (
                         <table className={cn("bui-table bui-table-dense w-full table-fixed border-collapse bg-surface text-[13px] transition-opacity", loading && "opacity-60")}>
                             <thead className="sticky top-0 z-[1]">
                                 <tr className="bg-surface-2/95 shadow-[inset_0_-1px_0_var(--ds-line)] backdrop-blur">
                                     <th className={cn(TH, FIRST_CELL, multiDay ? "w-[104px]" : "w-[76px]")}>{multiDay ? "Date" : "Heure"}</th>
                                     <th className={TH}>Prospect</th>
-                                    <th className={cn(TH, "w-[132px] @min-[720px]:w-[188px]")}>{unqualified ? "Issue" : "Statut"}</th>
+                                    <th className={cn(TH, "w-[132px] @min-[720px]:w-[188px]")}>Résultat</th>
                                     <th className={cn(TH, "hidden w-[108px] @min-[560px]:table-cell")}>Durée</th>
                                     {scope === "team" && <th className={cn(TH, "hidden @min-[720px]:table-cell", showPane ? "w-[52px]" : "w-[152px]")}>SDR</th>}
                                     {!unqualified && !showPane && <th className={cn(TH, "hidden w-[18%] @min-[1100px]:table-cell")}>Mission</th>}
@@ -479,8 +487,15 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                             </thead>
                             <tbody>
                                 {rows.map((r, i) => (
+                                    <Fragment key={r.id}>
+                                    {unqualified && !r.company && (i === 0 || !!rows[i - 1].company) && (
+                                        <tr className="border-b border-line-subtle bg-surface-2">
+                                            <td colSpan={columnCount} className={cn(TD, FIRST_CELL, "py-2 text-[12px] text-ink-3")}>
+                                                <span className="font-semibold text-ink-2">Hors CRM</span> : numéros inconnus du CRM. Rien à qualifier, ils ne comptent pas dans « À qualifier ».
+                                            </td>
+                                        </tr>
+                                    )}
                                     <Row
-                                        key={r.id}
                                         row={r}
                                         index={i}
                                         active={i === cur}
@@ -501,6 +516,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                                             setOpen({ id: r.id, kind: r.kind });
                                         }}
                                     />
+                                    </Fragment>
                                 ))}
                             </tbody>
                         </table>
@@ -540,7 +556,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                             onHelp={() => setHelp(true)}
                         />
                         <span className="tabular-nums">
-                            {firstRow}–{lastRow} sur {data.total.toLocaleString("fr-FR")}
+                            {firstRow} à {lastRow} sur {data.total.toLocaleString("fr-FR")}
                         </span>
                         {data.total > data.limit && (
                             <div className="flex gap-1">
@@ -601,7 +617,7 @@ function rowStatus(r: JournalRow): { label: string; color: string | null; family
         return r.voicemail ? { label: "Message vocal", color: null, family: "pending" } : { label: "Manqué", color: null, family: "alert" };
     return isFinalStatus(r.telephonyStatus)
         ? { label: TELEPHONY_STATUS_LABELS[r.telephonyStatus], color: null, family: "noreach" }
-        : { label: "Issue inconnue", color: null, family: "noreach" };
+        : { label: "Résultat inconnu", color: null, family: "noreach" };
 }
 
 function Row({
@@ -654,8 +670,8 @@ function Row({
             )}
         >
             <td className={cn(TD, FIRST_CELL, "whitespace-nowrap text-[12px] tabular-nums text-ink-2", (active || opened) && "shadow-[inset_2px_0_0_var(--ds-primary)]")}>
-                {multiDay && <span className="mr-1.5 text-ink-3">{at.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}</span>}
-                {at.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                {multiDay && <span className="mr-1.5 text-ink-3">{at.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" })}</span>}
+                {at.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}
             </td>
             <td className={cn(TD, "min-w-0")}>
                 <button
@@ -670,7 +686,7 @@ function Row({
                     <ProspectIdentity name={r.contact?.name} company={r.company?.name ?? who} role={r.contact?.title} website={r.company?.website} compact />
                 </button>
                 {r.inbound && (
-                    <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-success-ink sm:pl-[47px]">
+                    <p className="mt-1 flex items-center gap-1 text-[12px] font-medium text-success-ink sm:pl-[47px]">
                         <PhoneIncoming className="h-3 w-3" aria-hidden /> Appel entrant
                     </p>
                 )}
@@ -716,7 +732,7 @@ function Row({
             {showSdr && (
                 <td className={cn(TD, "hidden whitespace-nowrap @min-[720px]:table-cell")}>
                     <span className="flex min-w-0 items-center gap-2" title={r.sdr.name}>
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-3 text-[9.5px] font-semibold text-ink-2">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-3 text-[12px] font-semibold leading-none tracking-[-0.04em] text-ink-2" aria-hidden>
                             {r.sdr.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
                         </span>
                         {!compact && <span className="truncate text-ink-2">{r.sdr.name}</span>}
@@ -743,20 +759,21 @@ function Row({
                             <Phone className="h-3.5 w-3.5" />
                         </button>
                     )}
-                    {onQualify && (
+                    {onQualify && r.company && (
                         <button
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
                                 onQualify();
                             }}
-                            disabled={!r.company}
-                            title={r.company ? "Enregistrer le résultat de cet appel (q)" : "Numéro hors CRM : rien à qualifier"}
-                            className="cp-press h-7 rounded-control bg-primary px-2.5 text-[12px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+                            title="Enregistrer le résultat de cet appel (q)"
+                            aria-label={`Qualifier l'appel de ${who}`}
+                            className={cn("cp-press h-7 rounded-control bg-primary px-2.5 text-[12px] font-semibold text-primary-fg hover:bg-primary-hover active:scale-[0.96]", FOCUS_RING)}
                         >
                             Qualifier
                         </button>
                     )}
+                    {onQualify && !r.company && <span className="text-[12px] text-ink-3">Hors CRM</span>}
                     {!onQualify && <ChevronRight className={cn("h-4 w-4 text-ink-4 transition-opacity", active ? "opacity-100" : "opacity-0 group-hover:opacity-100")} aria-hidden />}
                 </span>
             </td>
@@ -768,11 +785,14 @@ function JournalEmpty({
     unqualified,
     filtered,
     telephonyEnabled,
+    mine,
     onReset,
 }: {
     unqualified: boolean;
     filtered: boolean;
     telephonyEnabled: boolean;
+    /** « Mes appels »: the SDR reads it, so speak to them, not to a manager. */
+    mine: boolean;
     onReset: () => void;
 }) {
     if (filtered)
@@ -789,12 +809,22 @@ function JournalEmpty({
         );
     if (unqualified)
         return telephonyEnabled ? (
-            <EmptyBlock title="Tous les appels ont un statut" body="Chaque appel passé avec le téléphone intégré sur la période a été qualifié par son SDR." />
+            mine ? (
+                <EmptyBlock title="Tous vos appels ont un résultat" body="Rien à qualifier sur la période. Retournez au poste d'appel pour continuer." />
+            ) : (
+                <EmptyBlock title="Tous les appels ont un résultat" body="Chaque appel passé avec le téléphone intégré sur la période a été qualifié par son SDR." />
+            )
+        ) : mine ? (
+            <EmptyBlock title="Téléphone intégré non configuré" body="Votre ligne n'est pas encore configurée. Prévenez votre manager." />
         ) : (
             <EmptyBlock
                 title="Téléphone intégré non configuré"
-                body="Cette vue liste les appels passés depuis le CRM sans statut. Configurez Twilio dans Paramètres → Téléphonie."
+                body="Cette vue liste les appels passés depuis le CRM sans résultat. Configurez la ligne dans Paramètres, Téléphonie."
             />
         );
-    return <EmptyBlock title="Aucun appel sur la période" body="Les appels apparaissent ici dès qu'un SDR enregistre un résultat d'appel." />;
+    return mine ? (
+        <EmptyBlock title="Aucun appel sur la période" body="Vos appels apparaissent ici dès que vous enregistrez un résultat d'appel. Élargissez la période pour voir les précédents." />
+    ) : (
+        <EmptyBlock title="Aucun appel sur la période" body="Les appels apparaissent ici dès qu'un SDR enregistre un résultat d'appel." />
+    );
 }

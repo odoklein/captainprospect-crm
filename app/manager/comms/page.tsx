@@ -207,8 +207,8 @@ export default function ManagerCommsPage() {
             } else {
                 error("Erreur", "Impossible de charger les discussions");
             }
-        } catch (error) {
-            console.error("Error fetching threads:", error);
+        } catch (err) {
+            console.error("Error fetching threads:", err);
             error("Erreur", "Impossible de charger les discussions");
         } finally {
             setIsLoading(false);
@@ -224,8 +224,8 @@ export default function ManagerCommsPage() {
                 const data = await res.json();
                 setStats(data);
             }
-        } catch (error) {
-            console.error("Error fetching stats:", error);
+        } catch (err) {
+            console.error("Error fetching stats:", err);
         }
     }, []);
 
@@ -240,8 +240,8 @@ export default function ManagerCommsPage() {
             } else {
                 error("Erreur", "Impossible de charger la discussion");
             }
-        } catch (error) {
-            console.error("Error fetching thread:", error);
+        } catch (err) {
+            console.error("Error fetching thread:", err);
             error("Erreur", "Impossible de charger la discussion");
         } finally {
             setIsLoadingThread(false);
@@ -620,8 +620,8 @@ export default function ManagerCommsPage() {
             } else {
                 error("Erreur", "Impossible de créer la discussion");
             }
-        } catch (error) {
-            console.error("Error creating thread:", error);
+        } catch (err) {
+            console.error("Error creating thread:", err);
             error("Erreur", "Impossible de créer la discussion");
         }
     };
@@ -655,7 +655,7 @@ export default function ManagerCommsPage() {
                         <CommsPageHeader
                             title="Communications"
                             subtitle="Gérez les discussions avec l'équipe"
-                            slimTitle="Communications — Messages"
+                            slimTitle="Communications"
                             icon={<MessageSquare className="w-6 h-6 text-white" />}
                             collapsible={true}
                             actions={

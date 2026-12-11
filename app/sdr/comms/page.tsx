@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { Suspense, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useSession } from "next-auth/react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useCommsRealtime } from "@/hooks/useCommsRealtime";
-import { useToast } from "@/components/ui";
+import { Button, EmptyState, LoadError, useToast } from "@/components/ui";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import type { CommsRealtimePayload } from "@/lib/comms/events";
 import {
     MessageSquare,
@@ -21,9 +23,7 @@ import {
     PanelLeftClose,
     PanelLeft,
     Loader2,
-    AlertCircle,
 } from "@/components/icons";
-import { Button, Input } from "@/components/ui";
 import { CommsPageHeader } from "@/components/comms/CommsPageHeader";
 import { ThreadList } from "@/components/comms/ThreadList";
 import { ThreadView } from "@/components/comms/ThreadView";
@@ -34,7 +34,6 @@ import type {
     CommsThreadView,
     CommsMessageView,
     CommsInboxStats,
-    CommsInboxFilters,
     CommsChannelType,
     CommsThreadStatus,
     CreateThreadRequest,
@@ -72,14 +71,27 @@ const FILTER_OPTIONS: {
     label: string;
     icon: typeof Target;
 }[] = [
-        { type: "all", label: "Tous", icon: MessageSquare },
-        { type: "MISSION", label: "Missions", icon: Target },
-        { type: "CLIENT", label: "Clients", icon: Building2 },
-        { type: "CAMPAIGN", label: "Campagnes", icon: FileText },
-        { type: "GROUP", label: "Groupes", icon: Users },
-        { type: "DIRECT", label: "Directs", icon: MessageCircle },
-        { type: "BROADCAST", label: "Annonces", icon: Megaphone },
-    ];
+    { type: "all", label: "Toutes", icon: MessageSquare },
+    { type: "MISSION", label: "Missions", icon: Target },
+    { type: "CLIENT", label: "Clients", icon: Building2 },
+    { type: "CAMPAIGN", label: "Campagnes", icon: FileText },
+    { type: "GROUP", label: "Groupes", icon: Users },
+    { type: "DIRECT", label: "Directs", icon: MessageCircle },
+    { type: "BROADCAST", label: "Annonces", icon: Megaphone },
+];
+
+const CHANNEL_TYPES = FILTER_OPTIONS.map((o) => o.type).filter((t): t is CommsChannelType => t !== "all");
+
+function isChannelType(v: string | null): v is CommsChannelType {
+    return !!v && (CHANNEL_TYPES as string[]).includes(v);
+}
+
+const ICON_BUTTON = cn(
+    "inline-flex size-9 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink active:scale-[0.96] disabled:opacity-50",
+    FOCUS_RING,
+);
+const PANEL = "rounded-card border border-transparent bg-surface shadow-edge overflow-hidden flex-1 min-h-0 flex flex-col";
+const CLEAR_FILTERS = { canal: null, q: null };
 
 // ============================================
 // CUSTOM HOOK FOR DEBOUNCED VALUE
@@ -102,28 +114,71 @@ function useDebounce<T>(value: T, delay: number): T {
 }
 
 // ============================================
-// MAIN PAGE COMPONENT
+// PAGE: « Équipe », the SDR's discussions with the team (managers, missions).
+// Filters (channel type, search) live in the URL.
 // ============================================
 
 export default function SDRCommsPage() {
+    // useSearchParams needs a Suspense boundary.
+    return (
+        <Suspense fallback={null}>
+            <SDRCommsView />
+        </Suspense>
+    );
+}
+
+function SDRCommsView() {
     const { data: session } = useSession();
-    const { error, success } = useToast();
+    const { error: showError, success } = useToast();
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
 
     const [threads, setThreads] = useState<CommsThreadListItem[]>([]);
     const [selectedThread, setSelectedThread] = useState<CommsThreadView | null>(null);
     const [stats, setStats] = useState<CommsInboxStats | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [listFailed, setListFailed] = useState(false);
     const [isLoadingThread, setIsLoadingThread] = useState(false);
+    /** Id of the discussion that did not load, to offer « Réessayer ». */
+    const [threadFailed, setThreadFailed] = useState<string | null>(null);
     const [showNewThreadModal, setShowNewThreadModal] = useState(false);
     const [showSearchPanel, setShowSearchPanel] = useState(false);
     const [isListCollapsed, setIsListCollapsed] = useState(false);
     const [focusMode, setFocusMode] = useState(false);
+    /** Channel types the SDR actually has discussions in (from the unfiltered list). */
+    const [availableTypes, setAvailableTypes] = useState<Set<CommsChannelType> | null>(null);
 
-    // Filters
-    const [filters, setFilters] = useState<CommsInboxFilters>({});
-    const [searchQuery, setSearchQuery] = useState("");
-    const debouncedSearchQuery = useDebounce(searchQuery, 400);
+    // Filters, kept in the URL: ?canal=MISSION&q=…
+    const canalParam = searchParams.get("canal");
+    const typeFilter: CommsChannelType | undefined = isChannelType(canalParam) ? canalParam : undefined;
+    const urlSearch = searchParams.get("q") ?? "";
+    const [searchQuery, setSearchQuery] = useState(urlSearch);
+    const debouncedSearchQuery = useDebounce(searchQuery.trim(), 400);
+    const setParams = useCallback(
+        (updates: Record<string, string | null>) => {
+            const next = new URLSearchParams(searchParams.toString());
+            for (const [k, v] of Object.entries(updates)) {
+                if (v) next.set(k, v);
+                else next.delete(k);
+            }
+            const qs = next.toString();
+            router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [router, pathname, searchParams],
+    );
+    useEffect(() => {
+        if (debouncedSearchQuery !== urlSearch) setParams({ q: debouncedSearchQuery || null });
+        // Only the typed text drives this; a URL change (back button) is read directly.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearchQuery]);
+
+    const clearFilters = () => {
+        setSearchQuery("");
+        setParams(CLEAR_FILTERS);
+    };
+
     const selectedThreadIdRef = useRef<string | null>(null);
     selectedThreadIdRef.current = selectedThread?.id ?? null;
 
@@ -131,33 +186,31 @@ export default function SDRCommsPage() {
     const [typingByThread, setTypingByThread] = useState<Record<string, string[]>>({});
     const typingTimeoutRef = useRef<Record<string, Record<string, ReturnType<typeof setTimeout>>>>({});
 
-    // Fetch threads
+    // Fetch threads. A failure shows an error with « Réessayer », never an empty list.
     const fetchThreads = useCallback(async (refresh = false) => {
         if (refresh) setIsRefreshing(true);
         else setIsLoading(true);
 
         try {
             const params = new URLSearchParams();
-            if (filters.type) params.set("type", filters.type);
-            if (filters.status) params.set("status", filters.status);
-            if (filters.unreadOnly) params.set("unreadOnly", "true");
-            if (debouncedSearchQuery) params.set("search", debouncedSearchQuery);
+            if (typeFilter) params.set("type", typeFilter);
+            if (urlSearch) params.set("search", urlSearch);
 
             const res = await fetch(`/api/comms/threads?${params}`);
-            if (res.ok) {
-                const data = await res.json();
-                setThreads(data.threads || []);
-            } else {
-                error("Erreur", "Impossible de charger les discussions");
-            }
-        } catch (error) {
-            console.error("Error fetching threads:", error);
-            error("Erreur", "Impossible de charger les discussions");
+            if (!res.ok) throw new Error(`threads ${res.status}`);
+            const data = await res.json();
+            const list: CommsThreadListItem[] = data.threads || [];
+            setThreads(list);
+            setListFailed(false);
+            if (!typeFilter && !urlSearch) setAvailableTypes(new Set(list.map((t) => t.channelType)));
+        } catch (fetchError) {
+            console.error("Error fetching threads:", fetchError);
+            setListFailed(true);
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    }, [filters, debouncedSearchQuery, error]);
+    }, [typeFilter, urlSearch]);
 
     // Fetch stats
     const fetchStats = useCallback(async () => {
@@ -167,29 +220,28 @@ export default function SDRCommsPage() {
                 const data = await res.json();
                 setStats(data);
             }
-        } catch (error) {
-            console.error("Error fetching stats:", error);
+        } catch (statsError) {
+            console.error("Error fetching stats:", statsError);
         }
     }, []);
 
-    // Fetch thread details
+    // Fetch thread details. A failure shows an error with « Réessayer » in the pane.
     const fetchThreadDetails = useCallback(async (threadId: string) => {
         setIsLoadingThread(true);
+        setThreadFailed(null);
         try {
             const res = await fetch(`/api/comms/threads/${threadId}`);
-            if (res.ok) {
-                const data = await res.json();
-                setSelectedThread(data);
-            } else {
-                error("Erreur", "Impossible de charger la discussion");
-            }
-        } catch (error) {
-            console.error("Error fetching thread:", error);
-            error("Erreur", "Impossible de charger la discussion");
+            if (!res.ok) throw new Error(`thread ${res.status}`);
+            const data = await res.json();
+            setSelectedThread(data);
+        } catch (threadError) {
+            console.error("Error fetching thread:", threadError);
+            setSelectedThread(null);
+            setThreadFailed(threadId);
         } finally {
             setIsLoadingThread(false);
         }
-    }, [error]);
+    }, []);
 
     const statsRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const debouncedFetchStats = useCallback(() => {
@@ -307,36 +359,47 @@ export default function SDRCommsPage() {
         );
     }, [selectedThread, session?.user?.id, onlineUsers]);
 
-    // Initial load
+    // Initial load, and again when a filter changes
     useEffect(() => {
-        fetchThreads();
-        fetchStats();
-    }, [fetchThreads, fetchStats]);
+        void fetchThreads();
+    }, [fetchThreads]);
+    useEffect(() => {
+        void fetchStats();
+    }, [fetchStats]);
 
-    const handleSelectThread = useCallback(
-        (thread: CommsThreadListItem) => {
-            const minimalThread: CommsThreadView = { ...thread, participants: [], messages: [] };
-            setSelectedThread(minimalThread);
-            setIsLoadingThread(true);
-            fetch(`/api/comms/threads/${thread.id}`)
-                .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Failed"))))
-                .then((data: CommsThreadView) => setSelectedThread((prev) => (prev?.id === thread.id ? data : prev)))
-                .catch(() => { error("Erreur", "Impossible de charger la discussion"); setSelectedThread((prev) => (prev?.id === thread.id ? null : prev)); })
-                .finally(() => setIsLoadingThread(false));
-        },
-        [error]
-    );
+    const handleSelectThread = useCallback((thread: CommsThreadListItem) => {
+        const minimalThread: CommsThreadView = { ...thread, participants: [], messages: [] };
+        setSelectedThread(minimalThread);
+        setThreadFailed(null);
+        setIsLoadingThread(true);
+        fetch(`/api/comms/threads/${thread.id}`)
+            .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Failed"))))
+            .then((data: CommsThreadView) => setSelectedThread((prev) => (prev?.id === thread.id ? data : prev)))
+            .catch(() => {
+                setSelectedThread((prev) => (prev?.id === thread.id ? null : prev));
+                setThreadFailed(thread.id);
+            })
+            .finally(() => setIsLoadingThread(false));
+    }, []);
 
     // Handle close thread panel
     const handleCloseThread = () => {
         setSelectedThread(null);
-        fetchThreads(true);
+        void fetchThreads(true);
     };
 
     const handleStatusChange = useCallback(
         async (status: CommsThreadStatus) => {
             const thread = selectedThread;
             if (!thread) return;
+            const rollback = () => {
+                setSelectedThread((prev) => (prev?.id === thread.id ? { ...prev, status: thread.status } : prev));
+                setThreads((prev) => prev.map((t) => (t.id === thread.id ? { ...t, status: thread.status } : t)));
+                showError(
+                    status === "RESOLVED" ? "Discussion non résolue" : "Discussion non archivée",
+                    "Vérifiez votre connexion, puis réessayez.",
+                );
+            };
             setSelectedThread((prev) => (prev?.id === thread.id ? { ...prev, status } : prev));
             setThreads((prev) => prev.map((t) => (t.id === thread.id ? { ...t, status } : t)));
             try {
@@ -346,20 +409,16 @@ export default function SDRCommsPage() {
                     body: JSON.stringify({ status }),
                 });
                 if (res.ok) {
-                    success("Succès", status === "RESOLVED" ? "Discussion résolue" : "Discussion archivée");
+                    success(status === "RESOLVED" ? "Discussion résolue" : "Discussion archivée");
                     void fetchStats();
                 } else {
-                    setSelectedThread((prev) => (prev?.id === thread.id ? { ...prev, status: thread.status } : prev));
-                    setThreads((prev) => prev.map((t) => (t.id === thread.id ? { ...t, status: thread.status } : t)));
-                    error("Erreur", "Impossible de modifier le statut");
+                    rollback();
                 }
-            } catch (err) {
-                setSelectedThread((prev) => (prev?.id === thread.id ? { ...prev, status: thread.status } : prev));
-                setThreads((prev) => prev.map((t) => (t.id === thread.id ? { ...t, status: thread.status } : t)));
-                error("Erreur", "Impossible de modifier le statut");
+            } catch {
+                rollback();
             }
         },
-        [selectedThread, success, error, fetchStats]
+        [selectedThread, success, showError, fetchStats]
     );
 
     const handleSendMessage = useCallback(
@@ -401,14 +460,14 @@ export default function SDRCommsPage() {
                     void fetchStats();
                 } else {
                     setSelectedThread((prev) => (prev?.id === thread.id ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) } : prev));
-                    error("Erreur", json?.error ?? "Impossible d'envoyer le message");
+                    showError("Message non envoyé", json?.error ?? "Vérifiez votre connexion, puis renvoyez-le.");
                 }
-            } catch (err) {
+            } catch {
                 setSelectedThread((prev) => (prev?.id === thread.id ? { ...prev, messages: prev.messages.filter((m) => m.id !== tempId) } : prev));
-                error("Erreur", "Impossible d'envoyer le message");
+                showError("Message non envoyé", "Vérifiez votre connexion, puis renvoyez-le.");
             }
         },
-        [selectedThread?.id, session?.user, error]
+        [selectedThread, session?.user, showError, fetchStats]
     );
 
     // Handle create thread
@@ -422,29 +481,30 @@ export default function SDRCommsPage() {
 
             if (res.ok) {
                 const { id } = await res.json();
-                success("Succès", "Discussion créée");
-                fetchThreads(true);
-                fetchStats();
-                fetchThreadDetails(id);
+                success("Discussion créée");
+                void fetchThreads(true);
+                void fetchStats();
+                void fetchThreadDetails(id);
             } else {
-                error("Erreur", "Impossible de créer la discussion");
+                showError("Discussion non créée", "Vérifiez les destinataires, puis réessayez.");
             }
-        } catch (error) {
-            console.error("Error creating thread:", error);
-            error("Erreur", "Impossible de créer la discussion");
+        } catch (createError) {
+            console.error("Error creating thread:", createError);
+            showError("Discussion non créée", "Vérifiez votre connexion, puis réessayez.");
         }
     };
 
-    // Handle filter change
-    const handleFilterChange = (type: CommsChannelType | "all") => {
-        setFilters((prev) => ({
-            ...prev,
-            type: type === "all" ? undefined : type,
-        }));
-    };
-
-    // Calculate stats from data
     const totalUnread = stats?.totalUnread || 0;
+    const filtered = !!typeFilter || !!urlSearch;
+    // Only the kinds of discussion the SDR has (and always the one selected).
+    const filterOptions = FILTER_OPTIONS.filter(
+        (opt) =>
+            opt.type === "all" ||
+            !availableTypes ||
+            availableTypes.has(opt.type) ||
+            opt.type === typeFilter ||
+            (stats?.unreadByType[opt.type] ?? 0) > 0,
+    );
 
     // Format typing indicator text
     const getTypingText = (threadId: string) => {
@@ -455,244 +515,251 @@ export default function SDRCommsPage() {
         return `${users[0]} et ${users.length - 1} autres`;
     };
 
+    const liveMessage = isLoading
+        ? "Chargement des discussions"
+        : listFailed
+          ? ""
+          : `${threads.length} discussion${threads.length > 1 ? "s" : ""}${filtered ? " pour ce filtre" : ""}`;
+
     return (
-        <div className="flex flex-col min-h-[calc(100vh-8rem)] pb-10 bg-slate-100 dark:bg-slate-900">
+        <div className="flex h-full min-h-[480px] flex-col">
             {!focusMode && (
-            <>
-            <div className="shrink-0 space-y-4">
-                <CommsPageHeader
-                title="Communications"
-                subtitle="Discussions avec l'équipe et les missions"
-                slimTitle="Communications — Messages"
-                icon={<MessageSquare className="w-6 h-6 text-white" />}
-                collapsible={true}
-                actions={
-                    <>
-                        <button
-                            onClick={() => fetchThreads(true)}
-                            disabled={isRefreshing}
-                            className={cn(
-                                "p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors disabled:opacity-50"
-                            )}
-                            title="Actualiser"
-                        >
-                            <RefreshCw className={cn("w-4 h-4 text-slate-500", isRefreshing && "animate-spin")} />
-                        </button>
-                        <button
-                            onClick={() => setShowSearchPanel(true)}
-                            className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
-                            title="Recherche avancée"
-                        >
-                            <Search className="w-4 h-4 text-slate-500" />
-                        </button>
-                        <Button
-                            onClick={() => setShowNewThreadModal(true)}
-                            className="h-9 px-4 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium shadow-sm"
-                        >
-                            <Plus className="w-4 h-4 mr-1.5" />
-                            Nouveau message
-                        </Button>
-                    </>
-                }
-            />
-            </div>
-            </>
+                <div className="shrink-0">
+                    <CommsPageHeader
+                        title="Équipe"
+                        subtitle="Vos discussions avec l'équipe et les missions"
+                        collapsible={false}
+                        actions={
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => void fetchThreads(true)}
+                                    disabled={isRefreshing}
+                                    aria-label="Actualiser les discussions"
+                                    className={ICON_BUTTON}
+                                >
+                                    <RefreshCw className={cn("size-4", isRefreshing && "animate-spin motion-reduce:animate-none")} absoluteStrokeWidth aria-hidden />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSearchPanel(true)}
+                                    aria-label="Rechercher dans les messages"
+                                    className={ICON_BUTTON}
+                                >
+                                    <Search className="size-4" absoluteStrokeWidth aria-hidden />
+                                </button>
+                                <Button size="sm" onClick={() => setShowNewThreadModal(true)} className="active:scale-[0.96]">
+                                    <Plus className="size-4" absoluteStrokeWidth aria-hidden />
+                                    Nouveau message
+                                </Button>
+                            </>
+                        }
+                    />
+                </div>
             )}
 
-            {/* Main Content - stretches to fill; when focusMode, list hidden and chat full width */}
+            {/* Fills the height left; in focus mode the list is hidden and the chat takes the width */}
             <div className={cn("flex-1 min-h-0 flex flex-col", focusMode ? "mt-0" : "mt-4")}>
-            <div className="grid grid-cols-12 gap-6 flex-1 min-h-0">
-                {/* Thread List Panel - hidden in focus mode */}
-                <div className={cn(
-                    "transition-all duration-300 flex flex-col min-h-0",
-                    focusMode ? "hidden" : isListCollapsed ? "col-span-1" : "col-span-4"
-                )}>
-                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex-1 min-h-0 flex flex-col">
-                        {/* List Header */}
-                        <div className={cn(
-                            "border-b border-slate-200 p-4",
-                            isListCollapsed && "p-2 flex items-center justify-center"
-                        )}>
-                            {!isListCollapsed ? (
-                                <>
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div className="flex items-center gap-2">
-                                            <h2 className="font-semibold text-slate-900">Messages</h2>
-                                            {totalUnread > 0 && (
-                                                <span className="px-2 py-0.5 text-xs font-medium text-white bg-primary-500 rounded-full">
-                                                    {totalUnread}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <button
-                                            onClick={() => setIsListCollapsed(true)}
-                                            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                                            title="Réduire le panneau"
-                                        >
-                                            <PanelLeftClose className="w-4 h-4" />
-                                        </button>
-                                    </div>
-
-                                    {/* Search */}
-                                    <div className="relative mb-3">
-                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                                        <Input
-                                            value={searchQuery}
-                                            onChange={(e) => setSearchQuery(e.target.value)}
-                                            placeholder="Rechercher..."
-                                            className="pl-9 h-9 text-sm bg-slate-50 border-slate-200 focus:bg-white"
-                                        />
-                                    </div>
-
-                                    {/* Filter Pills */}
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {FILTER_OPTIONS.map((opt) => (
-                                            <button
-                                                key={opt.type}
-                                                onClick={() => handleFilterChange(opt.type)}
-                                                className={cn(
-                                                    "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all",
-                                                    (filters.type === opt.type || (opt.type === "all" && !filters.type))
-                                                        ? "bg-primary-100 text-primary-700 shadow-sm"
-                                                        : "text-slate-600 hover:bg-slate-100"
-                                                )}
-                                            >
-                                                <opt.icon className="w-3.5 h-3.5" />
-                                                {opt.label}
-                                                {stats && opt.type !== "all" && stats.unreadByType[opt.type as CommsChannelType] > 0 && (
-                                                    <span className="px-1.5 py-0.5 text-[10px] bg-primary-500 text-white rounded-full">
-                                                        {stats.unreadByType[opt.type as CommsChannelType]}
+                <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
+                    {/* Thread list */}
+                    <div className={cn("flex flex-col min-h-0", focusMode ? "hidden" : isListCollapsed ? "col-span-1" : "col-span-4")}>
+                        <section className={PANEL} aria-label="Discussions">
+                            <div className={cn("border-b border-line-subtle p-4", isListCollapsed && "p-2 flex items-center justify-center")}>
+                                {!isListCollapsed ? (
+                                    <>
+                                        <div className="mb-3 flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <h2 className="text-[16px] font-semibold text-ink">Discussions</h2>
+                                                {totalUnread > 0 && (
+                                                    <span className="rounded-full bg-primary-600 px-2 py-0.5 text-[12px] font-medium tabular-nums text-white">
+                                                        {totalUnread}
+                                                        <span className="sr-only"> non lus</span>
                                                     </span>
                                                 )}
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    {/* Active filter indicator */}
-                                    {(filters.type || debouncedSearchQuery) && (
-                                        <div className="mt-3 flex items-center justify-between">
-                                            <span className="text-xs text-slate-500">
-                                                {threads.length} résultat{threads.length !== 1 ? "s" : ""}
-                                            </span>
+                                            </div>
                                             <button
-                                                onClick={() => {
-                                                    setFilters({});
-                                                    setSearchQuery("");
-                                                }}
-                                                className="text-xs text-primary-600 hover:text-primary-700"
+                                                type="button"
+                                                onClick={() => setIsListCollapsed(true)}
+                                                aria-label="Réduire la liste des discussions"
+                                                className={cn(ICON_BUTTON, "size-8")}
                                             >
-                                                Effacer les filtres
+                                                <PanelLeftClose className="size-4" absoluteStrokeWidth aria-hidden />
                                             </button>
                                         </div>
-                                    )}
-                                </>
-                            ) : (
-                                <div className="flex flex-col items-center gap-2">
-                                    <button
-                                        onClick={() => setIsListCollapsed(false)}
-                                        className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                                        title="Développer le panneau"
-                                    >
-                                        <PanelLeft className="w-5 h-5" />
-                                    </button>
-                                    {totalUnread > 0 && (
-                                        <span className="px-2 py-0.5 text-xs font-medium text-white bg-primary-500 rounded-full">
-                                            {totalUnread}
-                                        </span>
-                                    )}
-                                </div>
-                            )}
-                        </div>
 
-                        {/* Thread List */}
-                        <div className={cn(
-                            "flex-1 overflow-y-auto",
-                            isListCollapsed && "hidden"
-                        )}>
-                            {isLoading ? (
-                                <div className="space-y-2 p-4">
-                                    {[1, 2, 3, 4, 5].map((i) => (
-                                        <div
-                                            key={i}
-                                            className="animate-pulse bg-slate-100 rounded-xl h-20"
-                                        />
-                                    ))}
-                                </div>
-                            ) : threads.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center h-full py-12">
-                                    <div className="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
-                                        <MessageSquare className="w-8 h-8 text-slate-400" />
+                                        {/* Search */}
+                                        <div className="relative mb-3">
+                                            <label htmlFor="comms-list-search" className="sr-only">
+                                                Filtrer les discussions
+                                            </label>
+                                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" absoluteStrokeWidth aria-hidden />
+                                            <input
+                                                id="comms-list-search"
+                                                type="search"
+                                                value={searchQuery}
+                                                onChange={(e) => setSearchQuery(e.target.value)}
+                                                placeholder="Filtrer les discussions"
+                                                className={cn("h-9 w-full rounded-control border border-transparent bg-surface-2 pl-9 pr-3 text-[13px] text-ink placeholder:text-ink-4 transition-colors hover:bg-surface-3", FOCUS_RING)}
+                                            />
+                                        </div>
+
+                                        {/* Filter pills */}
+                                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Type de discussion">
+                                            {filterOptions.map((opt) => {
+                                                const on = opt.type === "all" ? !typeFilter : typeFilter === opt.type;
+                                                const unread = opt.type !== "all" ? stats?.unreadByType[opt.type] ?? 0 : 0;
+                                                return (
+                                                    <button
+                                                        key={opt.type}
+                                                        type="button"
+                                                        aria-pressed={on}
+                                                        onClick={() => setParams({ canal: opt.type === "all" ? null : opt.type })}
+                                                        className={cn(
+                                                            "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium transition-colors active:scale-[0.96]",
+                                                            FOCUS_RING,
+                                                            on ? "bg-ink text-surface" : "text-ink-2 hover:bg-surface-3",
+                                                        )}
+                                                    >
+                                                        <opt.icon className="size-3.5" absoluteStrokeWidth aria-hidden />
+                                                        {opt.label}
+                                                        {unread > 0 && (
+                                                            <span className={cn("rounded-full px-1.5 text-[12px] tabular-nums", on ? "bg-surface/20" : "bg-primary-600 text-white")}>
+                                                                {unread}
+                                                                <span className="sr-only"> non lus</span>
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {/* Active filter indicator */}
+                                        {filtered && (
+                                            <div className="mt-3 flex items-center justify-between">
+                                                <span className="text-[12px] tabular-nums text-ink-3">
+                                                    {threads.length} résultat{threads.length > 1 ? "s" : ""}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={clearFilters}
+                                                    className={cn("rounded-[6px] text-[12px] font-medium text-link underline-offset-2 hover:underline", FOCUS_RING)}
+                                                >
+                                                    Effacer les filtres
+                                                </button>
+                                            </div>
+                                        )}
+                                    </>
+                                ) : (
+                                    <div className="flex flex-col items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsListCollapsed(false)}
+                                            aria-label="Afficher la liste des discussions"
+                                            className={ICON_BUTTON}
+                                        >
+                                            <PanelLeft className="size-5" absoluteStrokeWidth aria-hidden />
+                                        </button>
+                                        {totalUnread > 0 && (
+                                            <span className="rounded-full bg-primary-600 px-2 py-0.5 text-[12px] font-medium tabular-nums text-white">
+                                                {totalUnread}
+                                                <span className="sr-only"> non lus</span>
+                                            </span>
+                                        )}
                                     </div>
-                                    <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                                        {debouncedSearchQuery || filters.type ? "Aucun résultat" : "Aucune discussion"}
-                                    </h3>
-                                    <p className="text-sm text-slate-500 text-center max-w-xs">
-                                        {debouncedSearchQuery || filters.type
-                                            ? "Essayez de modifier vos filtres"
-                                            : "Envoyez un premier message pour commencer"
+                                )}
+                            </div>
+
+                            <p role="status" className="sr-only">
+                                {liveMessage}
+                            </p>
+
+                            <div className={cn("flex-1 overflow-y-auto", isListCollapsed && "hidden")}>
+                                {isLoading ? (
+                                    <div className="space-y-2 p-4" aria-hidden>
+                                        {[1, 2, 3, 4, 5].map((i) => (
+                                            <div key={i} className="h-20 animate-pulse rounded-panel bg-surface-2 motion-reduce:animate-none" />
+                                        ))}
+                                    </div>
+                                ) : listFailed ? (
+                                    <LoadError what="vos discussions" variant="inline" onRetry={() => void fetchThreads(true)} retrying={isRefreshing} />
+                                ) : threads.length === 0 ? (
+                                    <EmptyState
+                                        variant="inline"
+                                        icon={MessageSquare}
+                                        className="py-10"
+                                        title={filtered ? "Aucune discussion pour ce filtre" : "Aucune discussion"}
+                                        description={filtered ? "Effacez les filtres pour revoir toutes vos discussions." : "Écrivez à un manager ou à votre équipe avec « Nouveau message »."}
+                                        action={
+                                            filtered ? (
+                                                <Button variant="secondary" size="sm" onClick={clearFilters}>
+                                                    Effacer les filtres
+                                                </Button>
+                                            ) : (
+                                                <Button size="sm" onClick={() => setShowNewThreadModal(true)}>
+                                                    <Plus className="size-4" absoluteStrokeWidth aria-hidden />
+                                                    Nouveau message
+                                                </Button>
+                                            )
                                         }
-                                    </p>
-                                </div>
-                            ) : (
-                                <ThreadList
-                                    threads={threads}
-                                    selectedId={selectedThread?.id}
-                                    onSelect={handleSelectThread}
-                                    currentUserId={session?.user?.id}
-                                />
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Thread View Panel - full width in focus mode */}
-                <div className={cn(
-                    "transition-all duration-300 flex flex-col min-h-0",
-                    focusMode ? "col-span-12" : isListCollapsed ? "col-span-11" : "col-span-8"
-                )}>
-                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex-1 min-h-0 flex flex-col">
-                        {isLoadingThread ? (
-                            <div className="flex items-center justify-center h-full">
-                                <div className="flex flex-col items-center gap-3">
-                                    <Loader2 className="w-8 h-8 text-primary-500 animate-spin" />
-                                    <p className="text-sm text-slate-500">Chargement...</p>
-                                </div>
+                                    />
+                                ) : (
+                                    <ThreadList
+                                        threads={threads}
+                                        selectedId={selectedThread?.id}
+                                        onSelect={handleSelectThread}
+                                        currentUserId={session?.user?.id}
+                                    />
+                                )}
                             </div>
-                        ) : selectedThread ? (
-                            <ThreadView
-                                thread={selectedThread}
-                                onClose={handleCloseThread}
-                                onStatusChange={handleStatusChange}
-                                onSendMessage={handleSendMessage}
-                                onReactionToggle={() => selectedThread && fetchThreadDetails(selectedThread.id)}
-                                currentUserId={session?.user?.id || ""}
-                                typingUserName={getTypingText(selectedThread.id)}
-                                focusMode={focusMode}
-                                onFocusModeChange={setFocusMode}
-                                isRecipientOnline={isRecipientOnline}
-                                onTyping={handleTyping}
-                            />
-                        ) : (
-                            <div className="flex-1 flex flex-col items-center justify-center h-full">
-                                <div className="text-center">
-                                    <div className="w-20 h-20 rounded-2xl bg-primary-50 flex items-center justify-center mx-auto mb-5">
-                                        <Mail className="w-10 h-10 text-primary-500" />
+                        </section>
+                    </div>
+
+                    {/* Thread view: full width in focus mode */}
+                    <div className={cn("flex flex-col min-h-0", focusMode ? "col-span-12" : isListCollapsed ? "col-span-11" : "col-span-8")}>
+                        <section className={PANEL} aria-label="Discussion ouverte">
+                            {isLoadingThread && !selectedThread?.messages.length ? (
+                                <div className="flex h-full items-center justify-center" role="status">
+                                    <div className="flex flex-col items-center gap-3">
+                                        <Loader2 className="size-6 animate-spin text-ink-3 motion-reduce:animate-none" absoluteStrokeWidth aria-hidden />
+                                        <p className="text-[13px] text-ink-3">Chargement de la discussion</p>
                                     </div>
-                                    <h3 className="text-xl font-semibold text-slate-900 mb-2">
-                                        Sélectionnez une discussion
-                                    </h3>
-                                    <p className="text-sm text-slate-500 max-w-sm">
-                                        Choisissez une conversation dans la liste pour commencer
+                                </div>
+                            ) : threadFailed ? (
+                                <div className="flex h-full items-center justify-center">
+                                    <LoadError what="cette discussion" variant="inline" onRetry={() => void fetchThreadDetails(threadFailed)} retrying={isLoadingThread} />
+                                </div>
+                            ) : selectedThread ? (
+                                <ThreadView
+                                    thread={selectedThread}
+                                    onClose={handleCloseThread}
+                                    onStatusChange={handleStatusChange}
+                                    onSendMessage={handleSendMessage}
+                                    onReactionToggle={async () => {
+                                        await fetchThreadDetails(selectedThread.id);
+                                    }}
+                                    currentUserId={session?.user?.id || ""}
+                                    typingUserName={getTypingText(selectedThread.id)}
+                                    focusMode={focusMode}
+                                    onFocusModeChange={setFocusMode}
+                                    isRecipientOnline={isRecipientOnline}
+                                    onTyping={handleTyping}
+                                />
+                            ) : (
+                                <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+                                    <span className="mb-4 flex size-12 items-center justify-center rounded-panel bg-surface-2 text-ink-3" aria-hidden>
+                                        <Mail className="size-6" absoluteStrokeWidth />
+                                    </span>
+                                    <h3 className="text-[16px] font-semibold text-ink">Choisissez une discussion</h3>
+                                    <p className="mt-1 max-w-sm text-[13px] text-ink-3">
+                                        Ouvrez une discussion dans la liste, ou écrivez à l&apos;équipe avec « Nouveau message ».
                                     </p>
                                 </div>
-                            </div>
-                        )}
+                            )}
+                        </section>
                     </div>
                 </div>
             </div>
-            </div>
 
-            {/* New thread modal */}
             <NewThreadModal
                 isOpen={showNewThreadModal}
                 onClose={() => setShowNewThreadModal(false)}
@@ -700,12 +767,11 @@ export default function SDRCommsPage() {
                 userRole={session?.user?.role || ""}
             />
 
-            {/* Search panel */}
             <SearchPanel
                 isOpen={showSearchPanel}
                 onClose={() => setShowSearchPanel(false)}
                 onResultClick={(threadId) => {
-                    fetchThreadDetails(threadId);
+                    void fetchThreadDetails(threadId);
                     setShowSearchPanel(false);
                 }}
             />

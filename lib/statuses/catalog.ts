@@ -1,5 +1,5 @@
 // ============================================
-// STATUTS D'APPEL — the twelve results of a call, for every mission and client.
+// STATUTS D'APPEL — the thirteen results of a call, for every mission and client.
 //
 // This file is the single source of truth: the SDR picker, the queue
 // priorities, the filters, the reports and the settings page all read it.
@@ -19,6 +19,7 @@ export type StatusPriority = "CALLBACK" | "FOLLOW_UP" | "NEW" | "RETRY" | "SKIP"
 export type StatusCode =
     | "NO_RESPONSE"
     | "BARRAGE_STANDARD"
+    | "BAD_CONTACT"
     | "ORIENTE_AUTRE_INTERLOCUTEUR"
     | "CALLBACK_REQUESTED"
     | "INTERESTED"
@@ -39,7 +40,7 @@ export interface CallStatus {
     /** What the CRM does once it is saved. */
     then: string;
     group: StatusGroupKey;
-    /** Keyboard key in the call panel (a digit, or a letter for the eleventh). */
+    /** Keyboard key in the call panel (a digit, or a letter past the tenth). */
     key: string;
     color: string;
     requiresNote: boolean;
@@ -63,7 +64,7 @@ export const STATUS_GROUPS: readonly { key: StatusGroupKey; label: string; hint:
     { key: "close", label: "À clore", hint: "Sort de la file" },
 ];
 
-/** In display order. The key follows the order: 1 to 9, then 0, then S (siège) and O (orienté). */
+/** In display order. The key follows the order: 1 to 9, then 0, then M (mauvais interlocuteur), O (orienté) and S (siège). */
 export const CALL_STATUSES: readonly CallStatus[] = [
     {
         code: "NO_RESPONSE",
@@ -85,8 +86,8 @@ export const CALL_STATUSES: readonly CallStatus[] = [
     },
     {
         code: "BARRAGE_STANDARD",
-        label: "Barrage / mauvais interlocuteur",
-        when: "Standard, secrétaire ou mauvaise personne",
+        label: "Barrage",
+        when: "Le standard ou la secrétaire filtre l'appel",
         then: "La société reste à appeler. Notez le bon contact si vous l'avez.",
         group: "retry",
         key: "2",
@@ -98,7 +99,28 @@ export const CALL_STATUSES: readonly CallStatus[] = [
         triggersCallback: false,
         exclusionTarget: null,
         reportCategory: "OTHER",
-        absorbs: ["BARRAGE_SECRETAIRE", "BAD_CONTACT", "MAUVAIS_INTERLOCUTEUR"],
+        absorbs: ["BARRAGE_SECRETAIRE"],
+        reasons: [],
+    },
+    {
+        // The person on screen is not the right one: they leave the queue, the
+        // company is still called. Without a person on screen the call panel
+        // logs « Barrage » instead, so the company does not leave the queue.
+        code: "BAD_CONTACT",
+        label: "Mauvais interlocuteur",
+        when: "Joint, mais ce n'est pas la bonne personne",
+        then: "Cette personne sort de la file, la société reste à appeler. Ajoutez le bon contact si vous l'avez.",
+        group: "retry",
+        key: "M",
+        color: "#c026d3",
+        requiresNote: false,
+        priorityLabel: "SKIP",
+        priorityOrder: 999,
+        triggersOpportunity: false,
+        triggersCallback: false,
+        exclusionTarget: null,
+        reportCategory: "OTHER",
+        absorbs: ["MAUVAIS_INTERLOCUTEUR"],
         reasons: [],
     },
     {
@@ -301,11 +323,7 @@ export const OTHER_RESULTS: Readonly<Record<string, { label: string; color: stri
 
 export const LINKEDIN_STATUS_CODES = ["CONNECTION_SENT", "MESSAGE_SENT", "REPLIED"] as const;
 
-/**
- * « Pas bon contact »: the wrong person. Reads as « Barrage / mauvais
- * interlocuteur » like the rest, but stays stored apart because this person
- * leaves the queue while the company is still called.
- */
+/** « Mauvais interlocuteur »: this person leaves the queue while the company is still called. */
 export const WRONG_PERSON_CODE = "BAD_CONTACT";
 
 const BY_CODE: ReadonlyMap<string, CallStatus> = new Map(CALL_STATUSES.map((s) => [s.code, s]));
@@ -316,7 +334,7 @@ export function canonicalStatus(code: string): string {
     return REPLACED_BY.get(code) ?? code;
 }
 
-/** One of the ten, from its own code or from a code it replaced. */
+/** One of the call statuses, from its own code or from a code it replaced. */
 export function callStatus(code: string | null | undefined): CallStatus | null {
     return code ? BY_CODE.get(canonicalStatus(code)) ?? null : null;
 }
@@ -329,7 +347,7 @@ export function codesOfStatus(code: string): string[] {
 
 /** The code to store for what a screen (or an older client) sent; null when it is not a result one can log. */
 export function loggableCode(code: string): string | null {
-    if (code === WRONG_PERSON_CODE || code === "MAIL_ENVOYE" || (LINKEDIN_STATUS_CODES as readonly string[]).includes(code)) return code;
+    if (code === "MAIL_ENVOYE" || (LINKEDIN_STATUS_CODES as readonly string[]).includes(code)) return code;
     const canonical = canonicalStatus(code);
     return BY_CODE.has(canonical) ? canonical : null;
 }

@@ -45,7 +45,18 @@ function picks(): { label: string; date: Date }[] {
     return list;
 }
 
-function describe(value: string): string {
+/** « heure de Paris » on a French computer; otherwise the zone the dates are read in. */
+export function timeZoneNote(): string {
+    try {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return !zone || zone === "Europe/Paris" ? "heure de Paris" : `heure de votre ordinateur (${zone.replace(/_/g, " ")})`;
+    } catch {
+        return "heure de Paris";
+    }
+}
+
+/** « demain à 09:00 », for a datetime-local value. */
+export function describeWhen(value: string): string {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return "";
     const today = new Date();
@@ -61,9 +72,13 @@ const CHIP_MOTION =
     "transition-[transform,background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none motion-reduce:active:scale-100";
 
 export function CallbackQuickPick({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-    const options = useMemo(() => picks(), []);
+    // The list is read again at each render (« Cet après-midi » goes after 13 h); the date of a
+    // chip is computed at the click, so « Dans 1 h » is one hour from the click, not from the opening.
+    const options = picks();
     const [custom, setCustom] = useState(false);
-    const pickedLabel = options.find((o) => toLocalInput(o.date) === value)?.label ?? null;
+    const [chosen, setChosen] = useState<{ label: string; value: string } | null>(null);
+    const pickedLabel = chosen && chosen.value === value ? chosen.label : null;
+    const zone = useMemo(() => timeZoneNote(), []);
 
     return (
         // 12 px inset around 12 px controls: 24 px outer radius.
@@ -74,7 +89,7 @@ export function CallbackQuickPick({ value, onChange }: { value: string; onChange
                     Quand le rappeler ?
                 </p>
                 <p className="ml-auto truncate text-[13px] font-medium text-amber-800" aria-live="polite">
-                    {value ? describe(value) : ""}
+                    {value ? `${describeWhen(value)}, ${zone}` : ""}
                 </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -87,7 +102,14 @@ export function CallbackQuickPick({ value, onChange }: { value: string; onChange
                             aria-pressed={active}
                             onClick={() => {
                                 setCustom(false);
-                                onChange(active ? "" : toLocalInput(o.date));
+                                if (active) {
+                                    setChosen(null);
+                                    onChange("");
+                                    return;
+                                }
+                                const fresh = toLocalInput(picks().find((p) => p.label === o.label)?.date ?? o.date);
+                                setChosen({ label: o.label, value: fresh });
+                                onChange(fresh);
                             }}
                             className={cn(
                                 "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium",
@@ -119,7 +141,16 @@ export function CallbackQuickPick({ value, onChange }: { value: string; onChange
             {!value && !custom && <p className="mt-2 px-1 text-[12px] text-ink-2 text-pretty">Sans choix : la date écrite dans la note, sinon le prochain jour ouvré à 9 h.</p>}
             {custom && (
                 <div className="mt-2.5">
-                    <DateTimePicker label="" value={value} onChange={onChange} placeholder="Choisir la date et l'heure" min={toLocalInput(new Date())} />
+                    <DateTimePicker
+                        label={`Date et heure du rappel (${zone})`}
+                        value={value}
+                        onChange={(next) => {
+                            setChosen(null);
+                            onChange(next);
+                        }}
+                        placeholder="Choisir la date et l'heure"
+                        min={toLocalInput(new Date())}
+                    />
                 </div>
             )}
         </div>

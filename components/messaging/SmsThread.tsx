@@ -254,7 +254,7 @@ export function SmsThread({
 
             <div className="shrink-0 border-t border-line-subtle bg-surface px-3 pb-3 pt-2.5">
                 {blocked ? (
-                    <p className="flex items-start gap-2 rounded-control bg-surface-2 px-3 py-2.5 text-[12.5px] text-ink-2">
+                    <p className="flex items-start gap-2 rounded-control bg-surface-2 px-3 py-2.5 text-[13px] text-ink-2">
                         <blocked.icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
                         {blocked.text}
                     </p>
@@ -277,7 +277,7 @@ export function SmsThread({
                                 ))}
                             </div>
                         )}
-                        <div className="flex items-end gap-2 rounded-[20px] border border-line bg-surface-2/50 py-1.5 pl-3.5 pr-1.5 transition-colors focus-within:border-primary/50 focus-within:bg-surface">
+                        <div className="flex items-end gap-2 rounded-[20px] border border-line bg-surface-2/50 py-1.5 pl-3.5 pr-1.5 transition-[background-color,border-color,box-shadow] focus-within:border-primary/50 focus-within:bg-surface focus-within:ring-2 focus-within:ring-focus">
                             <textarea
                                 ref={inputRef}
                                 value={draft}
@@ -298,7 +298,7 @@ export function SmsThread({
                                 maxLength={900}
                                 placeholder="Écrire un SMS…"
                                 aria-label="Message"
-                                className="max-h-[140px] min-h-[34px] flex-1 resize-none bg-transparent py-1.5 text-[13.5px] leading-relaxed text-ink outline-none placeholder:text-ink-4"
+                                className="max-h-[140px] min-h-[34px] flex-1 resize-none bg-transparent py-1.5 text-[14px] leading-relaxed text-ink outline-none placeholder:text-ink-4"
                             />
                             <button
                                 type="button"
@@ -311,7 +311,7 @@ export function SmsThread({
                                 {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
                             </button>
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-ink-3">
+                        <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[12px] text-ink-3">
                             <span className="truncate">
                                 {data.numbers.length > 1 && !number ? (
                                     <label className="inline-flex items-center gap-1">
@@ -319,7 +319,7 @@ export function SmsThread({
                                         <select
                                             value={target ?? ""}
                                             onChange={(e) => setTo(e.target.value)}
-                                            className="rounded bg-transparent font-medium text-ink-2 outline-none hover:text-ink"
+                                            className="rounded bg-transparent font-medium text-ink-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
                                             aria-label="Numéro du destinataire"
                                         >
                                             {data.numbers.map((n) => (
@@ -338,7 +338,7 @@ export function SmsThread({
                                     className={cn("shrink-0 tabular-nums", len.segments > 1 && "font-medium text-warning-ink")}
                                     title={len.encoding === "UCS-2" ? `« ${len.unicodeChars.join(" ")} » passe le SMS en mode Unicode : 70 caractères par SMS` : undefined}
                                 >
-                                    {len.remaining} · {len.segments} SMS{len.encoding === "UCS-2" ? " · Unicode" : ""}
+                                    {len.remaining} restants, {len.segments} SMS{len.encoding === "UCS-2" ? ", Unicode" : ""}
                                 </span>
                             )}
                         </div>

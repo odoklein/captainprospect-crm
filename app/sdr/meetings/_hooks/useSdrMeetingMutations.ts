@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SDR_MEETINGS_QUERY_KEY } from "@/lib/query-keys";
+import { ABSENTS_TO_TREAT_QUERY_KEY } from "@/components/sdr/AbsentsToTreat";
 import { fetchJson } from "../_lib/api";
 import type { Meeting, MeetingResult } from "../_types";
 
@@ -30,7 +31,12 @@ function deleteMeetingRequest(id: string) {
 
 export function useSdrMeetingMutations() {
     const queryClient = useQueryClient();
-    const invalidate = () => queryClient.invalidateQueries({ queryKey: SDR_MEETINGS_QUERY_KEY });
+    // The RDV list and the absences to call back (banner, call screen button) move together.
+    const invalidate = () =>
+        Promise.all([
+            queryClient.invalidateQueries({ queryKey: SDR_MEETINGS_QUERY_KEY }),
+            queryClient.invalidateQueries({ queryKey: ABSENTS_TO_TREAT_QUERY_KEY }),
+        ]);
 
     const patchMutation = useMutation({
         mutationFn: patchMeeting,

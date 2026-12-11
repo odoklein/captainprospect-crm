@@ -11,7 +11,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             return NextResponse.json({ success: false, error: "Non autorisé" }, { status: 401 });
         }
 
-        if (!["MANAGER", "DEVELOPER", "SDR"].includes(session.user.role || "")) {
+        // Same roles as creating a project.
+        if (!["MANAGER", "DEVELOPER", "BUSINESS_DEVELOPER", "SDR"].includes(session.user.role || "")) {
             return NextResponse.json({ success: false, error: "Rôle non autorisé" }, { status: 403 });
         }
 
@@ -34,6 +35,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
         if (!source) {
             return NextResponse.json({ success: false, error: "Projet non trouvé" }, { status: 404 });
+        }
+
+        // Only a project you can read can be copied: owner, member or manager.
+        const canRead =
+            session.user.role === "MANAGER" ||
+            source.ownerId === session.user.id ||
+            source.members.some((m) => m.userId === session.user.id);
+        if (!canRead) {
+            return NextResponse.json({ success: false, error: "Vous n'avez pas accès à ce projet" }, { status: 403 });
         }
 
         // Create duplicated project

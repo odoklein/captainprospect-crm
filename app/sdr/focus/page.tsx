@@ -194,8 +194,7 @@ export default function FocusPage() {
     const [customCallback, setCustomCallback] = useState("");
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
-    // « Barrage / mauvais interlocuteur »: this person leaves the queue; the right one typed but not added yet.
-    const [wrongPerson, setWrongPerson] = useState(false);
+    // « Barrage » or « Mauvais interlocuteur »: the right contact typed but not added yet.
     const [rightContactPending, setRightContactPending] = useState(false);
 
     const [countdown, setCountdown] = useState<number | null>(null);
@@ -319,7 +318,6 @@ export default function FocusPage() {
             setCallbackChoice(null);
             setCustomCallback("");
             setFormError(null);
-            setWrongPerson(false);
             setRightContactPending(false);
             setCountdown(null);
             setPhoneChoice("contact");
@@ -455,7 +453,6 @@ export default function FocusPage() {
         setFormError(null);
         if (code === selected) return;
         setSelected(code);
-        setWrongPerson(false);
         setRightContactPending(false);
         const s = callStatus(code);
         if (s?.triggersCallback) setCallbackChoice((c) => c ?? callbackPresets()[0]?.id ?? "custom");
@@ -501,7 +498,8 @@ export default function FocusPage() {
                     companyId: prospect.company.id,
                     campaignId: prospect.campaignId,
                     channel: "CALL",
-                    result: selected === "BARRAGE_STANDARD" && wrongPerson && prospect.contact ? WRONG_PERSON_CODE : selected,
+                    // No person on screen: nobody leaves the queue, the company is still called.
+                    result: selected === WRONG_PERSON_CODE && !prospect.contact ? "BARRAGE_STANDARD" : selected,
                     note: note.trim() || undefined,
                     callbackDate,
                 }),
@@ -519,7 +517,7 @@ export default function FocusPage() {
         }
         // consoleData.refresh is stable (useCallback); the object itself changes each render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [prospect, selected, saving, wrongPerson, rightContactPending, note, presets, callbackChoice, customCallback, inCall, callIsOurs, hangup, success, loadNext, phase, markHandled, prospectKey, consoleData.refresh]);
+    }, [prospect, selected, saving, rightContactPending, note, presets, callbackChoice, customCallback, inCall, callIsOurs, hangup, success, loadNext, phase, markHandled, prospectKey, consoleData.refresh]);
 
     // ── keyboard ───────────────────────────────────────────────────────────
     useEffect(() => {
@@ -903,13 +901,11 @@ export default function FocusPage() {
                                         suggested={suggestedStatus}
                                     />
 
-                                    {selected === "BARRAGE_STANDARD" && (
+                                    {(selected === "BARRAGE_STANDARD" || selected === WRONG_PERSON_CODE) && (
                                         <BarragePanel
                                             key={prospectKey ?? ""}
                                             companyId={prospect.company.id}
-                                            personName={prospect.contact ? personName(prospect) : null}
-                                            wrongPerson={wrongPerson}
-                                            onWrongPerson={setWrongPerson}
+                                            leaving={selected === WRONG_PERSON_CODE && prospect.contact ? personName(prospect) : null}
                                             onDraft={setRightContactPending}
                                             onAdded={() => setFormError(null)}
                                             onOpenContact={(id) => setDrawer({ contactId: id })}

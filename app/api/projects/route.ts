@@ -50,30 +50,32 @@ export async function GET(req: NextRequest) {
         const search = searchParams.get("search");
         const sortBy = searchParams.get("sortBy") || "updatedAt";
         const sortOrder = searchParams.get("sortOrder") || "desc";
-        const page = parseInt(searchParams.get("page") || "1");
-        const limit = parseInt(searchParams.get("limit") || "50");
+        const page = Math.max(1, parseInt(searchParams.get("page") || "1") || 1);
+        const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") || "50") || 50));
 
-        // Build where clause based on role
-        let whereClause: Prisma.ProjectWhereInput = {};
+        // Build where clause based on role: a client reads its company's projects,
+        // everyone else the projects they own or belong to (never every project).
+        let baseWhere: Prisma.ProjectWhereInput;
 
-        if (role === "MANAGER" || role === "DEVELOPER" || role === "SDR" || role === "BUSINESS_DEVELOPER") {
-            whereClause = {
-                OR: [
-                    { ownerId: userId },
-                    { members: { some: { userId } } },
-                ],
-            };
-        } else if (role === "CLIENT") {
+        if (role === "CLIENT") {
             const user = await prisma.user.findUnique({
                 where: { id: userId },
                 select: { clientId: true },
             });
             if (user?.clientId) {
-                whereClause = { clientId: user.clientId };
+                baseWhere = { clientId: user.clientId };
             } else {
-                whereClause = { id: "none" };
+                baseWhere = { id: "none" };
             }
+        } else {
+            baseWhere = {
+                OR: [
+                    { ownerId: userId },
+                    { members: { some: { userId } } },
+                ],
+            };
         }
+        const whereClause: Prisma.ProjectWhereInput = { ...baseWhere };
 
         // Apply filters
         if (status && Object.values(ProjectStatus).includes(status as ProjectStatus)) {
@@ -83,7 +85,6 @@ export async function GET(req: NextRequest) {
         if (ownerId) whereClause.ownerId = ownerId;
         if (search) {
             whereClause.AND = [
-                ...(whereClause.AND || []),
                 {
                     OR: [
                         { name: { contains: search, mode: "insensitive" } },
@@ -103,7 +104,8 @@ export async function GET(req: NextRequest) {
         };
         const orderBy = orderByMap[sortBy] || { updatedAt: "desc" };
 
-        const [projects, total] = await Promise.all([
+        // Page figures: every project the caller can see, whatever the filters and the page.
+        const [projects, total, statusGroups, overdueTasks] = await Promise.all([
             prisma.project.findMany({
                 where: whereClause,
                 include: {
@@ -126,7 +128,28 @@ export async function GET(req: NextRequest) {
                 take: limit,
             }),
             prisma.project.count({ where: whereClause }),
+            prisma.project.groupBy({
+                by: ["status"],
+                where: baseWhere,
+                _count: { _all: true },
+            }),
+            prisma.task.count({
+                where: {
+                    project: baseWhere,
+                    dueDate: { lt: new Date() },
+                    status: { not: "DONE" },
+                },
+            }),
         ]);
+
+        const countOf = (s: ProjectStatus) => statusGroups.find((g) => g.status === s)?._count._all ?? 0;
+        const summary = {
+            total: statusGroups.reduce((acc, g) => acc + g._count._all, 0),
+            active: countOf("ACTIVE"),
+            completed: countOf("COMPLETED"),
+            archived: countOf("ARCHIVED"),
+            overdueTasks,
+        };
 
         // Add task stats to each project
         const projectsWithStats = projects.map((p) => {
@@ -166,6 +189,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({
             success: true,
             data: projectsWithStats,
+            summary,
             pagination: {
                 total,
                 page,
@@ -238,7 +262,8 @@ export async function POST(req: NextRequest) {
                 name: name.trim(),
                 description: description?.trim() || null,
                 ownerId: session.user.id,
-                clientId: clientId || null,
+                // Linking a project to a client shows it in that client's portal: managers only.
+                clientId: role === "MANAGER" ? clientId || null : null,
                 startDate: startDate ? new Date(startDate) : null,
                 endDate: endDate ? new Date(endDate) : null,
                 color: color || "#6366f1",

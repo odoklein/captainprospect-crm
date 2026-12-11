@@ -161,7 +161,7 @@ export interface InboxMailbox {
 // ---- Folders ----------------------------------------------------------
 
 export const FOLDER_LABELS: Record<string, string> = {
-    inbox: "Boîte de réception",
+    inbox: "Réception",
     unread: "Non lus",
     starred: "Favoris",
     sent: "Envoyés",

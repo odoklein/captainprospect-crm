@@ -44,6 +44,17 @@ interface Preview {
     tracked: boolean;
 }
 
+/** What is being written, kept by the pane per prospect: a tab switch or a call never loses it. */
+export interface EmailDraft {
+    templateId: string;
+    subject: string;
+    body: string;
+    adapted: boolean;
+}
+
+/** True when the draft holds something the SDR would lose. */
+export const emailDraftHasText = (d: EmailDraft | null | undefined): boolean => !!d && !!(d.subject.trim() || d.body.trim());
+
 export interface EmailSent {
     subject: string;
     to: string;
@@ -109,6 +120,8 @@ export function EmailComposer({
     trigger = null,
     callNote = "",
     className,
+    draft = null,
+    onDraftChange,
 }: {
     /** Notes typed on the call in progress, for « Adapter à cet appel ». */
     callNote?: string;
@@ -123,25 +136,41 @@ export function EmailComposer({
     /** Call result that opened the composer (« ENVOIE_MAIL »): its mapped template is preselected. */
     trigger?: string | null;
     className?: string;
+    /** Text written earlier for this prospect, restored at mount. */
+    draft?: EmailDraft | null;
+    /** Each change of the text, for the pane to keep it. */
+    onDraftChange?: (draft: EmailDraft) => void;
 }) {
     const { error: showError } = useToast();
     const [to, setTo] = useState(emails[0] ?? "");
     const [mailboxId, setMailboxId] = useState("");
-    const [templateId, setTemplateId] = useState("");
-    const [subject, setSubject] = useState("");
-    const [body, setBody] = useState("");
+    const [templateId, setTemplateId] = useState(draft?.templateId ?? "");
+    const [subject, setSubject] = useState(draft?.subject ?? "");
+    const [body, setBody] = useState(draft?.body ?? "");
     const [sending, setSending] = useState<false | "send" | "next" | "schedule">(false);
     const [pending, setPending] = useState<{ andNext: boolean; deadline: number } | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const [scheduleOpen, setScheduleOpen] = useState(false);
     const [preview, setPreview] = useState<Preview | null>(null);
     const [previewFailed, setPreviewFailed] = useState(false);
-    const [adapted, setAdapted] = useState(false);
+    const [adapted, setAdapted] = useState(draft?.adapted ?? false);
     const [adapting, setAdapting] = useState(false);
     const [adaptError, setAdaptError] = useState<string | null>(null);
     const scheduleRef = useRef<HTMLDivElement>(null);
     const bodyRef = useRef<HTMLTextAreaElement>(null);
-    const autoPicked = useRef(false);
+    // A restored draft already has its text: the mapped template is not applied over it.
+    const autoPicked = useRef(emailDraftHasText(draft));
+
+    const onDraftChangeRef = useRef(onDraftChange);
+    onDraftChangeRef.current = onDraftChange;
+    const firstDraftRun = useRef(true);
+    useEffect(() => {
+        if (firstDraftRun.current) {
+            firstDraftRun.current = false;
+            return;
+        }
+        onDraftChangeRef.current?.({ templateId, subject, body, adapted });
+    }, [templateId, subject, body, adapted]);
 
     useEffect(() => {
         if (!emails.includes(to)) setTo(emails[0] ?? "");
@@ -313,8 +342,8 @@ export function EmailComposer({
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ ...payload(), ...(sendAt ? { sendAt: sendAt.toISOString() } : {}) }),
                 });
-                const json = await res.json();
-                if (!json.success) throw new Error(json.error || "L'email n'est pas parti");
+                const json = await res.json().catch(() => null);
+                if (!json?.success) throw new Error(json?.error || "Le serveur n'a pas pu l'envoyer. Réessayez, ou prévenez votre manager si cela continue.");
                 await onSent({
                     subject: (json.data?.subject as string | undefined) ?? subject.trim(),
                     to,
@@ -323,7 +352,12 @@ export function EmailComposer({
                 });
                 reset();
             } catch (err) {
-                showError(sendAt ? "Email non programmé" : "Email non envoyé", (err as Error).message || "Réessayez dans un instant.");
+                // fetch() rejects only when the network is down: the text stays in the composer.
+                const offline = err instanceof TypeError;
+                showError(
+                    sendAt ? "Email non programmé" : "Email non envoyé",
+                    offline ? "Pas de connexion. Votre email est gardé, réessayez dans un instant." : (err as Error).message || "Réessayez dans un instant.",
+                );
             } finally {
                 setSending(false);
             }

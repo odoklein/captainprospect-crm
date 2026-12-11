@@ -619,23 +619,28 @@ export function InboxLayout({
 
     const showContext = !!threadId && !!detail && contextOpen;
     const noOwnMailbox = !mailboxesLoading && ownMailboxes.length === 0;
-    const header = folderLabel(folder);
+    // One name for the inbox across the hub: « Réception » (tab, title, folder picker).
+    const labelOf = (f: string) => (f === "inbox" ? "Réception" : folderLabel(f));
+    const header = labelOf(folder);
 
     // ======================================================================
     // RENDER
     // ======================================================================
 
-    const frame = cn("flex h-full min-h-0 w-full flex-1 overflow-hidden bg-surface", standalone && "border-t border-line", className);
+    // Pane widths follow the room the inbox has (container queries), not the window:
+    // on a 1280 px laptop beside the app sidebar the folders fold into the picker
+    // above the list and the conversation keeps the remaining width.
+    const frame = cn("@container flex h-full min-h-0 w-full flex-1 overflow-hidden bg-surface", standalone && "border-t border-line", className);
 
     if (mailboxesLoading && mailboxes.length === 0) {
         return (
             <div className={frame} aria-busy="true">
-                <div className="hidden w-[220px] shrink-0 space-y-3 border-r border-line bg-surface-2 p-3 lg:block">
+                <div className="hidden w-[220px] shrink-0 space-y-3 border-r border-line bg-surface-2 p-3 @6xl:block">
                     <Skeleton className="h-9 w-full" />
                     <Skeleton className="h-11 w-full" />
                     {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-7 w-full" />)}
                 </div>
-                <div className="w-full shrink-0 space-y-3 border-r border-line p-3 lg:w-[340px]">
+                <div className="w-full shrink-0 space-y-3 border-r border-line p-3 @3xl:w-[300px] @7xl:w-[340px]">
                     <Skeleton className="h-9 w-full" />
                     {Array.from({ length: 7 }).map((_, i) => (
                         <div key={i} className="space-y-2 py-1">
@@ -644,7 +649,7 @@ export function InboxLayout({
                         </div>
                     ))}
                 </div>
-                <div className="hidden flex-1 bg-canvas lg:block" />
+                <div className="hidden min-w-0 flex-1 bg-canvas @3xl:block" />
             </div>
         );
     }
@@ -681,7 +686,7 @@ export function InboxLayout({
             {/* ---------------- Left rail: compose, mailbox, folders ---------------- */}
             <aside
                 className={cn(
-                    "hidden shrink-0 flex-col border-r border-line bg-surface-2 lg:flex",
+                    "hidden shrink-0 flex-col border-r border-line bg-surface-2 @6xl:flex",
                     railCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[220px]",
                 )}
                 aria-label="Navigation de la messagerie"
@@ -706,8 +711,8 @@ export function InboxLayout({
             {/* ---------------- Conversation list ---------------- */}
             <section
                 className={cn(
-                    "flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-surface lg:w-[340px] xl:w-[360px]",
-                    threadId && "hidden lg:flex",
+                    "flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-surface @3xl:w-[300px] @7xl:w-[340px]",
+                    threadId && "hidden @3xl:flex",
                 )}
                 aria-label="Liste des conversations"
             >
@@ -717,7 +722,7 @@ export function InboxLayout({
                         icon={railCollapsed ? PanelLeftOpen : PanelLeftClose}
                         label={railCollapsed ? "Afficher les dossiers" : "Masquer les dossiers"}
                         onClick={toggleRail}
-                        className="hidden lg:inline-flex"
+                        className="hidden @6xl:inline-flex"
                     />
                     <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-ink">
                         {header}
@@ -728,13 +733,13 @@ export function InboxLayout({
                         value={folder}
                         onChange={(e) => selectFolder(e.target.value)}
                         aria-label="Dossier"
-                        className="h-8 rounded-control border border-line bg-surface px-2 text-xs text-ink-2 lg:hidden"
+                        className="h-8 min-w-0 max-w-[160px] rounded-control border border-line bg-surface px-2 text-[12px] text-ink-2 @6xl:hidden"
                     >
                         {["inbox", "unread", "starred", "sent", "archive", "all", "trash"].map((f) => (
-                            <option key={f} value={f}>{folderLabel(f)}</option>
+                            <option key={f} value={f}>{labelOf(f)}</option>
                         ))}
                     </select>
-                    <IconButton size="sm" icon={PenSquare} label="Nouveau message (C)" onClick={() => openNewComposer()} className="lg:hidden" />
+                    <IconButton size="sm" icon={PenSquare} label="Nouveau message (C)" onClick={() => openNewComposer()} className="@6xl:hidden" />
                     <IconButton size="sm" icon={RefreshCw} label="Synchroniser" onClick={handleSync} isLoading={isSyncing} />
                     <IconButton size="sm" icon={Keyboard} label="Raccourcis clavier (?)" onClick={() => setShowHelp(true)} className="hidden sm:inline-flex" />
                 </div>
@@ -819,7 +824,7 @@ export function InboxLayout({
             </section>
 
             {/* ---------------- Conversation ---------------- */}
-            <main className={cn("min-w-0 flex-1 flex-col bg-canvas", threadId ? "flex" : "hidden lg:flex")}>
+            <main className={cn("min-w-0 flex-1 flex-col bg-canvas", threadId ? "flex" : "hidden @3xl:flex")}>
                 {threadId ? (
                     <ThreadView
                         thread={detail?.id === threadId ? detail : null}
@@ -847,7 +852,7 @@ export function InboxLayout({
 
             {/* ---------------- CRM context ---------------- */}
             {showContext && detail && (
-                <div className="hidden w-[300px] shrink-0 border-l border-line xl:block">
+                <div className="hidden w-[280px] shrink-0 border-l border-line @5xl:block @7xl:w-[300px]">
                     <ContextPanel
                         thread={detail}
                         role={role}
