@@ -5,9 +5,9 @@ import { outcomeOf } from "@/lib/manager-home/outcomes";
 import { statusFamily } from "@/lib/workspace/status-family";
 import { callStatus, CALL_STATUSES, canonicalStatus, codesOfStatus, foldStatusCounts, loggableCode, OTHER_RESULTS, RESULT_LABELS, STATUS_FILTER_OPTIONS } from "./catalog";
 
-test("eleven statuses, keys 1 to 9, 0, then S for « Géré par le siège », with distinct names", () => {
-    assert.deepEqual(CALL_STATUSES.map((s) => s.key), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "S", "0"]);
-    assert.equal(new Set(CALL_STATUSES.map((s) => s.label)).size, 11);
+test("twelve statuses, keys 1 to 9, 0, S for « Géré par le siège » and O for « Orienté », with distinct names", () => {
+    assert.deepEqual(CALL_STATUSES.map((s) => s.key), ["1", "2", "O", "3", "4", "5", "6", "7", "8", "9", "S", "0"]);
+    assert.equal(new Set(CALL_STATUSES.map((s) => s.label)).size, 12);
     assert.equal(new Set(STATUS_FILTER_OPTIONS.map((o) => o.label)).size, STATUS_FILTER_OPTIONS.length);
 });
 

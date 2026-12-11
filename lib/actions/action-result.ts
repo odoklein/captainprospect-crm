@@ -40,6 +40,7 @@ export const ACTION_RESULT_VALUES = [
     'MAIL_DOC',
     'HORS_CIBLE',
     'DOUBLON',
+    'ORIENTE_AUTRE_INTERLOCUTEUR',
 ] as const satisfies readonly ActionResult[];
 
 export type CanonicalActionResult = (typeof ACTION_RESULT_VALUES)[number];

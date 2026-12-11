@@ -5,6 +5,9 @@ import { useSession } from "next-auth/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ACTIONS_HISTORY_LIMIT, fetchPaneActions, fetchPaneCompany, fetchPaneContact } from "@/lib/sdr-queue/prospect-prefetch";
 import { Drawer, Button, Badge, Select, useToast, TextSkeleton, ListSkeleton, Modal } from "@/components/ui";
+import { useCompanyOwnership } from "@/components/drawers/useCompanyOwnership";
+import { RedirectPanel, type RedirectChoice } from "@/components/drawers/RedirectPanel";
+import { REDIRECT_RESULT } from "@/lib/ownership/status";
 import { ACTION_RESULT_LABELS, type ActionResult } from "@/lib/types";
 import {
     Building2,
@@ -146,7 +149,7 @@ interface Company {
     phone: string | null;
     status: "INCOMPLETE" | "PARTIAL" | "ACTIONABLE";
     contacts: Contact[];
-    /** The company's first contact: its « contact principal ». */
+    /** Its « contact principal »: set in the mission, else the first contact. */
     principalContactId?: string | null;
     list?: { name: string } | null;
     _count?: { contacts: number };
@@ -810,6 +813,7 @@ export function UnifiedActionDrawer({
                     channel,
                     result: "BAD_CONTACT",
                     note: "Mauvais contact",
+                    ...(ownership.view?.version ? { companyVersion: ownership.view.version } : {}),
                 }),
             });
             const json = await res.json();
@@ -1167,6 +1171,29 @@ export function UnifiedActionDrawer({
         }
     };
 
+    // Anti-doublon (lib/ownership): this pane holds the company's lock while open; another
+    // SDR's company, one being worked by someone else, or an HS one is read-only here.
+    const ownershipCompanyId = contact?.companyId || company?.id || companyId || null;
+    const ownership = useCompanyOwnership({ companyId: ownershipCompanyId, contactId, enabled: isOpen });
+    const callBlockedReason = ownership.blockedReason;
+    const companyVersionField = ownership.view?.version ? { companyVersion: ownership.view.version } : {};
+    /** « Définir principal » (anti-doublon §5): first in the queue, owner and HS untouched. */
+    const makePrincipal = async (targetId: string) => {
+        if (!ownershipCompanyId) return;
+        const json = await fetch(`/api/sdr/companies/${encodeURIComponent(ownershipCompanyId)}/primary-contact`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contactId: targetId }),
+        }).then((r) => r.json()).catch(() => null);
+        if (!json?.success) return showError("Contact principal", json?.error ?? "Impossible de changer le contact principal.");
+        ownership.absorb(json.data?.ownership);
+        success("Contact principal", "Il passe en tête de votre file pour cette société.");
+        queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerCompanyKey(companyId) });
+    };
+    // « Orienté vers un autre interlocuteur »: who, before saving.
+    const [redirectChoice, setRedirectChoice] = useState<RedirectChoice | null>(null);
+    useEffect(() => setRedirectChoice(null), [newActionResult, contactId, companyId]);
+
     const addActionMutation = useMutation({
         mutationFn: async ({ andNext, result: resultOverride }: { andNext?: boolean; result?: string }) => {
             const result = resultOverride ?? (newActionResult === "BARRAGE_STANDARD" && wrongPerson && contactId ? WRONG_PERSON_CODE : newActionResult);
@@ -1174,6 +1201,8 @@ export function UnifiedActionDrawer({
             if (!campaignId) throw new Error("Aucune campagne disponible pour cette mission");
             if (!result) throw new Error("Sélectionnez un résultat");
             if (rightContactPending) throw new Error("Ajoutez d'abord le bon contact, ou videz ses champs");
+            if (callBlockedReason) throw new Error(callBlockedReason);
+            if (result === REDIRECT_RESULT && !redirectChoice) throw new Error("Indiquez vers qui l'appel a été orienté : un contact, un nouveau contact, ou à identifier.");
             if (!resultOverride && textFieldRequiredForResult && !noteDraft.live.current.trim()) {
                 noteRef.current?.focus();
                 throw new Error(
@@ -1196,6 +1225,8 @@ export function UnifiedActionDrawer({
                     ...(telephonyCallId && !(result === "ENVOIE_MAIL" && emailChoice === "send") ? { telephonyCallId } : {}),
                     channel: result === "ENVOIE_MAIL" && emailChoice === "send" ? "EMAIL" : channel,
                     result: result,
+                    ...companyVersionField,
+                    ...(result === REDIRECT_RESULT && redirectChoice ? { redirect: redirectChoice } : {}),
                     note: noteDraft.live.current.trim() || undefined,
                     callbackDate:
                         isCallbackResult(result) && newCallbackDateValue
@@ -1225,7 +1256,12 @@ export function UnifiedActionDrawer({
                 }),
             });
             const json = await res.json();
-            if (!json.success) throw new Error(json.error || "Impossible d'enregistrer l'action");
+            if (!json.success) {
+                // Refused by the anti-doublon rules: the pane turns read-only with the reason.
+                if (json.ownership) ownership.absorb(json.ownership, json.error ?? null);
+                throw new Error(json.error || "Impossible d'enregistrer l'action");
+            }
+            ownership.absorb(json.data?.ownership);
 
             // The action is stored even if the exclusion failed — say so rather
             // than letting the SDR believe the prospect is off the list.
@@ -1509,6 +1545,8 @@ export function UnifiedActionDrawer({
     const canSubmit =
         !!newActionResult &&
         !rightContactPending &&
+        !callBlockedReason &&
+        (newActionResult !== REDIRECT_RESULT || !!redirectChoice) &&
         (!textFieldRequiredForResult || newActionNote.trim().length > 0) &&
         // An armed exclusion without a motive would be silently dropped by the
         // API; block here instead, so the SDR sees why the button is disabled.
@@ -1743,6 +1781,10 @@ export function UnifiedActionDrawer({
     /** The number on screen, through the in-app phone (tel: otherwise). C from the keyboard. */
     const dialPrimary = () => {
         if (!primaryPhone || callHere === "live") return;
+        if (callBlockedReason) {
+            showError("Appel bloqué", callBlockedReason);
+            return;
+        }
         const handled = softphoneDial({
             phone: primaryPhone.number,
             contactId: primaryPhone.label === "Société" ? null : contactId,
@@ -1755,8 +1797,18 @@ export function UnifiedActionDrawer({
     };
     dialRef.current = dialPrimary;
 
+    const ownershipBanner = callBlockedReason ? (
+        <div role="status" className="mx-3 mt-2 rounded-panel bg-warning-soft px-3 py-2.5 text-[13px] text-warning-ink">
+            <p className="font-semibold">{ownership.view?.blocked ? "Appels bloqués" : "Consultation seulement"}</p>
+            <p className="mt-0.5 text-ink-2">
+                {callBlockedReason} Vous pouvez lire la fiche et son historique, pas appeler ni enregistrer de résultat.
+            </p>
+        </div>
+    ) : null;
+
     const callActions = (
         <>
+            {ownershipBanner}
             {/* ── Quick Action Bar ── (docked: one compact call strip) */}
             {docked ? (
                 inPane("appel") && (
@@ -1791,7 +1843,12 @@ export function UnifiedActionDrawer({
                         <button
                             type="button"
                             aria-label={`Appeler ${primaryPhone.number}`}
+                            aria-disabled={!!callBlockedReason}
                             onClick={() => {
+                                if (callBlockedReason) {
+                                    showError("Appel bloqué", callBlockedReason);
+                                    return;
+                                }
                                 const handled = softphoneDial({
                                     phone: primaryPhone.number,
                                     contactId: primaryPhone.label === "Société" ? null : contactId,
@@ -2868,6 +2925,12 @@ export function UnifiedActionDrawer({
                                                             <a
                                                                 href={`tel:${c.phone}`}
                                                                 aria-label={`Appeler ${c.firstName || c.lastName || "contact"}`}
+                                                                aria-disabled={!!callBlockedReason}
+                                                                onClick={(e) => {
+                                                                    if (!callBlockedReason) return;
+                                                                    e.preventDefault();
+                                                                    showError("Appel bloqué", callBlockedReason);
+                                                                }}
                                                                 className="p-1.5 text-emerald-500 hover:bg-emerald-50 rounded-lg transition-colors"
                                                             >
                                                                 <Phone className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2894,6 +2957,18 @@ export function UnifiedActionDrawer({
                                                         >
                                                             <UserX className="w-3.5 h-3.5" aria-hidden="true" />
                                                         </button>
+                                                        {company.principalContactId !== c.id && !callBlockedReason && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    void makePrincipal(c.id);
+                                                                }}
+                                                                className="ml-auto rounded-lg px-2 py-1 text-[12px] font-medium text-primary-700 hover:bg-primary-50 transition-colors active:scale-[0.96]"
+                                                            >
+                                                                Définir principal
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </div>
                                             )}
@@ -3560,6 +3635,18 @@ export function UnifiedActionDrawer({
                                                 </>
                                             )}
                                         </div>
+                                    )}
+
+                                    {newActionResult === REDIRECT_RESULT && (
+                                        <RedirectPanel
+                                            key={contactId ?? companyId}
+                                            companyId={contact?.companyId || company?.id || companyId}
+                                            calledContactId={contactId ?? null}
+                                            contacts={company?.contacts ?? []}
+                                            choice={redirectChoice}
+                                            onChoose={setRedirectChoice}
+                                            onAdded={() => queryClient.invalidateQueries({ queryKey: sdrUnifiedDrawerCompanyKey(companyId) })}
+                                        />
                                     )}
 
                                     {newActionResult === "BARRAGE_STANDARD" && (

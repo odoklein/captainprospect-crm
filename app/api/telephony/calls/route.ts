@@ -6,6 +6,7 @@ import { providerFor } from "@/lib/telephony/provider";
 import { placeKavkomCall } from "@/lib/kavkom/service";
 import { TELEPHONY_ROLES } from "@/lib/telephony/roles";
 import { TelephonyError, createOutboundCall, presentCall } from "@/lib/telephony/service";
+import { OwnershipError, claimCompany, ownershipDb } from "@/lib/ownership/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,6 +50,19 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
     const data = await validateRequest(request, schema);
     if (!allowDial(session.user.id)) return errorResponse("Trop d'appels lancés en une minute", 429);
+
+    // Anti-doublon (lib/ownership): the company is taken and locked for this
+    // SDR in the same statement that checks nobody else has it, it is not HS,
+    // the contact can still be called and the SDR is still on the mission.
+    // A number with no company behind it (a free dial) has nothing to protect.
+    if (data.companyId || data.contactId) {
+        try {
+            await claimCompany(ownershipDb, { id: session.user.id, role: session.user.role }, { companyId: data.companyId, contactId: data.contactId });
+        } catch (err) {
+            if (!(err instanceof OwnershipError)) throw err;
+            if (err.reason !== "unknown_company") return errorResponse(`Appel bloqué. ${err.message}`, err.reason === "not_on_mission" ? 403 : 409);
+        }
+    }
 
     try {
         const input = {

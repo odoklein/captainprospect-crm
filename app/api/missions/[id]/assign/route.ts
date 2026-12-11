@@ -9,6 +9,7 @@ import {
     validateRequest,
 } from '@/lib/api-utils';
 import { recomputeConflicts } from '@/lib/planning/conflictEngine';
+import { ownershipDb, releaseSdrFromMission } from '@/lib/ownership/service';
 import { z } from 'zod';
 
 interface RouteParams {
@@ -78,7 +79,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, { params }: R
 // ============================================
 
 export const DELETE = withErrorHandler(async (request: NextRequest, { params }: RouteParams) => {
-    await requireRole(['MANAGER', 'BUSINESS_DEVELOPER'], request);
+    const session = await requireRole(['MANAGER', 'BUSINESS_DEVELOPER'], request);
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const sdrId = searchParams.get('sdrId');
@@ -131,6 +132,11 @@ export const DELETE = withErrorHandler(async (request: NextRequest, { params }: 
         }),
     ]);
 
+    // Anti-doublon §6: the assignment is gone, so their rights are revoked at
+    // once; their locks are dropped and each company they owned follows its
+    // status (common pool, an active SDR, or unchanged).
+    const portfolio = await releaseSdrFromMission(ownershipDb, { id: session.user.id, role: session.user.role }, id, sdrId);
+
     for (const plan of plans) {
         await recomputeConflicts({
             sdrId,
@@ -139,5 +145,5 @@ export const DELETE = withErrorHandler(async (request: NextRequest, { params }: 
         });
     }
 
-    return successResponse({ message: 'SDR retiré de la mission' });
+    return successResponse({ message: 'SDR retiré de la mission', portfolio });
 });

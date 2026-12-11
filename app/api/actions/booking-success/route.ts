@@ -7,6 +7,7 @@
 // ============================================
 
 import { NextRequest, NextResponse, after } from 'next/server';
+import { ownershipRefusal, syncOwnershipAfterAction } from '@/lib/ownership/service';
 import { prisma } from '@/lib/prisma';
 import { requireRole, withErrorHandler, validateRequest } from '@/lib/api-utils';
 import { z } from 'zod';
@@ -338,6 +339,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
             });
         }
 
+        // Anti-doublon: no RDV on an HS company, nor on one another SDR owns or is working.
+        const refusal = await ownershipRefusal({ id: session.user.id, role: session.user.role }, { contactId: contact.id }, 'MEETING_BOOKED');
+        if (refusal) return NextResponse.json({ success: false, error: refusal }, { status: 409 });
+
         const action = await prisma.action.create({
             data: {
                 contactId: contact.id,
@@ -360,6 +365,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                 contact: { select: { id: true, firstName: true, lastName: true } },
             },
         });
+
+        await syncOwnershipAfterAction({ id: session.user.id, role: session.user.role }, { id: action.id, contactId: contact.id, companyId: contact.company.id, result: 'MEETING_BOOKED', callbackDate: scheduledAt ?? null });
 
         const callLinked = await attachCallToRdv({
             actionId: action.id,
@@ -448,6 +455,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         });
     }
 
+    const refusal = await ownershipRefusal({ id: session.user.id, role: session.user.role }, { companyId: company.id }, 'MEETING_BOOKED');
+    if (refusal) return NextResponse.json({ success: false, error: refusal }, { status: 409 });
+
     const action = await prisma.action.create({
         data: {
             contactId: null,
@@ -467,6 +477,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
             interlocuteurId: resolvedInterlocuteurId ?? undefined,
         },
     });
+
+    await syncOwnershipAfterAction({ id: session.user.id, role: session.user.role }, { id: action.id, contactId: null, companyId: company.id, result: 'MEETING_BOOKED', callbackDate: scheduledAt ?? null });
 
     const callLinked = await attachCallToRdv({
         actionId: action.id,

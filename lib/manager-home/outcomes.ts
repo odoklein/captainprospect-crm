@@ -21,6 +21,7 @@ const OUTCOME_OF: Record<string, OutcomeKey> = {
     BAD_CONTACT: "noReach",
     MAUVAIS_INTERLOCUTEUR: "noReach",
     GERE_PAR_SIEGE: "noReach",
+    ORIENTE_AUTRE_INTERLOCUTEUR: "noReach",
     NOT_INTERESTED: "refusal",
     REFUS: "refusal",
     REFUS_ARGU: "refusal",

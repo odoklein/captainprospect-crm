@@ -58,6 +58,8 @@ const BY_CODE: Record<string, StatusFamily> = {
     BAD_CONTACT: "noreach",
     MAUVAIS_INTERLOCUTEUR: "noreach",
     GERE_PAR_SIEGE: "noreach",
+    // Pointed to someone else: no conversation with the decision maker yet.
+    ORIENTE_AUTRE_INTERLOCUTEUR: "noreach",
     INVALIDE: "noreach",
     MAIL_UNIQUEMENT: "pending",
     CONNECTION_SENT: "noreach",

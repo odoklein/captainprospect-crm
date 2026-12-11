@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import {
  successResponse,
  errorResponse,
@@ -80,5 +80,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
  const session = await requireRole(['SDR', 'MANAGER', 'BUSINESS_DEVELOPER', 'BOOKER'], request);
  const data = await validateRequest(request, createActionSchema);
  const result = await recordAction({ id: session.user.id, role: session.user.role }, data);
- return result.ok ? successResponse(result.action, 201) : errorResponse(result.error, 400);
+ if (result.ok) return successResponse(result.action, 201);
+ // A refusal by the anti-doublon rules carries the company's state, so the pane can show why.
+ if (result.ownership) return NextResponse.json({ success: false, error: result.error, ownership: result.ownership }, { status: result.status ?? 409 });
+ return errorResponse(result.error, result.status ?? 400);
 });

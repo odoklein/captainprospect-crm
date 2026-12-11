@@ -103,6 +103,17 @@ export async function loadActionQueue(params: ActionQueueParams) {
 
     const shouldBypassAssignmentGate = Boolean(missionId);
 
+    // Anti-doublon (lib/ownership): a company owned by another SDR, being worked
+    // by someone else right now, or HS / refus définitif in its mission is not in
+    // this SDR's queue. Teammates still see it in search and history, read-only.
+    const sdrLiteral = `'${sdrId.replace(/'/g, "''")}'`;
+    const ownershipJoin = `LEFT JOIN "MissionCompany" mco ON mco."missionId" = m.id AND mco."companyId" = co.id`;
+    const ownershipWhere = `AND (mco.id IS NULL OR (
+                  mco.status NOT IN ('HORS_CIBLE', 'REFUS_DEFINITIF')
+                  AND (mco."assignedSdrId" IS NULL OR mco."assignedSdrId" = ${sdrLiteral})
+                  AND (mco."lockedById" IS NULL OR mco."lockedById" = ${sdrLiteral} OR mco."lockedUntil" < now())
+              ))`;
+
     // Booker and mission-filtered requests: no SDRAssignment join
     const sdrAssignmentJoin = isBooker || shouldBypassAssignmentGate
         ? ""
@@ -138,6 +149,8 @@ export async function loadActionQueue(params: ActionQueueParams) {
             mission_channel: string;
             preferred_interlocuteur_id: string | null;
             secondary_commercial_ids: string[] | null;
+            assigned_sdr_id: string | null;
+            primary_contact_id: string | null;
             last_action_result: string | null;
             last_action_note: string | null;
             last_action_created: Date | null;
@@ -188,7 +201,9 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 -- view opens the booking drawer on the right calendar, exactly as
                 -- /api/actions/next already does for the card view.
                 COALESCE(l."commercialInterlocuteurId", m."defaultInterlocuteurId") as preferred_interlocuteur_id,
-                CASE WHEN l."commercialInterlocuteurId" IS NOT NULL THEN l."secondaryCommercialIds" ELSE ARRAY[]::text[] END as secondary_commercial_ids
+                CASE WHEN l."commercialInterlocuteurId" IS NOT NULL THEN l."secondaryCommercialIds" ELSE ARRAY[]::text[] END as secondary_commercial_ids,
+                mco."assignedSdrId" as assigned_sdr_id,
+                mco."primaryContactId" as primary_contact_id
             FROM "Contact" c
             INNER JOIN "Company" co ON c."companyId" = co.id
             INNER JOIN "List" l ON co."listId" = l.id
@@ -207,6 +222,7 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 )
             )
             ${sdrAssignmentJoin}
+            ${ownershipJoin}
             WHERE m."isActive" = true
               AND (l."isActive" IS NULL OR l."isActive" = true)
               AND (l."isArchived" IS NULL OR l."isArchived" = false)
@@ -216,6 +232,7 @@ export async function loadActionQueue(params: ActionQueueParams) {
               -- a re-import and covers every list the rule reaches.
               AND c."excludedAt" IS NULL
               AND co."excludedAt" IS NULL
+              ${ownershipWhere}
               ${sdrAssignmentWhere}
               ${missionFilter}
               ${sdrTodayMissionFilter}
@@ -256,7 +273,9 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 -- view opens the booking drawer on the right calendar, exactly as
                 -- /api/actions/next already does for the card view.
                 COALESCE(l."commercialInterlocuteurId", m."defaultInterlocuteurId") as preferred_interlocuteur_id,
-                CASE WHEN l."commercialInterlocuteurId" IS NOT NULL THEN l."secondaryCommercialIds" ELSE ARRAY[]::text[] END as secondary_commercial_ids
+                CASE WHEN l."commercialInterlocuteurId" IS NOT NULL THEN l."secondaryCommercialIds" ELSE ARRAY[]::text[] END as secondary_commercial_ids,
+                mco."assignedSdrId" as assigned_sdr_id,
+                mco."primaryContactId" as primary_contact_id
             FROM "Company" co
             INNER JOIN "List" l ON co."listId" = l.id
             INNER JOIN "Mission" m ON l."missionId" = m.id
@@ -272,11 +291,13 @@ export async function loadActionQueue(params: ActionQueueParams) {
                 )
             )
             ${sdrAssignmentJoin}
+            ${ownershipJoin}
             WHERE m."isActive" = true
               AND (l."isActive" IS NULL OR l."isActive" = true)
               AND (l."isArchived" IS NULL OR l."isArchived" = false)
               AND camp."isActive" = true
               AND co."excludedAt" IS NULL
+              ${ownershipWhere}
               ${sdrAssignmentWhere}
               AND NOT EXISTS (
                   SELECT 1 FROM "Contact" c2
@@ -375,19 +396,24 @@ export async function loadActionQueue(params: ActionQueueParams) {
 
         const isInCooldown = !cooldownOffListIds.has(r.list_id)
             && !!r.last_action_created && new Date(r.last_action_created).getTime() >= cooldownDate.getTime();
-        const isOwnedCallback = !!r.last_action_result && callbackResultCodes.has(r.last_action_result) && r.last_action_sdr_id === sdrId;
+        // A company handed over to this SDR (anti-doublon transfer) brings its callbacks: they are theirs now.
+        const ownsCompany = r.assigned_sdr_id === sdrId;
+        const isOwnedCallback = !!r.last_action_result && callbackResultCodes.has(r.last_action_result) && (r.last_action_sdr_id === sdrId || ownsCompany);
 
         if (r._priorityOrder >= 999) return false;
-        // A callback waits for its day, and for its author first.
-        const gate = callbackGate(r, sdrId, callbackResultCodes, now);
+        // A callback waits for its day, and for its author (or the company's owner) first.
+        const gate = callbackGate(ownsCompany ? { ...r, last_action_sdr_id: sdrId } : r, sdrId, callbackResultCodes, now);
         if (gate === "scheduled" || gate === "owned_by_other") return false;
         if (!isInCooldown) return true;
         if (!isOwnedCallback) pausedRows.push(r);
         return isOwnedCallback;
     });
+    // The company's main contact (anti-doublon §5) goes first among rows of the same priority.
+    const isPrimary = (r: (typeof filtered)[number]) => (r.contact_id && r.contact_id === r.primary_contact_id ? 0 : 1);
     const sorted = filtered.sort(
         (a, b) =>
             a._priorityOrder - b._priorityOrder ||
+            isPrimary(a) - isPrimary(b) ||
             (a.has_contact_info === b.has_contact_info ? 0 : a.has_contact_info ? -1 : 1) ||
             (a.contact_status === "ACTIONABLE" ? 0 : a.contact_status === "PARTIAL" ? 1 : 2) -
                 (b.contact_status === "ACTIONABLE" ? 0 : b.contact_status === "PARTIAL" ? 1 : 2) ||
@@ -415,6 +441,8 @@ export async function loadActionQueue(params: ActionQueueParams) {
         contactId: row.contact_id,
         companyId: row.company_id,
         hasCompanyHistory: workedCompanyIds.has(row.company_id),
+        isPrimaryContact: !!row.contact_id && row.contact_id === row.primary_contact_id,
+        ownedByMe: row.assigned_sdr_id === sdrId,
         contact: row.contact_id
             ? {
                 id: row.contact_id,

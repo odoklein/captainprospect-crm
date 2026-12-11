@@ -1,5 +1,5 @@
 // ============================================
-// STATUTS D'APPEL — the eleven results of a call, for every mission and client.
+// STATUTS D'APPEL — the twelve results of a call, for every mission and client.
 //
 // This file is the single source of truth: the SDR picker, the queue
 // priorities, the filters, the reports and the settings page all read it.
@@ -19,6 +19,7 @@ export type StatusPriority = "CALLBACK" | "FOLLOW_UP" | "NEW" | "RETRY" | "SKIP"
 export type StatusCode =
     | "NO_RESPONSE"
     | "BARRAGE_STANDARD"
+    | "ORIENTE_AUTRE_INTERLOCUTEUR"
     | "CALLBACK_REQUESTED"
     | "INTERESTED"
     | "MEETING_BOOKED"
@@ -62,7 +63,7 @@ export const STATUS_GROUPS: readonly { key: StatusGroupKey; label: string; hint:
     { key: "close", label: "À clore", hint: "Sort de la file" },
 ];
 
-/** In display order. The key follows the order: 1 to 9, then 0, then S (siège). */
+/** In display order. The key follows the order: 1 to 9, then 0, then S (siège) and O (orienté). */
 export const CALL_STATUSES: readonly CallStatus[] = [
     {
         code: "NO_RESPONSE",
@@ -98,6 +99,27 @@ export const CALL_STATUSES: readonly CallStatus[] = [
         exclusionTarget: null,
         reportCategory: "OTHER",
         absorbs: ["BARRAGE_SECRETAIRE", "BAD_CONTACT", "MAUVAIS_INTERLOCUTEUR"],
+        reasons: [],
+    },
+    {
+        // Anti-doublon §5: the call names who to talk to. The SDR must pick an
+        // existing contact, add one, or say it is still to be found; the one
+        // picked becomes the company's main contact in the mission.
+        code: "ORIENTE_AUTRE_INTERLOCUTEUR",
+        label: "Orienté vers un autre interlocuteur",
+        when: "On vous donne le nom de la bonne personne",
+        then: "Le contact indiqué devient le contact principal et passe en tête de file.",
+        group: "retry",
+        key: "O",
+        color: "#7c3aed",
+        requiresNote: false,
+        priorityLabel: "RETRY",
+        priorityOrder: 4,
+        triggersOpportunity: false,
+        triggersCallback: false,
+        exclusionTarget: null,
+        reportCategory: "OTHER",
+        absorbs: [],
         reasons: [],
     },
     {

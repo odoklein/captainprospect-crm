@@ -770,6 +770,10 @@ export function MissionWorkspace({
     const [assigningSdrId, setAssigningSdrId] = useState<string | null>(null);
     const [unassigningSdrId, setUnassigningSdrId] = useState<string | null>(null);
     const [sdrToUnassign, setSdrToUnassign] = useState<{ id: string; name: string } | null>(null);
+    // Anti-doublon §6: hand an SDR's companies to a teammate (history and stats untouched).
+    const [portfolioFrom, setPortfolioFrom] = useState<{ id: string; name: string } | null>(null);
+    const [portfolioTo, setPortfolioTo] = useState("");
+    const [transferring, setTransferring] = useState(false);
 
     // Inline Strategy (Campaign) state
     const [campaignData, setCampaignData] = useState<CampaignData | null>(null);
@@ -1597,12 +1601,46 @@ export function MissionWorkspace({
             }
             await fetchMission();
             onMissionMutated?.();
-            success("SDR retiré", "Ses créneaux de planning sur cette mission ont aussi été libérés.");
+            const p = json.data?.portfolio as { returnedToPool: number; reassigned: unknown[]; kept: number } | undefined;
+            success(
+                "SDR retiré",
+                p && p.returnedToPool + p.reassigned.length + p.kept > 0
+                    ? `Ses entreprises : ${p.returnedToPool} remise(s) dans la base commune, ${p.reassigned.length} réattribuée(s) à l'équipe, ${p.kept} conservée(s) (RDV, hors cible, refus).`
+                    : "Ses créneaux de planning sur cette mission ont aussi été libérés.",
+            );
         } catch {
             showError("Erreur", "Impossible de retirer ce SDR");
         } finally {
             setUnassigningSdrId(null);
             setSdrToUnassign(null);
+        }
+    };
+
+    const transferPortfolio = async () => {
+        if (!mission || !portfolioFrom || !portfolioTo) return;
+        setTransferring(true);
+        try {
+            const res = await fetch(`/api/missions/${mission.id}/portfolio`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fromSdrId: portfolioFrom.id, toSdrId: portfolioTo }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                showError("Transfert impossible", json.error || "Réessayez.");
+                return;
+            }
+            const live = (json.data?.skippedLive ?? []).length;
+            success(
+                "Portefeuille transféré",
+                `${json.data?.transferred ?? 0} entreprise(s) transférée(s).${live ? ` ${live} en appel en ce moment, laissée(s) pour l'instant.` : ""}`,
+            );
+            setPortfolioFrom(null);
+            setPortfolioTo("");
+        } catch {
+            showError("Transfert impossible", "Réessayez.");
+        } finally {
+            setTransferring(false);
         }
     };
 
@@ -3330,6 +3368,18 @@ export function MissionWorkspace({
                                                             Définir référent
                                                         </button>
                                                     )}
+                                                    {mission.sdrAssignments.length > 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setPortfolioFrom(a.sdr);
+                                                                setPortfolioTo("");
+                                                            }}
+                                                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                                                        >
+                                                            Transférer
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() => setSdrToUnassign(a.sdr)}
@@ -4370,13 +4420,58 @@ export function MissionWorkspace({
                 title="Retirer ce SDR de la mission ?"
                 message={
                     sdrToUnassign
-                        ? `${sdrToUnassign.name} n'aura plus accès à cette mission et ses créneaux de planning sur celle-ci seront libérés.`
+                        ? `${sdrToUnassign.name} n'aura plus accès à cette mission et ses créneaux de planning sur celle-ci seront libérés. Ses entreprises jamais appelées ou sans réponse retournent dans la base commune ; rappels, intérêts et mails en attente passent à un SDR actif ; RDV, hors cible et refus restent tels quels.`
                         : ""
                 }
                 confirmText="Retirer"
                 variant="danger"
                 isLoading={!!unassigningSdrId}
             />
+
+            {/* Anti-doublon §6: manual transfer of a whole portfolio */}
+            <Modal
+                isOpen={!!portfolioFrom}
+                onClose={() => setPortfolioFrom(null)}
+                title={portfolioFrom ? `Transférer les entreprises de ${portfolioFrom.name}` : "Transférer"}
+                description="Toutes les entreprises qu'il suit dans cette mission. L'historique, les notes, les dates de rappel et ses statistiques restent intacts."
+                size="sm"
+            >
+                <label className="block text-sm font-medium text-slate-700" htmlFor="portfolio-to">
+                    Vers
+                </label>
+                <select
+                    id="portfolio-to"
+                    value={portfolioTo}
+                    onChange={(e) => setPortfolioTo(e.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900"
+                >
+                    <option value="">Choisir un SDR de la mission</option>
+                    {mission?.sdrAssignments
+                        .filter((x) => x.sdr.id !== portfolioFrom?.id)
+                        .map((x) => (
+                            <option key={x.sdr.id} value={x.sdr.id}>
+                                {x.sdr.name}
+                            </option>
+                        ))}
+                </select>
+                <ModalFooter>
+                    <button
+                        type="button"
+                        onClick={() => setPortfolioFrom(null)}
+                        className="h-10 rounded-lg bg-slate-100 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                    >
+                        Annuler
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => void transferPortfolio()}
+                        disabled={!portfolioTo || transferring}
+                        className="h-10 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
+                    >
+                        {transferring ? "Transfert…" : "Transférer"}
+                    </button>
+                </ModalFooter>
+            </Modal>
 
             {/* List right-click context menu (delete) */}
             <ContextMenu

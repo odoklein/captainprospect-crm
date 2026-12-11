@@ -12,6 +12,7 @@
 // ============================================
 
 import type { Prisma } from "@prisma/client";
+import { ownershipRefusal, syncOwnershipAfterAction } from "@/lib/ownership/service";
 import { prisma } from "@/lib/prisma";
 import { actionService } from "@/lib/services/ActionService";
 import { statusConfigService } from "@/lib/services/StatusConfigService";
@@ -117,6 +118,9 @@ async function execute(row: { id: string; kind: string; sdrId: string; title: st
             const config = await statusConfigService.getEffectiveStatusConfig({ campaignId: row.campaignId });
             const statusDef = config.statuses.find((s) => s.code === code);
             if (!statusDef) throw new ProposalError(`Statut ${code} absent de cette mission`, 422);
+            const sdr = { id: row.sdrId, role: (await prisma.user.findUnique({ where: { id: row.sdrId }, select: { role: true } }))?.role ?? "SDR" };
+            const refusal = await ownershipRefusal(sdr, { companyId: row.companyId, contactId: row.contactId }, code);
+            if (refusal) throw new ProposalError(refusal, 409);
             const action = await actionService.createAction(
                 {
                     contactId: row.contactId ?? undefined,
@@ -129,6 +133,7 @@ async function execute(row: { id: string; kind: string; sdrId: string; title: st
                 } as Parameters<typeof actionService.createAction>[0],
                 statusDef,
             );
+            if (action?.id) await syncOwnershipAfterAction(sdr, { id: action.id, contactId: action.contactId ?? null, companyId: action.companyId ?? null, result: String(action.result), callbackDate: action.callbackDate ?? null });
             return action?.id ?? null;
         }
         default:

@@ -46,6 +46,7 @@ export const RESULT_META: Record<ActionResult, { label: string; category: Result
   BAD_CONTACT: { label: "Mauvais contact", category: "bad_data" },
   INVALIDE: { label: "Lead invalide", category: "bad_data" },
   DOUBLON: { label: "Doublon", category: "bad_data" },
+  ORIENTE_AUTRE_INTERLOCUTEUR: { label: "Orienté vers un autre interlocuteur", category: "gatekeeper" },
   HORS_CIBLE: { label: "Hors cible", category: "bad_data" },
   MAUVAIS_INTERLOCUTEUR: { label: "Mauvais interlocuteur", category: "bad_data" },
   CONNECTION_SENT: { label: "Invitation LinkedIn envoyée", category: "other" },

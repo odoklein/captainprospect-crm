@@ -94,9 +94,20 @@ export interface LiveCallbackRow {
     orphan: boolean;
 }
 
+/**
+ * Anti-doublon (lib/ownership): the company's row in the callback's mission.
+ * A callback belongs to whoever owns the company now (a transfer moves it
+ * without rewriting the Action), and an HS company has no live callback.
+ */
+function ownershipSql(condition: Prisma.Sql): Prisma.Sql {
+    return Prisma.sql`EXISTS (SELECT 1 FROM "MissionCompany" mx
+        WHERE mx."missionId" = c."missionId" AND mx."companyId" = a."companyId" AND ${condition})`;
+}
+
 /** The full live-callbacks query for a scope (callers handle the empty-scope shortcuts). */
 export function buildLiveCallbacksQuery(scope: CallbackScope, codes: string[]): Prisma.Sql {
     const parts: Prisma.Sql[] = [Prisma.sql`a."result"::text IN (${Prisma.join(codes)})`];
+    parts.push(Prisma.sql`NOT ${ownershipSql(Prisma.sql`mx.status IN ('HORS_CIBLE','REFUS_DEFINITIF')`)}`);
 
     if (scope.missionIds) parts.push(Prisma.sql`c."missionId" IN (${Prisma.join(scope.missionIds)})`);
 
@@ -114,7 +125,15 @@ export function buildLiveCallbacksQuery(scope: CallbackScope, codes: string[]): 
                 Prisma.sql`(c."missionId" IN (${Prisma.join(scope.orphanMissionIds)}) AND ${orphanSql()})`,
             );
         }
+        if (scope.sdrIds.length > 0) {
+            // Callbacks of the companies they own now, whoever logged them...
+            authorParts.push(ownershipSql(Prisma.sql`mx."assignedSdrId" IN (${Prisma.join(scope.sdrIds)})`));
+        }
         parts.push(Prisma.sql`(${Prisma.join(authorParts, " OR ")})`);
+        if (scope.sdrIds.length > 0) {
+            // ...and not those of companies handed over to someone else.
+            parts.push(Prisma.sql`NOT ${ownershipSql(Prisma.sql`mx."assignedSdrId" IS NOT NULL AND mx."assignedSdrId" NOT IN (${Prisma.join(scope.sdrIds)})`)}`);
+        }
     }
 
     if (scope.listId) {

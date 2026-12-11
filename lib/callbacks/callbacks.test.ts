@@ -36,6 +36,7 @@ before(async () => {
         CREATE TABLE "Company" (id text PRIMARY KEY, "linkedFromId" text, "listId" text);
         CREATE TABLE "Contact" (id text PRIMARY KEY, "companyId" text);
         CREATE TABLE "SDRAssignment" ("sdrId" text, "missionId" text);
+        CREATE TABLE "MissionCompany" ("missionId" text, "companyId" text, "assignedSdrId" text, status text);
         CREATE TABLE "Action" (id text PRIMARY KEY, "contactId" text, "companyId" text, "sdrId" text,
             "campaignId" text, result text, "createdAt" timestamptz, "callbackDate" timestamptz);
 
@@ -207,6 +208,7 @@ test("equivalence — dense random history (shared contacts, linked companies, t
             CREATE TABLE "Company" (id text PRIMARY KEY, "linkedFromId" text, "listId" text);
             CREATE TABLE "Contact" (id text PRIMARY KEY, "companyId" text);
             CREATE TABLE "SDRAssignment" ("sdrId" text, "missionId" text);
+            CREATE TABLE "MissionCompany" ("missionId" text, "companyId" text, "assignedSdrId" text, status text);
             CREATE TABLE "Action" (id text PRIMARY KEY, "contactId" text, "companyId" text, "sdrId" text,
                 "campaignId" text, result text, "createdAt" timestamptz, "callbackDate" timestamptz);
             CREATE INDEX ON "Action" ("contactId", "createdAt");

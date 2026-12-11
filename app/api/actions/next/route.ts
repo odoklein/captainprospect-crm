@@ -93,6 +93,16 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         ? ""
         : `AND sa."sdrId" = $1`;
 
+    // Anti-doublon (lib/ownership): same rule as the action queue: not another
+    // SDR's company, not one being worked right now, never an HS one.
+    const sdrLiteral = `'${sdrId.replace(/'/g, "''")}'`;
+    const ownershipWhere = `AND NOT EXISTS (
+                  SELECT 1 FROM "MissionCompany" mco
+                  WHERE mco."missionId" = m.id AND mco."companyId" = co.id
+                    AND (mco.status IN ('HORS_CIBLE', 'REFUS_DEFINITIF')
+                         OR (mco."assignedSdrId" IS NOT NULL AND mco."assignedSdrId" <> ${sdrLiteral})
+                         OR (mco."lockedById" IS NOT NULL AND mco."lockedById" <> ${sdrLiteral} AND mco."lockedUntil" >= now())))`;
+
     // ============================================
     // OPTIMIZED QUERY: Single CTE-based query
     // Now includes both contacts AND companies (for direct company calls)
@@ -182,6 +192,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
               -- "Ne plus contacter": same rule as /api/sdr/action-queue
               AND c."excludedAt" IS NULL
               AND co."excludedAt" IS NULL
+              ${ownershipWhere}
               ${sdrAssignmentWhere}
               AND (
                   ('CALL' = ANY(m.channels) AND (c.phone IS NOT NULL AND c.phone != '' OR ${COMPANY_PHONE_SQL} IS NOT NULL)) OR
@@ -238,6 +249,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
               AND camp."isActive" = true
               -- "Ne plus contacter": same rule as /api/sdr/action-queue
               AND co."excludedAt" IS NULL
+              ${ownershipWhere}
               ${sdrAssignmentWhere}
               AND 'CALL' = ANY(m.channels)
               AND ${COMPANY_PHONE_SQL} IS NOT NULL

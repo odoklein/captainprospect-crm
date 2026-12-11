@@ -8,6 +8,8 @@ import { linkCallToAction } from '@/lib/telephony/service';
 import { fillRdvFicheIfEmpty } from '@/lib/call-enrichment/rdv-fiche';
 import { z } from 'zod';
 import { ActionValidationError } from '@/lib/actions/action-result';
+import { OwnershipError, applyResult, guardResult, ownershipDb, presentOwnership, type OwnershipView, type Target } from '@/lib/ownership/service';
+import { REDIRECT_RESULT } from '@/lib/ownership/status';
 
 // ============================================
 // RECORD ACTION — the rules of POST /api/actions, shared with POST /api/actions/bulk
@@ -31,6 +33,17 @@ export const createActionSchema = z.object({
     meetingPhone: z.string().max(50).optional(),
     /** Integrated-phone call this outcome qualifies (« Mes appels » → Sans statut). */
     telephonyCallId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+    /**
+     * Anti-doublon: the company version the fiche was opened with (claim
+     * answer). A newer change made by someone else refuses the save, so an old
+     * tab cannot overwrite a fresher status.
+     */
+    companyVersion: z.number().int().nonnegative().optional(),
+    /** « Orienté vers un autre interlocuteur »: the contact named (existing or just added), or still to be found. */
+    redirect: z.union([
+        z.object({ contactId: z.string().min(1) }),
+        z.object({ toIdentify: z.literal(true) }),
+    ]).optional(),
     /**
      * Optional "ne plus contacter" carried by the same call, so an SDR closing a
      * refusal does it in one gesture instead of a second trip through a manager.
@@ -63,8 +76,8 @@ export type CreateActionPayload = z.infer<typeof createActionSchema>;
 export type RecordActionResult =
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the service returns an untyped action
     | { ok: true; action: any }
-    /** A client error (400): nothing was stored. */
-    | { ok: false; error: string };
+    /** A client error (400, or 409/403 refused by the anti-doublon rules): nothing was stored. */
+    | { ok: false; error: string; status?: number; ownership?: OwnershipView | null };
 
 export async function recordAction(
     actor: { id: string; role: string },
@@ -77,6 +90,46 @@ export async function recordAction(
     data.result = statusDef.code;
     if (statusDef.requiresNote && !data.note?.trim()) {
         return { ok: false, error: 'Une note est requise pour ce statut' };
+    }
+    if (data.result === REDIRECT_RESULT && !data.redirect) {
+        return { ok: false, error: "Indiquez vers qui l'appel a été orienté : un contact existant, un nouveau contact, ou à identifier." };
+    }
+
+    // Anti-doublon (lib/ownership), checked on the server whatever the screen
+    // showed: not an HS company, not one another SDR owns or is working right
+    // now, not a fiche older than someone else's change, and still on the
+    // mission. The first SDR to qualify a free company takes it.
+    let target: Target | null = null;
+    try {
+        target = await guardResult(ownershipDb, actor, {
+            companyId: data.companyId,
+            contactId: data.contactId,
+            result: data.result,
+            expectedVersion: data.companyVersion ?? null,
+        });
+    } catch (err) {
+        if (!(err instanceof OwnershipError)) throw err;
+        if (err.reason !== 'unknown_company') {
+            return {
+                ok: false,
+                error: err.message,
+                status: err.reason === 'not_on_mission' ? 403 : 409,
+                ownership: err.state ? presentOwnership(err.state, actor.id) : null,
+            };
+        }
+    }
+
+    let primaryContactId: string | null = null;
+    if (data.result === REDIRECT_RESULT && data.redirect && 'contactId' in data.redirect) {
+        const named = target
+            ? await prisma.contact.findFirst({ where: { id: data.redirect.contactId, companyId: target.companyId }, select: { id: true } })
+            : null;
+        if (!named) return { ok: false, error: "Le contact indiqué n'appartient pas à cette entreprise." };
+        if (named.id === data.contactId) return { ok: false, error: 'Choisissez un autre interlocuteur que la personne appelée.' };
+        primaryContactId = named.id;
+    }
+    if (data.result === REDIRECT_RESULT && data.redirect && 'toIdentify' in data.redirect) {
+        data.note = ['Interlocuteur à identifier.', data.note?.trim()].filter(Boolean).join(' ');
     }
 
     // Use service layer with transaction. A configured status that cannot be
@@ -104,6 +157,23 @@ export async function recordAction(
             return { ok: false, error: error.message };
         }
         throw error;
+    }
+
+    // The company's status in the mission (HS wins), its main contact, the lock released.
+    // The action is already stored: a failure here is logged, never lost by the SDR.
+    let ownership: OwnershipView | null = null;
+    if (target) {
+        try {
+            const applied = await applyResult(ownershipDb, actor, target, {
+                result: String(action.result ?? data.result),
+                callbackDate: action.callbackDate ?? null,
+                primaryContactId,
+                actionId: action.id,
+            });
+            ownership = presentOwnership(applied.row, actor.id);
+        } catch (err) {
+            console.error('Anti-doublon update after action failed:', err);
+        }
     }
 
     // A re-booked absence reuses the first RDV's Action: its recording and
@@ -170,5 +240,5 @@ export async function recordAction(
         }
     }
 
-    return { ok: true, action: { ...action, exclusion, exclusionError } };
+    return { ok: true, action: { ...action, exclusion, exclusionError, ownership } };
 }

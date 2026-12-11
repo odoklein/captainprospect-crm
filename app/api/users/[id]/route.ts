@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { ownershipDb, releaseSdrFromMission } from '@/lib/ownership/service';
 import {
     successResponse,
     errorResponse,
@@ -364,10 +365,16 @@ export const DELETE = withErrorHandler(async (
     const hasHistory = actions + calls + hrMonths + dailyReports > 0;
 
     const archive = async () => {
+        const leftMissions = await prisma.sDRAssignment.findMany({ where: { sdrId: id }, select: { missionId: true } });
         await prisma.$transaction([
             prisma.user.update({ where: { id }, data: { isActive: false } }),
             prisma.sDRAssignment.deleteMany({ where: { sdrId: id } }),
         ]);
+        // Anti-doublon §6: their companies go back to the pool or to an active SDR.
+        for (const { missionId } of leftMissions) {
+            await releaseSdrFromMission(ownershipDb, { id: session.user.id, role: session.user.role }, missionId, id)
+                .catch((err) => console.error('Portfolio release failed:', err));
+        }
         const revokedSessions = await revokeAllUserSessions(id, session.user.id, 'DEACTIVATED').catch(() => 0);
         audit(request, session, {
             action: AUDIT_ACTIONS.STATUS_CHANGE,

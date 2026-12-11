@@ -76,6 +76,7 @@ enum ActionResult {
   MAIL_DOC
   HORS_CIBLE
   DOUBLON
+  ORIENTE_AUTRE_INTERLOCUTEUR // « Orienté vers un autre interlocuteur »: names the new main contact
 }
 
 // Config-driven action status and workflow
@@ -990,6 +991,7 @@ model Mission {
   totalContractDays        Int?
   scheduleBlocks           ScheduleBlock[]
   missionPlans             MissionPlan[]
+  companyOwnerships        MissionCompany[]
   missionMonthPlans        MissionMonthPlan[]       @relation("MissionMonthPlans")
   sdrMissionAvailabilities SdrMissionAvailability[]
   folders                  Folder[]
@@ -1163,6 +1165,9 @@ model Company {
   // AI web-search enrichment lookups (suggestions awaiting an SDR's review).
   enrichmentLookups CompanyEnrichmentLookup[]
 
+  // Anti-doublon: who works this company in its mission (lib/ownership).
+  missionOwnerships MissionCompany[]
+
   // Materialized exclusion stamp. The Exclusion row is the source of truth;
   // this is what every hot query filters on, so the SDR queue never has to
   // join or re-evaluate matching rules. Kept in sync by ExclusionService.
@@ -1172,6 +1177,41 @@ model Company {
   @@index([linkedFromId])
   @@index([listId, excludedAt])
   @@index([exclusionId])
+}
+
+/// Anti-doublon d'appels (lib/ownership): one row per company worked in a
+/// mission (the spec's « campagne »). The first SDR who takes the company owns
+/// it and all its contacts; the others can read it but not call it. lockedById /
+/// lockedUntil is the short technical lock held while a call is being made and
+/// qualified (renewed by the open pane, never expired during a live call).
+/// status is the company's prospection status in the mission: HORS_CIBLE and
+/// REFUS_DEFINITIF win over everything and block every contact.
+/// assignedSdrId / lockedById / primaryContactId / updatedById are plain ids
+/// (no FK), like the call log: a deleted user or contact must not delete the row.
+model MissionCompany {
+  id               String    @id @default(cuid())
+  missionId        String
+  mission          Mission   @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  companyId        String
+  company          Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignedSdrId    String?
+  primaryContactId String?
+  /// NEW | NO_RESPONSE | CALLBACK | INTERESTED | MAIL | MEETING | REFUS | CLOSED | HORS_CIBLE | REFUS_DEFINITIF
+  status           String    @default("NEW")
+  lockedById       String?
+  lockedUntil      DateTime?
+  assignedAt       DateTime?
+  lastActivityAt   DateTime?
+  nextActionAt     DateTime?
+  /// Bumped on every change of owner, status or main contact (not on lock renewals).
+  version          Int       @default(1)
+  updatedById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([missionId, companyId])
+  @@index([missionId, assignedSdrId])
+  @@index([companyId])
 }
 
 model PhoneEnrichmentLookup {
