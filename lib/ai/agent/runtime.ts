@@ -20,6 +20,8 @@ import { randomUUID } from "node:crypto";
 import { ProviderError } from "@/lib/ai/providers/errors";
 import { providerChatFn } from "@/lib/ai/providers";
 import { resolveModel } from "@/lib/ai/providers/catalog";
+import { isTaileeActive, newTaileeRunId, reportTaileeOutcome } from "@/lib/ai/providers/tailee";
+import { integrationKey } from "@/lib/integrations/keys";
 import {
     EMPTY_USAGE,
     addUsage,
@@ -235,7 +237,30 @@ export function toAssistantError(error: unknown): AssistantErrorPayload {
     return { code: "internal", message: "L'assistant n'a pas pu répondre.", retryable: false };
 }
 
+/**
+ * One assistant turn. Under the tailee pilot (AI_GATEWAY=tailee) the turn is
+ * one tailee run: every model call carries the same run id, and the outcome
+ * is reported once the turn ends. "complete" = the answer passed the claim
+ * verifier (success); a failed, timed-out or still-unverified answer is a
+ * failure; a cancelled turn reports nothing. The report never delays the turn.
+ */
 export async function runAgentTurn(input: AgentTurnInput, deps: RuntimeDeps): Promise<AgentTurnResult> {
+    const taileeRunId = isTaileeActive() ? newTaileeRunId("assistant") : undefined;
+    const result = await runAgentTurnInner(input, deps, taileeRunId);
+    if (taileeRunId) {
+        const outcome = taileeOutcomeFor(result.status);
+        if (outcome) void reportTaileeOutcome(taileeRunId, outcome, { apiKey: integrationKey("TAILEE_API_KEY") });
+    }
+    return result;
+}
+
+export function taileeOutcomeFor(status: TurnStatus): "success" | "failure" | null {
+    if (status === "complete") return "success";
+    if (status === "cancelled") return null;
+    return "failure";
+}
+
+async function runAgentTurnInner(input: AgentTurnInput, deps: RuntimeDeps, taileeRunId: string | undefined): Promise<AgentTurnResult> {
     const now = deps.now ?? (() => new Date());
     const { ctx, config, plan } = input;
     const runId = input.runId ?? randomUUID();
@@ -310,6 +335,7 @@ export async function runAgentTurn(input: AgentTurnInput, deps: RuntimeDeps): Pr
                             // The fallback is a classic model: the effort only matters to the planned one.
                             reasoningEffort: candidate === plan.model ? plan.reasoningEffort : "none",
                             cacheKey: ctx.conversationId ?? runId,
+                            runId: taileeRunId,
                             signal: turn.signal,
                             timeoutMs: Math.min(plan.providerTimeoutMs, Math.max(1, deadlineAt - Date.now())),
                             idleTimeoutMs: plan.idleTimeoutMs,

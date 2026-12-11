@@ -61,6 +61,15 @@ export const INTEGRATION_KEYS = [
         placeholder: "sk-…",
         docsUrl: "https://platform.deepseek.com/api_keys",
     },
+    {
+        name: "TAILEE_API_KEY",
+        label: "tailee",
+        group: "ai",
+        usedFor:
+            "Pilote tailee : utilisée seulement si l'instance a AI_GATEWAY=tailee. L'assistant et les fiches RDV passent alors par tailee au lieu d'OpenAI. Une clé d'équipe par environnement",
+        placeholder: "TL-…",
+        docsUrl: "https://console.tailee.ai",
+    },
     // Not a secret: which model the call features use. Switching back is
     // changing this one value (live in about a second, no redeploy).
     {

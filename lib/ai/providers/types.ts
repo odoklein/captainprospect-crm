@@ -98,6 +98,8 @@ export interface ChatCallRequest {
     responseFormat?: "text" | "json";
     /** Stable key for prompt caching (OpenAI `prompt_cache_key`); the conversation id. */
     cacheKey?: string;
+    /** tailee run id (X-Tailee-Run-Id), the same on every call of one run; absent outside the tailee pilot. */
+    runId?: string;
     /** Caller cancellation (turn cancelled, deadline, client disconnect). */
     signal?: AbortSignal;
     /** Time to the response headers. */

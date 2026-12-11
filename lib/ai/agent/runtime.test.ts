@@ -482,3 +482,52 @@ test("CRM payload strings are neutralised without truncation", () => {
     assert.equal(out.transcript.length, 5_000);
     assert.equal(out.n, 3);
 });
+
+// -- tailee pilot (AI_GATEWAY=tailee) -----------------------------------------
+
+test("tailee: one run id on every call of a turn, then one outcome with that id", async () => {
+    const saved = { gw: process.env.AI_GATEWAY, key: process.env.TAILEE_API_KEY, fetch: globalThis.fetch };
+    const outcomes: Array<{ url: string; body: { run_id: string; outcome: string } }> = [];
+    process.env.AI_GATEWAY = "tailee";
+    process.env.TAILEE_API_KEY = "test-key-not-real";
+    globalThis.fetch = (async (url: string, init: { body: string }) => {
+        outcomes.push({ url: String(url), body: JSON.parse(init.body) });
+        return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    try {
+        fixtures.reset();
+        const { chat, requests } = scripted([
+            () => reply(null, [toolCall("get_mission_metrics", { days: 30 })]),
+            () => reply("Sur les 30 derniers jours, 14 RDV ont été pris [E1]."),
+        ]);
+        const result = await run(chat);
+        await new Promise((r) => setImmediate(r));
+        assert.equal(result.status, "complete");
+        assert.equal(requests.length, 2);
+        const ids = new Set(requests.map((r) => r.runId));
+        assert.equal(ids.size, 1, "same id on both calls");
+        const runId = requests[0].runId!;
+        assert.match(runId, /^assistant-[0-9a-f]{12}$/);
+        assert.equal(outcomes.length, 1);
+        assert.match(outcomes[0].url, /\/v1\/runs\/outcome$/);
+        assert.deepEqual(outcomes[0].body, { run_id: runId, outcome: "success" });
+
+        // A second turn gets a new id.
+        const second = scripted([() => reply("Aucune donnée à vérifier.")]);
+        await run(second.chat);
+        assert.notEqual(second.requests[0].runId, runId);
+    } finally {
+        process.env.AI_GATEWAY = saved.gw;
+        process.env.TAILEE_API_KEY = saved.key;
+        if (saved.gw === undefined) delete process.env.AI_GATEWAY;
+        if (saved.key === undefined) delete process.env.TAILEE_API_KEY;
+        globalThis.fetch = saved.fetch;
+    }
+});
+
+test("tailee off: no run id is sent", async () => {
+    fixtures.reset();
+    const { chat, requests } = scripted([() => reply("Bonjour.")]);
+    await run(chat);
+    assert.equal(requests[0].runId, undefined);
+});

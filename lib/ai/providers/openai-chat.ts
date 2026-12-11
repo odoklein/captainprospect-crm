@@ -18,6 +18,7 @@ import {
     truncatedStreamError,
 } from "./http";
 import { endpointModelId, resolveModel, type ModelSpec } from "./catalog";
+import { TAILEE_RUN_HEADER } from "./tailee";
 import type { ChatCallRequest, ChatCallResponse, ChatMessage, FinishReason, Provider, ProviderId, ToolCall, Usage } from "./types";
 
 export interface ChatWireQuirks {
@@ -264,7 +265,7 @@ export function createChatCompletionsProvider(options: {
             try {
                 const response = await fetch(url, {
                     method: "POST",
-                    headers: jsonHeaders(apiKey),
+                    headers: request.runId ? { ...jsonHeaders(apiKey), [TAILEE_RUN_HEADER]: request.runId } : jsonHeaders(apiKey),
                     body: JSON.stringify(buildChatBody(request, spec, quirks, env)),
                     signal: call.signal,
                 });

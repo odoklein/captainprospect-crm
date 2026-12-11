@@ -15,6 +15,7 @@
  */
 
 import type { DataClass, ProviderId, Residency, Wire } from "./types";
+import { isTaileeActive, taileeBaseUrl, taileeModelId } from "./tailee";
 
 export interface ModelPrice {
     inputPerM: number;
@@ -262,7 +263,7 @@ export function isReasoningModelId(id: string): boolean {
 
 // -- endpoints and residency ---------------------------------------------------
 
-export type ProviderKeyName = "OPENAI_API_KEY" | "DEEPSEEK_API_KEY";
+export type ProviderKeyName = "OPENAI_API_KEY" | "DEEPSEEK_API_KEY" | "TAILEE_API_KEY";
 
 export interface Endpoint {
     provider: ProviderId;
@@ -286,6 +287,11 @@ export function endpointFor(provider: ProviderId, env: Record<string, string | u
         // EU host also states it. Anything else counts as the official (CN) API.
         const residency: Residency = env.DEEPSEEK_RESIDENCY?.trim().toLowerCase() === "eu" ? "eu" : "cn";
         return { provider, label: "DeepSeek", baseUrl, residency, keyName: "DEEPSEEK_API_KEY" };
+    }
+    if (isTaileeActive(env)) {
+        // Pilot gateway: OpenAI models reached through tailee (lib/ai/providers/tailee.ts).
+        const residency: Residency = env.TAILEE_RESIDENCY?.trim().toLowerCase() === "us" ? "us" : "eu";
+        return { provider, label: "tailee", baseUrl: taileeBaseUrl(env), residency, keyName: "TAILEE_API_KEY" };
     }
     const baseUrl = stripSlash(env.OPENAI_BASE_URL?.trim() || OPENAI_DEFAULT_BASE_URL);
     const residency: Residency = env.OPENAI_RESIDENCY?.trim().toLowerCase() === "eu" ? "eu" : "us";
@@ -317,6 +323,8 @@ export function residencyAllows(dataClass: DataClass, provider: ProviderId, env:
 /** The wire an OpenAI model is called through; DeepSeek only speaks Chat Completions. */
 export function wireFor(spec: ModelSpec, env: Record<string, string | undefined> = process.env): Wire {
     if (spec.provider !== "openai") return "openai-chat";
+    // tailee documents Chat Completions only.
+    if (isTaileeActive(env)) return "openai-chat";
     return env.ASSISTANT_WIRE?.trim().toLowerCase() === "responses" ? "openai-responses" : "openai-chat";
 }
 
@@ -330,6 +338,7 @@ export function endpointModelId(spec: ModelSpec, env: Record<string, string | un
         if (spec.reasoning) return env.DEEPSEEK_MODEL_REASONER?.trim() || spec.id;
         return env.DEEPSEEK_MODEL_CHAT?.trim() || spec.id;
     }
+    if (isTaileeActive(env)) return taileeModelId(spec.id, env);
     return spec.id;
 }
 

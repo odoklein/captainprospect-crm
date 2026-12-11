@@ -14,6 +14,14 @@ import {
 import { z } from "zod";
 import { getBrand } from "@/lib/brand/server";
 import { integrationKey } from "@/lib/integrations/keys";
+import {
+  TAILEE_RUN_HEADER,
+  isTaileeActive,
+  newTaileeRunId,
+  reportTaileeOutcome,
+  taileeBaseUrl,
+  taileeModelId,
+} from "@/lib/ai/providers/tailee";
 
 const schema = z.object({
   transcription: z.string().min(20, "Transcription requise").max(120_000, "Transcription trop longue"),
@@ -25,8 +33,18 @@ const OPENAI_MODEL = "gpt-4o-mini";
 export const POST = withErrorHandler(async (request: NextRequest) => {
   await requireAuth(request);
 
-  const apiKey = integrationKey("OPENAI_API_KEY");
-  if (!apiKey) return errorResponse("OPENAI_API_KEY non configurée", 503);
+  // tailee pilot (AI_GATEWAY=tailee): same prompt and parameters, tailee's
+  // endpoint and key, one run per sheet. Success = the reply is a JSON object
+  // (the check below); anything else reports a failure.
+  const tailee = isTaileeActive();
+  const keyName = tailee ? "TAILEE_API_KEY" : "OPENAI_API_KEY";
+  const apiKey = integrationKey(keyName);
+  if (!apiKey) return errorResponse(`${keyName} non configurée`, 503);
+  const runId = tailee ? newTaileeRunId("rdv-fiche") : undefined;
+  const fail = (message: string, status: number) => {
+    if (runId) void reportTaileeOutcome(runId, "failure", { apiKey });
+    return errorResponse(message, status);
+  };
 
   const { transcription } = await validateRequest(request, schema);
 
@@ -53,14 +71,17 @@ ${transcription.trim()}
 
 Extrais les sections demandées. Si une section est absente, mets une chaîne vide.`;
 
-  const response = await fetch(OPENAI_API_URL, {
+  let response: Response;
+  try {
+    response = await fetch(tailee ? `${taileeBaseUrl()}/chat/completions` : OPENAI_API_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
+      ...(runId ? { [TAILEE_RUN_HEADER]: runId } : {}),
     },
     body: JSON.stringify({
-      model: OPENAI_MODEL,
+      model: tailee ? taileeModelId(OPENAI_MODEL) : OPENAI_MODEL,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
@@ -70,11 +91,15 @@ Extrais les sections demandées. Si une section est absente, mets une chaîne vi
       response_format: { type: "json_object" },
     }),
   });
+  } catch (err) {
+    if (runId) void reportTaileeOutcome(runId, "failure", { apiKey });
+    throw err;
+  }
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
     console.error("OpenAI rdv-fiche error:", err);
-    return errorResponse(
+    return fail(
       (err as { error?: { message?: string } })?.error?.message || "Erreur OpenAI",
       response.status
     );
@@ -82,18 +107,18 @@ Extrais les sections demandées. Si une section est absente, mets une chaîne vi
 
   const result = await response.json();
   const content = result.choices?.[0]?.message?.content?.trim();
-  if (!content) return errorResponse("Réponse vide d'OpenAI", 500);
+  if (!content) return fail("Réponse vide d'OpenAI", 500);
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
     console.error("Failed to parse OpenAI response:", content);
-    return errorResponse("Impossible de parser la réponse d'OpenAI", 500);
+    return fail("Impossible de parser la réponse d'OpenAI", 500);
   }
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return errorResponse("Réponse OpenAI invalide", 500);
+    return fail("Réponse OpenAI invalide", 500);
   }
 
   const obj = parsed as Record<string, unknown>;
@@ -105,5 +130,6 @@ Extrais les sections demandées. Si une section est absente, mets une chaîne vi
     notesImportantes: typeof obj.notesImportantes === "string" ? obj.notesImportantes.trim() : "",
   };
 
+  if (runId) void reportTaileeOutcome(runId, "success", { apiKey });
   return successResponse({ fiche, usage: result.usage });
 });
