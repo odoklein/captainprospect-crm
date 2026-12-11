@@ -6,7 +6,7 @@
 // so the whole audio pipeline only depends on OPENAI_API_KEY.
 // ============================================
 
-import { ensureAudioFilename, resolveAudioMime } from "@/lib/audio-upload";
+import { audioExtension, ensureAudioFilename, resolveAudioMime, sniffAudioFormat } from "@/lib/audio-upload";
 import { integrationKey } from "@/lib/integrations/keys";
 
 export type TranscribeResult =
@@ -78,6 +78,13 @@ export async function transcribeAudioFr(
   filename: string,
   mimeType: string,
 ): Promise<TranscribeResult> {
+  // The bytes say what the file is; a name like « appel.mp3 » only says where it came from.
+  const sniffed = sniffAudioFormat(buffer);
+  if (sniffed && audioExtension(filename) !== sniffed.ext) {
+    filename = `${(filename || "audio").replace(/\.[A-Za-z0-9]{1,8}$/, "")}.${sniffed.ext}`;
+    mimeType = sniffed.mime;
+  }
+
   // 1. Try local faster-whisper service if configured
   const localWhisperUrl = process.env.WHISPER_API_URL;
   if (localWhisperUrl) {
