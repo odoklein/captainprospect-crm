@@ -1,35 +1,35 @@
 "use client";
 
-// Manager home (app/manager/dashboard) — same content as before, drawn in the
-// SDR "Accueil" language (components/accueil/AccueilUI.tsx). Pure view: the page
-// owns fetching and filter state, so this renders from props alone.
+// Manager home (app/manager/dashboard), drawn in the language of the client
+// portal home (components/accueil/ClientHomeView.tsx): white cards, hand-built
+// bar charts, the accent kept for RDV, a definition on every figure. Enhanced
+// for managers: the period against the previous one, the trend by day or week
+// (RDV, actions or cumulative), the path from activity to RDV, the team and the
+// missions. Pure view: the page owns fetching and filter state.
 
-import { foldStatusCounts } from "@/lib/statuses/catalog";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import dynamic from "next/dynamic";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-    Activity, ArrowUpRight, Bell, Building2, Calendar, CalendarCheck, ChevronDown, Flame, Loader2,
-    Plus, RefreshCw, Star, Target, TrendingUp, Trophy, Users,
+    Building2, Calendar, CalendarCheck, ChevronDown, ChevronRight, Loader2, Plus, RefreshCw,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { DateRangeFilter, type DateRangeValue } from "@/components/dashboard/DateRangeFilter";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { ChartCard, CHART_COLORS } from "@/components/ui/ChartCard";
-import { BOARD_TILE } from "@/components/ui/board";
+import { Badge } from "@/components/ui";
+import { BOARD_CARD, BOARD_LABEL, BOARD_TILE, BOARD_VALUE, DeltaChip, useCountUp } from "@/components/ui/board";
+import { FOCUS_RING } from "@/components/ui/recipes";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
-import { ACTION_RESULT_LABELS } from "@/lib/types";
-import { groupOutcomes, outcomeOf, prettyResult } from "@/lib/manager-home/outcomes";
+import { groupOutcomes } from "@/lib/manager-home/outcomes";
 import { relativeChange } from "@/lib/manager-home/rules";
 import type { ManagerHomePeriod } from "@/lib/manager-home/types";
+import { DEFINED, Definition } from "@/components/client/letter/Definition";
+import { HATCH } from "@/components/client/letter/LetterCharts";
+import { DashboardAction, ICON_BUTTON, SECONDARY_BUTTON, SelectField, Shimmer, formatInt, relativeTime } from "./AccueilUI";
 import {
-    BADGE, CARD, DashboardAction, Delta, EmptyBlock, FOCUS, ICON_BUTTON, Initials,
-    ProgressBar, ROW, SECONDARY_BUTTON, SectionHeader, SelectField, Shimmer, TextLink,
-    formatInt, relativeTime, type AccueilTone,
-} from "./AccueilUI";
-
-const MeetingsPlot = dynamic(() => import("./MeetingsPlot"), { ssr: false });
+    CardHead, CompareChart, Empty, ManagerFunnel, MissionChart, OutcomeChart, Spark, TeamChart, TrendChart,
+    type FunnelStep, type TrendMode,
+} from "./ManagerCharts";
 
 // ─── Types (shapes of /api/stats and /api/stats/missions-summary) ───────────
 
@@ -82,44 +82,8 @@ export interface ManagerDashboardViewProps {
     onMissionFilterChange: (id: string) => void;
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-function usePrefersReducedMotion(): boolean {
-    return useSyncExternalStore(
-        (onChange) => {
-            const mq = window.matchMedia(REDUCED_MOTION);
-            mq.addEventListener("change", onChange);
-            return () => mq.removeEventListener("change", onChange);
-        },
-        () => window.matchMedia(REDUCED_MOTION).matches,
-        () => false,
-    );
-}
-
-/** Counts from the value on screen to the new one (never back from 0 on refetch). */
-function useCountUp(target: number): number {
-    const reduced = usePrefersReducedMotion();
-    const [shown, setShown] = useState(0);
-    const current = useRef(0);
-    useEffect(() => {
-        if (reduced || current.current === target) return;
-        const step = Math.max(1, Math.ceil(Math.abs(target - current.current) / 18));
-        const id = setInterval(() => {
-            const c = current.current;
-            current.current = c < target ? Math.min(c + step, target) : Math.max(c - step, target);
-            setShown(current.current);
-            if (current.current === target) clearInterval(id);
-        }, 30);
-        return () => clearInterval(id);
-    }, [target, reduced]);
-    return reduced ? target : shown;
-}
-
-function pct1(n: number): string {
-    return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
-}
+const CARD = cn(BOARD_CARD, "min-w-0 p-5");
+const parisDay = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" });
 
 // ─── Page ───────────────────────────────────────────────────────────────────
 
@@ -136,7 +100,7 @@ export function ManagerDashboardView(props: ManagerDashboardViewProps) {
 
     const meetings = stats?.meetingsBooked ?? 0;
     const actions = stats?.totalActions ?? 0;
-    // Canonical: RDV / joints (see lib/stats/metrics), not RDV / every action.
+    // Canonical: RDV / joints (see lib/stats/metrics), not RDV / every action. Both in percent.
     const conversion = stats?.conversionRate ?? 0;
     const reach = stats?.reachRate ?? null;
     const joinedCalls = stats?.joinedCalls ?? 0;
@@ -159,12 +123,29 @@ export function ManagerDashboardView(props: ManagerDashboardViewProps) {
     const callbackCount = familyCount("callback");
     const interestedCount = familyCount("interested");
     const hotLeads = callbackCount + interestedCount;
-    const missionsNearGoal = useMemo(
+
+    const topMissions = useMemo(
         () => missions
             .filter((m) => m.isActive && m.meetingsThisPeriod > 0)
             .sort((a, b) => b.meetingsThisPeriod - a.meetingsThisPeriod)
-            .slice(0, 5),
+            .slice(0, 6)
+            .map((m) => ({
+                id: m.id, name: m.name, clientId: m.client.id, clientName: m.client.name,
+                meetings: m.meetingsThisPeriod, actions: m.actionsThisPeriod, sdrCount: m.sdrCount,
+            })),
         [missions],
+    );
+
+    const team = useMemo(
+        () => (stats?.rdvLeaderboard ?? []).map((r) => {
+            const calls = stats?.leaderboard.find((e) => e.id === r.id);
+            return {
+                id: r.id, name: r.name, rdv: r.rdv, actions: r.actions,
+                calls: calls ? calls.calls : null,
+                connected: calls ? calls.connectedCalls : null,
+            };
+        }),
+        [stats?.rdvLeaderboard, stats?.leaderboard],
     );
 
     if (isLoading && !stats) return <ManagerDashboardSkeleton />;
@@ -172,11 +153,20 @@ export function ManagerDashboardView(props: ManagerDashboardViewProps) {
     const updatedLabel = updatedAt
         ? new Date(updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
         : null;
+
+    const funnel: FunnelStep[] = [
+        { key: "actions", label: "Actions CRM", count: actions, fill: "bg-primary-200", definition: "Toutes les actions enregistrées sur la période : appels, emails, notes de suivi." },
+        ...(totalCalls != null ? [{ key: "calls", label: "Appels passés", count: totalCalls, fill: "bg-primary-300", definition: "Appels passés par l’équipe sur la période. À droite, la part des actions qui sont des appels." }] : []),
+        { key: "joined", label: "Appels joints", count: joinedCalls, fill: "bg-primary-400", definition: "Appels où un interlocuteur a décroché : tout sauf pas de réponse, barrage et numéro invalide." },
+        { key: "positive", label: "Réponses positives", count: hotLeads + meetings, fill: "bg-primary-600", definition: "RDV, intéressés, projets à suivre et rappels demandés : les décideurs qui ont dit autre chose que non." },
+        { key: "rdv", label: "RDV décrochés", count: meetings, fill: "bg-accent", definition: "Actions qualifiées « RDV obtenu » sur la période, toutes validations confondues." },
+    ];
+
     return (
-        <div className="w-full space-y-6 pb-12 antialiased text-zinc-900">
-            {/* ═══ 1. Header ═══ */}
+        <div className="w-full space-y-4 pb-12 text-ink antialiased">
+            {/* ═══ Header ═══ */}
             <header className="workspace-dashboard-header">
-                <div className="space-y-1.5 min-w-0">
+                <div className="min-w-0 space-y-1.5">
                     <h1 className="workspace-dashboard-title">Bonjour, {firstName}</h1>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-ink-3">
                         <span>Tableau de bord de l’équipe</span>
@@ -222,12 +212,7 @@ export function ManagerDashboardView(props: ManagerDashboardViewProps) {
                         />
                     </PopoverContent>
                 </Popover>
-                <SelectField
-                    ariaLabel="Filtrer par mission"
-                    value={missionFilter}
-                    onChange={onMissionFilterChange}
-                    className="w-[180px]"
-                >
+                <SelectField ariaLabel="Filtrer par mission" value={missionFilter} onChange={onMissionFilterChange} className="w-[180px]">
                     <option value="">Toutes les missions</option>
                     {missions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </SelectField>
@@ -236,446 +221,293 @@ export function ManagerDashboardView(props: ManagerDashboardViewProps) {
                 </button>
             </div>
 
-            {/* ═══ 2. Hero + KPIs ═══ */}
-            <div className={cn("grid grid-cols-1 xl:grid-cols-12 gap-4 transition-opacity duration-200", isFetching && "opacity-80")}>
-                <RdvHero
-                    className="xl:col-span-8"
-                    meetings={meetings}
-                    callsPerRdv={callsPerRdv}
-                    periodLabel={periodLabel}
-                    previousMeetings={prev?.meetings ?? null}
-                    rangeDays={rangeDays}
-                    period={period}
-                />
-                <dl className={cn(CARD, "xl:col-span-4 grid min-w-0 divide-y divide-line-subtle overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0 xl:grid-cols-1 xl:divide-x-0 xl:divide-y")}>
-                    <DashboardMetric label="Actions CRM" icon={Activity} value={<CountUp value={actions} />}>
-                        <Delta value={deltas.actions} suffix="vs période préc." />
-                    </DashboardMetric>
-                    <DashboardMetric label="Leads chauds" icon={Flame} value={<CountUp value={hotLeads} />}>
-                        <Delta value={deltas.hotLeads} suffix="vs période préc." />
-                    </DashboardMetric>
-                    <DashboardMetric label="Taux de conversion" icon={TrendingUp} value={joinedCalls > 0 ? pct1(conversion) : "—"}>
-                        {formatInt(joinedCalls)} appels joints{reach !== null && ` · ${pct1(reach)} des appels`}
-                    </DashboardMetric>
-                </dl>
-            </div>
-
-            {/* ═══ 3. Workspace ═══ */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                <div className="xl:col-span-8 space-y-6 min-w-0">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <ResultsCard slices={outcomes.slices} total={outcomes.total} breakdown={stats?.resultBreakdown ?? {}} />
-                        <FollowUpCard callbacks={callbackCount} interested={interestedCount} />
-                    </div>
-                    <MissionsCard missions={missionsNearGoal} loading={missionsLoading} />
+            <div className={cn("space-y-4 transition-opacity duration-200", isFetching && "opacity-80")}>
+                {/* ═══ The answer first: RDV over the period, then against the period before ═══ */}
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+                    <TrendCard
+                        meetings={meetings}
+                        delta={deltas.meetings}
+                        period={period}
+                        periodLabel={periodLabel}
+                        rangeDays={rangeDays}
+                        callsPerRdv={callsPerRdv}
+                    />
+                    <section aria-labelledby="mgr-compare" className={cn(CARD, "flex flex-col")}>
+                        <CardHead id="mgr-compare" title="Face à la période précédente" sub={period ? `${formatDay(period.range.prevStart)} au ${formatDay(period.range.prevEnd)}, même durée.` : "Même durée, juste avant."} />
+                        {cur && prev ? (
+                            <CompareChart
+                                rows={[
+                                    { key: "rdv", label: "RDV décrochés", current: cur.meetings, previous: prev.meetings, accent: true, definition: "RDV obtenus sur la période, face aux RDV de la période précédente de même durée." },
+                                    { key: "hot", label: "Leads chauds", current: cur.hotLeads, previous: prev.hotLeads, definition: "Intéressés, projets à suivre, rappels et relances : les décideurs à faire avancer." },
+                                    { key: "actions", label: "Actions CRM", current: cur.actions, previous: prev.actions, definition: "Toutes les actions enregistrées : appels, emails, notes de suivi." },
+                                ]}
+                            />
+                        ) : (
+                            <div className="space-y-4" aria-busy="true">{[0, 1, 2].map((i) => <Shimmer key={i} className="h-12" />)}</div>
+                        )}
+                        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-xs text-ink-3">
+                            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary-400" aria-hidden />Cette période</span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 rounded-sm" style={HATCH} aria-hidden />
+                                Période précédente
+                            </span>
+                        </p>
+                    </section>
                 </div>
 
-                <div className="xl:col-span-4 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-1 gap-6 min-w-0">
-                    <LeaderboardCard stats={stats} delta={deltas.meetings} callsLoading={callMetricsLoading} />
-                    <RecentRdvCard period={period} />
+                {/* ═══ Key figures ═══ */}
+                <section aria-label="Chiffres clés de l’équipe" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Figure
+                        label="Actions CRM"
+                        definition="Toutes les actions enregistrées sur la période : appels, emails, notes de suivi. Le petit graphe montre leur rythme."
+                        value={<CountUp value={actions} />}
+                        chip={<DeltaChip value={deltas.actions} />}
+                        note={rangeDays > 0 ? `${(actions / rangeDays).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} par jour en moyenne` : ""}
+                        spark={period?.series.map((b) => b.actions)}
+                    />
+                    <Figure
+                        label="Leads chauds"
+                        definition="Intéressés, projets à suivre, rappels demandés, rappels et relances : les décideurs à recontacter en priorité."
+                        value={<CountUp value={hotLeads} />}
+                        chip={<DeltaChip value={deltas.hotLeads} />}
+                        note={`${formatInt(callbackCount)} rappels · ${formatInt(interestedCount)} intéressés`}
+                        href="/manager/prospection"
+                    />
+                    <Figure
+                        label="Taux de joignabilité"
+                        definition="Part des appels passés où un interlocuteur a décroché (tout sauf pas de réponse, barrage, numéro invalide)."
+                        value={reach !== null ? pct1(reach) : "—"}
+                        note={`${formatInt(joinedCalls)} appels joints${totalCalls != null ? ` sur ${formatInt(totalCalls)}` : ""}`}
+                        meter={reach !== null ? reach / 100 : null}
+                    />
+                    <Figure
+                        label="Conversion en RDV"
+                        definition="RDV décrochés divisés par les appels joints : sur 100 décideurs eus en ligne, combien acceptent un RDV."
+                        value={joinedCalls > 0 ? pct1(conversion) : "—"}
+                        note={callsPerRdv !== null ? `1 RDV tous les ${formatInt(callsPerRdv)} appels` : "Pas encore de RDV sur la période"}
+                        meter={joinedCalls > 0 ? Math.min(1, conversion / 100) : null}
+                        accent
+                    />
+                </section>
+
+                {/* ═══ How the team gets there ═══ */}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <section aria-labelledby="mgr-funnel" className={CARD}>
+                        <CardHead id="mgr-funnel" title="De l’activité aux rendez-vous" sub="Sur la période. À droite, la part de l’étape précédente." />
+                        {actions > 0 ? <ManagerFunnel steps={funnel} /> : <Empty>Aucune activité sur cette période.</Empty>}
+                    </section>
+                    <section aria-labelledby="mgr-outcomes" className={CARD}>
+                        <CardHead
+                            id="mgr-outcomes"
+                            title={outcomes.total > 1 ? `Sur quoi finissent les ${formatInt(outcomes.total)} actions` : "Sur quoi finissent les actions"}
+                            sub="Par famille de résultat. Ouvrez une famille pour voir le détail."
+                        />
+                        {outcomes.total > 0
+                            ? <OutcomeChart slices={outcomes.slices} total={outcomes.total} breakdown={stats?.resultBreakdown ?? {}} />
+                            : <Empty>Aucun résultat sur cette période.</Empty>}
+                    </section>
+                    <section aria-labelledby="mgr-team" className={CARD}>
+                        <CardHead id="mgr-team" title="L’équipe" sub="Classée par RDV décrochés sur la période. Appels et joints viennent de la téléphonie." />
+                        {team.length ? <TeamChart rows={team} totalRdv={meetings} callsLoading={callMetricsLoading} /> : <Empty>Pas encore de RDV sur cette période.</Empty>}
+                    </section>
+                    <section aria-labelledby="mgr-missions" className={CARD}>
+                        <CardHead
+                            id="mgr-missions"
+                            title="Missions qui produisent des RDV"
+                            sub="Missions actives, par RDV sur la période. À droite, la part du total."
+                            right={<Link href="/manager/clients" className={cn("text-[13px] font-medium text-primary-600 hover:underline", FOCUS_RING)}>Voir toutes</Link>}
+                        />
+                        {missionsLoading && topMissions.length === 0 ? (
+                            <div className="space-y-3" aria-busy="true" aria-label="Chargement des missions">{[0, 1, 2].map((i) => <Shimmer key={i} className="h-12" />)}</div>
+                        ) : topMissions.length ? (
+                            <MissionChart rows={topMissions} totalRdv={meetings} />
+                        ) : (
+                            <Empty>Aucune mission active avec des RDV sur cette période.</Empty>
+                        )}
+                    </section>
                 </div>
+
+                <RecentRdvCard period={period} />
+
+                <p className="text-xs text-ink-3">
+                    Les chiffres sont en direct et se mettent à jour chaque minute. Passez sur un chiffre pour voir comment il est compté.
+                </p>
             </div>
         </div>
     );
 }
 
-function DashboardMetric({ label, icon: Icon, value, children }: {
-    label: string;
-    icon: typeof Activity;
-    value: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <div className="min-w-0 px-5 py-4">
-            <dt className="flex items-center gap-2 text-xs font-semibold text-ink-2">
-                <Icon className="size-3.5 shrink-0 text-ink-3" aria-hidden />{label}
-            </dt>
-            <dd className="mt-1.5 text-3xl font-semibold leading-none tracking-tight text-ink tabular-nums">{value}</dd>
-            <dd className="mt-1.5 text-xs text-ink-3">{children}</dd>
-        </div>
-    );
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function pct1(n: number): string {
+    return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
+}
+
+function formatDay(day: string): string {
+    return new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
 
 function CountUp({ value }: { value: number }) {
-    const n = useCountUp(value);
-    return <>{formatInt(n)}</>;
+    return <>{formatInt(Math.round(useCountUp(value)))}</>;
 }
 
-// ─── Hero: RDV décrochés ────────────────────────────────────────────────────
+// ─── Trend card ─────────────────────────────────────────────────────────────
 
-function RdvHero({ className, meetings, callsPerRdv, periodLabel, previousMeetings, rangeDays, period }: {
-    className?: string;
+function TrendCard({ meetings, delta, period, periodLabel, rangeDays, callsPerRdv }: {
     meetings: number;
-    callsPerRdv: number | null;
-    periodLabel: string;
-    previousMeetings: number | null;
-    rangeDays: number;
+    delta: number | null;
     period: ManagerHomePeriod | null;
+    periodLabel: string;
+    rangeDays: number;
+    callsPerRdv: number | null;
 }) {
-    const [chartMode, setChartMode] = useState<"period" | "cumulative">("period");
-    const cumulative = chartMode === "cumulative";
+    const [mode, setMode] = useState<TrendMode>("meetings");
     const unit = period?.range.granularity === "week" ? "semaine" : "jour";
-    const data = useMemo(() => {
-        const series = period?.series ?? [];
-        let running = 0;
-        const points = [];
-        for (const [index, bucket] of series.entries()) {
-            running += bucket.meetings;
-            points.push({
-                ...bucket,
-                cumul: running,
-                pace: previousMeetings === null ? null : Math.round(previousMeetings * (index + 1) / series.length),
-            });
-        }
-        return points;
-    }, [period, previousMeetings]);
+    const liveLast = !!period && period.range.end >= parisDay.format(new Date());
+    const series = period?.series ?? [];
+    const best = series.reduce<{ label: string; meetings: number } | null>((b, p) => (p.meetings > (b?.meetings ?? 0) ? p : b), null);
 
-    const [hover, setHover] = useState<number | null>(null);
-    const point = hover !== null ? data[hover] : null;
-
-    // BoardUI chart card: the period total counts up, hovering a bar (or the
-    // cumulative line) swaps the headline for that bucket.
     return (
-        <ChartCard
-            className={cn("min-w-0", className)}
-            icon={CalendarCheck}
-            title="RDV décrochés"
-            subtitle={periodLabel}
-            total={meetings}
-            previous={previousMeetings}
-            previousLabel="sur la période précédente"
-            format={(n) => formatInt(Math.round(n))}
-            focus={
-                point
-                    ? cumulative
-                        ? { label: `Cumul au ${point.label}`, value: point.cumul, previous: point.pace, previousLabel: "au même rythme qu'avant" }
-                        : { label: point.label, value: point.meetings, previous: null }
-                    : null
-            }
-            legend={[
-                { label: cumulative ? "RDV cumulés" : `RDV par ${unit}`, color: CHART_COLORS.currentActive },
-                ...(cumulative && previousMeetings !== null ? [{ label: "Rythme précédent", color: CHART_COLORS.previous, dashed: true }] : []),
-            ]}
-            action={
+        <section aria-labelledby="mgr-trend" className={cn(CARD, "flex flex-col")}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <Definition text={`RDV obtenus du ${period ? formatDay(period.range.start) : "début"} au ${period ? formatDay(period.range.end) : "jour"}, comparés à la période précédente de même durée.`} className="rounded-lg">
+                        <h2 id="mgr-trend" className={cn(BOARD_LABEL, DEFINED)}>RDV décrochés · {periodLabel.toLowerCase()}</h2>
+                    </Definition>
+                    <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <span className="text-[44px] font-medium leading-[52px] tracking-[-0.03em] tabular-nums text-ink"><CountUp value={meetings} /></span>
+                        <DeltaChip value={delta} label={period ? `vs ${formatInt(period.previous.meetings)} avant` : undefined} />
+                    </div>
+                </div>
                 <SegmentedControl
-                    ariaLabel="Affichage des RDV"
+                    ariaLabel="Affichage de l’évolution"
                     size="sm"
-                    value={chartMode}
-                    onChange={setChartMode}
+                    value={mode}
+                    onChange={setMode}
                     options={[
-                        { value: "period", label: `Par ${unit}` },
+                        { value: "meetings", label: `RDV par ${unit}` },
+                        { value: "actions", label: "Actions" },
                         { value: "cumulative", label: "Cumul" },
                     ]}
                     sliding
                 />
-            }
-            height={180}
-            footer={
-                <dl className="grid grid-cols-3 gap-2">
-                    {[
-                        ["Période préc.", previousMeetings === null ? "—" : formatInt(previousMeetings)],
-                        ["RDV / jour", rangeDays > 0 ? (meetings / rangeDays).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—"],
-                        ["Appels / RDV", callsPerRdv === null ? "—" : formatInt(callsPerRdv)],
-                    ].map(([label, value]) => (
-                        <div key={label} className={cn(BOARD_TILE, "px-3 py-2")}>
-                            <dt className="text-[12px] font-medium leading-4 text-[#737373]">{label}</dt>
-                            <dd className="mt-0.5 text-[16px] font-semibold leading-6 text-[#0a0a0a] tabular-nums">{value}</dd>
-                        </div>
-                    ))}
-                </dl>
-            }
-        >
-            {data.length ? (
-                <div className="h-full" role="region" aria-label={cumulative ? "RDV cumulés" : `RDV par ${unit}`}>
-                    <MeetingsPlot data={data} cumulative={cumulative} showPace={previousMeetings !== null} onHover={setHover} />
-                </div>
-            ) : (
-                <p className="grid h-full place-items-center text-sm text-[#a3a3a3]">Évolution indisponible</p>
-            )}
-        </ChartCard>
-    );
-}
+            </div>
 
-function ResultsCard({ slices, total, breakdown }: {
-    slices: ReturnType<typeof groupOutcomes>["slices"];
-    total: number;
-    breakdown: Record<string, number>;
-}) {
-    const codes = Object.entries(foldStatusCounts(breakdown)).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-    return (
-        <section className={cn(CARD, "p-5 sm:p-6 space-y-4 min-w-0")}>
-            <SectionHeader icon={Activity} tone="emerald" title="Qualifications" count={formatInt(total)} subtitle="Répartition des résultats par famille" />
-            {slices.length === 0 ? (
-                <EmptyBlock compact icon={Activity} tone="slate" title="Aucun résultat sur cette période" />
-            ) : (
-                <>
-                    <div aria-hidden className="flex h-3 overflow-hidden rounded-full">
-                        {slices.map((s) => <span key={s.key} style={{ width: `${s.count / total * 100}%`, backgroundColor: s.color }} />)}
+            <div className="mt-3 flex-1">
+                {series.length ? (
+                    <TrendChart series={series} mode={mode} previousMeetings={period?.previous.meetings ?? null} liveLast={liveLast} />
+                ) : period ? (
+                    <Empty>Évolution indisponible sur cette période.</Empty>
+                ) : (
+                    <Shimmer className="h-56" />
+                )}
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                    ["RDV par jour", rangeDays > 0 ? (meetings / rangeDays).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "—"],
+                    ["Appels par RDV", callsPerRdv === null ? "—" : formatInt(callsPerRdv)],
+                    [`Meilleur ${unit}`, best ? `${formatInt(best.meetings)} RDV` : "—", best?.label],
+                    ["Période précédente", period ? `${formatInt(period.previous.meetings)} RDV` : "—"],
+                ].map(([label, value, hint]) => (
+                    <div key={label} className={cn(BOARD_TILE, "px-3 py-2")}>
+                        <dt className="text-[12px] font-medium leading-4 text-ink-3">{label}</dt>
+                        <dd className="mt-0.5 truncate text-[16px] font-semibold leading-6 tabular-nums text-ink">
+                            {value}
+                            {hint && <span className="ml-1.5 text-xs font-medium text-ink-3">{hint}</span>}
+                        </dd>
                     </div>
-                    <ul className="divide-y divide-line-subtle">
-                        {slices.map((s) => (
-                            <li key={s.key}>
-                                <details className="group">
-                                    <summary className={cn("flex cursor-pointer list-none items-center gap-2 rounded-lg py-2.5 text-xs hover:bg-surface-2 [&::-webkit-details-marker]:hidden", FOCUS)}>
-                                        <span className="size-2 shrink-0 rounded-sm" style={{ backgroundColor: s.color }} aria-hidden />
-                                        <span className="flex-1 font-medium text-ink-2">{s.label}</span>
-                                        <strong className="text-ink tabular-nums">{formatInt(s.count)}</strong>
-                                        <span className="w-10 text-right text-ink-3 tabular-nums">{s.pct} %</span>
-                                        <ChevronDown aria-hidden className="size-3.5 text-ink-3 group-open:rotate-180" />
-                                    </summary>
-                                    <ul className="mb-2 space-y-1 rounded-lg bg-surface-2 px-3 py-2">
-                                        {codes.filter(([code]) => outcomeOf(code) === s.key).map(([code, n]) => (
-                                            <li key={code} className="flex justify-between gap-3 text-xs text-ink-2">
-                                                <span className="min-w-0 break-words">{prettyResult(code, ACTION_RESULT_LABELS)}</span>
-                                                <span className="tabular-nums">{formatInt(n)}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </details>
-                            </li>
-                        ))}
-                    </ul>
-                </>
-            )}
+                ))}
+            </dl>
         </section>
     );
 }
 
-// ─── Leads à relancer ───────────────────────────────────────────────────────
+// ─── Figure ─────────────────────────────────────────────────────────────────
 
-function FollowUpTile({ tone, icon: Icon, value, title, hint }: { tone: AccueilTone; icon: typeof Star; value: number; title: string; hint: string }) {
-    return (
-        <div className={cn("flex items-center gap-4 p-4 rounded-2xl border transition-colors min-h-[84px]", ROW[tone])}>
-            <div className={cn("w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0", BADGE[tone])}>
-                <Icon className="w-5 h-5" aria-hidden />
+function Figure({ label, definition, value, chip, note, spark, meter, accent, href }: {
+    label: string;
+    definition: string;
+    value: ReactNode;
+    chip?: ReactNode;
+    note: string;
+    spark?: number[];
+    /** 0–1: a thin gauge under the figure. */
+    meter?: number | null;
+    accent?: boolean;
+    href?: string;
+}) {
+    const body = (
+        <div className={cn(BOARD_CARD, "flex h-full flex-col p-4", href && "transition-shadow hover:shadow-[0_4px_16px_-6px_rgb(0_0_0/0.12)]")}>
+            <div className="flex items-center justify-between gap-2">
+                <p className={cn(BOARD_LABEL, DEFINED)}>{label}</p>
+                {chip}
             </div>
-            <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2 min-w-0">
-                    <span className="text-2xl font-black text-zinc-900 tracking-tight leading-none">{formatInt(value)}</span>
-                    <span className="text-sm font-extrabold text-zinc-800 truncate">{title}</span>
+            <p className={cn(BOARD_VALUE, "mt-0.5")}>{value}</p>
+            <p className="flex items-center gap-1 text-[13px] text-ink-3">
+                {note}
+                {href && <ChevronRight className="size-3.5 text-ink-4" aria-hidden />}
+            </p>
+            {spark && spark.length > 1 && <div className="mt-auto pt-3"><Spark values={spark} /></div>}
+            {meter != null && (
+                <div className="mt-auto pt-3">
+                    <div className="h-2 rounded-full bg-surface-3" aria-hidden>
+                        <div className={cn("h-full rounded-full", accent ? "bg-accent" : "bg-primary-400")} style={{ width: `${Math.max(2, Math.min(100, meter * 100))}%` }} />
+                    </div>
                 </div>
-                <p className="text-[11px] font-semibold text-zinc-500 truncate mt-1">{hint}</p>
-            </div>
+            )}
         </div>
     );
-}
-
-function FollowUpCard({ callbacks, interested }: { callbacks: number; interested: number }) {
     return (
-        <section className={cn(CARD, "p-6 flex flex-col gap-4 min-w-0")}>
-            <SectionHeader
-                icon={Bell}
-                tone="amber"
-                title="Leads à relancer"
-                subtitle={`${formatInt(callbacks)} en attente · à recontacter en priorité`}
-            />
-            <div className="flex-1 grid grid-rows-2 gap-3">
-                <FollowUpTile tone="amber" icon={Bell} value={callbacks} title="rappels planifiés" hint="À contacter en priorité" />
-                <FollowUpTile tone="indigo" icon={Star} value={interested} title="contacts intéressés" hint="Haute probabilité de conversion" />
-            </div>
-            <Link href="/manager/prospection" className={cn(SECONDARY_BUTTON, "w-full justify-between h-10")}>
-                <span>Voir la file de prospection</span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" aria-hidden />
-            </Link>
-        </section>
+        <Definition text={definition} className="rounded-2xl">
+            {href ? <Link href={href} className={cn("block h-full rounded-2xl", FOCUS_RING)}>{body}</Link> : body}
+        </Definition>
     );
 }
 
-// ─── Missions qui produisent des RDV ────────────────────────────────────────
+// ─── Recent RDV ─────────────────────────────────────────────────────────────
 
-function MissionsCard({ missions, loading }: { missions: MissionSummaryItem[]; loading: boolean }) {
-    return (
-        <section className={cn(CARD, "p-6 space-y-3 min-w-0")}>
-            <SectionHeader
-                icon={Target}
-                tone="emerald"
-                title="Missions qui produisent des RDV"
-                subtitle="Missions actives classées par RDV sur la période"
-                right={<TextLink href="/manager/clients">Voir toutes</TextLink>}
-            />
-            {loading && missions.length === 0 ? (
-                <div className="space-y-3 py-1" aria-busy="true" aria-label="Chargement des missions">
-                    {[0, 1, 2].map((i) => <Shimmer key={i} className="h-10" />)}
-                </div>
-            ) : missions.length === 0 ? (
-                <EmptyBlock compact icon={Target} tone="slate" title="Aucune mission active avec des RDV" hint="Les missions apparaissent ici dès leur premier RDV sur la période." />
-            ) : (
-                <ul className="divide-y divide-slate-100">
-                    {missions.map((m) => {
-                        // Bar relative to the best mission: a ranking, not an invented target.
-                        const best = missions[0]?.meetingsThisPeriod || 1;
-                        const pct = Math.min(100, Math.round((m.meetingsThisPeriod / best) * 100));
-                        const tone: AccueilTone = pct >= 80 ? "emerald" : pct >= 50 ? "amber" : "slate";
-                        return (
-                            <li key={m.id}>
-                                <Link
-                                    href={`/manager/clients?client=${m.client.id}&mission=${m.id}`}
-                                    className={cn("group block py-3 px-3 -mx-3 rounded-2xl hover:bg-slate-50 transition-colors", FOCUS)}
-                                >
-                                    <div className="flex items-center justify-between gap-3 mb-2">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            {pct >= 80 && (
-                                                <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" aria-hidden />
-                                            )}
-                                            <span className="text-sm font-extrabold text-zinc-900 truncate group-hover:text-emerald-700 transition-colors">{m.name}</span>
-                                            <span className="hidden sm:inline text-xs font-semibold text-zinc-400 truncate">· {m.client.name}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 flex-shrink-0">
-                                            <span className="text-sm font-black text-zinc-900 tabular-nums">
-                                                {formatInt(m.meetingsThisPeriod)}
-                                                <span className="text-[10px] font-bold text-zinc-400 ml-0.5">RDV</span>
-                                            </span>
-                                            <span className={cn("text-[10px] font-extrabold px-2 py-0.5 rounded-full tabular-nums", BADGE[tone])}>{pct} %</span>
-                                        </div>
-                                    </div>
-                                    <ProgressBar percent={pct} tone={tone} label={`${m.name} : ${pct} % du meilleur résultat`} ticks />
-                                </Link>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
-        </section>
-    );
-}
-
-// ─── Leaderboard RDV ────────────────────────────────────────────────────────
-
-// Top-3 rank colours (gold, silver, bronze) — flat text, no medal emoji.
-const RANK_TEXT = ["text-amber-600", "text-slate-500", "text-orange-700"];
-
-function LeaderboardCard({ stats, delta, callsLoading }: { stats: ManagerDashboardStats | null; delta: number | null; callsLoading: boolean }) {
-    const rows = stats?.rdvLeaderboard ?? [];
-    const max = rows[0]?.rdv || 1;
-    const status: { text: string; tone: AccueilTone } = delta === null
-        ? { text: "Vs période préc.", tone: "slate" }
-        : delta >= 0
-            ? { text: `+${pct1(delta)}`, tone: "emerald" }
-            : { text: pct1(delta), tone: "amber" };
-
-    return (
-        <section className={cn(CARD, "p-6 space-y-3 min-w-0")}>
-            <SectionHeader
-                size="sm"
-                icon={Trophy}
-                tone="amber"
-                title="Leaderboard RDV"
-                subtitle="Sur la période"
-                right={
-                    <span className={cn("inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap", BADGE[status.tone])}>
-                        <Target className="w-3 h-3" aria-hidden />
-                        {status.text}
-                    </span>
-                }
-            />
-            {rows.length === 0 ? (
-                <EmptyBlock compact icon={Users} tone="slate" title="Pas encore de RDV sur cette période" />
-            ) : (
-                <ol className="space-y-1.5">
-                    {rows.map((person, i) => {
-                        const first = i === 0;
-                        const calls = stats?.leaderboard.find((e) => e.id === person.id);
-                        return (
-                            <li
-                                key={person.id}
-                                className={cn(
-                                    "flex items-center gap-3 p-2.5 rounded-2xl border transition-colors",
-                                    first ? "bg-emerald-50/70 border-emerald-200/80" : "border-transparent hover:bg-slate-50 hover:border-slate-200",
-                                )}
-                            >
-                                <span className={cn("w-6 text-center text-sm font-black flex-shrink-0 tabular-nums", RANK_TEXT[i] ?? "text-zinc-400")} aria-label={`Rang ${i + 1}`}>
-                                    {i + 1}
-                                </span>
-                                <Initials name={person.name} strong={first} />
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className={cn("text-[13px] font-extrabold truncate", first ? "text-emerald-900" : "text-zinc-800")}>{person.name}</span>
-                                        <span className="text-sm font-black text-zinc-900 flex-shrink-0 tabular-nums">
-                                            {person.rdv}
-                                            <span className="text-[10px] font-bold text-zinc-400 ml-0.5">RDV</span>
-                                        </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1 mt-1">
-                                        {/* Allo totals arrive after the KPIs: "…" while they load, never a fake 0. */}
-                                        <MiniTag tone="indigo">Appels {calls ? formatInt(calls.calls) : callsLoading ? "…" : "—"}</MiniTag>
-                                        <MiniTag tone="emerald">Connectés {calls ? formatInt(calls.connectedCalls) : callsLoading ? "…" : "—"}</MiniTag>
-                                        <MiniTag tone="slate">Actions CRM {formatInt(person.actions)}</MiniTag>
-                                    </div>
-                                    <ProgressBar
-                                        className="h-1.5 mt-2 bg-white/80"
-                                        percent={(person.rdv / max) * 100}
-                                        fillClassName={first ? "bg-emerald-500" : "bg-slate-300"}
-                                        label={`${person.name} : ${person.rdv} RDV`}
-                                    />
-                                </div>
-                            </li>
-                        );
-                    })}
-                </ol>
-            )}
-        </section>
-    );
-}
-
-function MiniTag({ tone, children }: { tone: AccueilTone; children: ReactNode }) {
-    return (
-        <span className={cn("text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums whitespace-nowrap", BADGE[tone])}>
-            {children}
-        </span>
-    );
-}
-
-// ─── Activité récente (RDV) ─────────────────────────────────────────────────
-
-const SAS_STATUS: Record<"PENDING" | "CONFIRMED" | "CANCELLED", { label: string; tone: AccueilTone }> = {
-    PENDING: { label: "À valider", tone: "amber" },
-    CONFIRMED: { label: "Validé", tone: "emerald" },
-    CANCELLED: { label: "Annulé", tone: "rose" },
+const SAS_STATUS: Record<"PENDING" | "CONFIRMED" | "CANCELLED", { label: string; variant: "warning" | "success" | "danger" }> = {
+    PENDING: { label: "À valider", variant: "warning" },
+    CONFIRMED: { label: "Validé", variant: "success" },
+    CANCELLED: { label: "Annulé", variant: "danger" },
 };
 
-function RecentRdvCard({ period, className }: { period: ManagerHomePeriod | null; className?: string }) {
+const meetingFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+
+function RecentRdvCard({ period }: { period: ManagerHomePeriod | null }) {
     const items = period?.recentMeetings ?? [];
+    const pending = items.filter((i) => i.confirmationStatus === "PENDING").length;
     return (
-        <section className={cn(CARD, "p-6 space-y-3 min-w-0", className)}>
-            <SectionHeader
-                size="sm"
-                icon={CalendarCheck}
-                tone="emerald"
-                title="Activité récente"
-                count={period ? items.length : undefined}
-                subtitle="Derniers RDV décrochés"
-                right={<TextLink href="/manager/rdv">SAS RDV</TextLink>}
+        <section aria-labelledby="mgr-recent" className={CARD}>
+            <CardHead
+                id="mgr-recent"
+                title="Derniers RDV décrochés"
+                sub={pending > 0 ? `${formatInt(pending)} ${pending > 1 ? "attendent" : "attend"} votre validation dans le SAS.` : "Les plus récents en premier."}
+                right={<Link href="/manager/rdv" className={cn("text-[13px] font-medium text-primary-600 hover:underline", FOCUS_RING)}>Ouvrir le SAS RDV</Link>}
             />
             {!period ? (
-                <div className="space-y-2">
-                    {[0, 1, 2].map((i) => <Shimmer key={i} className="h-14" />)}
-                </div>
+                <div className="grid gap-2 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Shimmer key={i} className="h-14" />)}</div>
             ) : items.length === 0 ? (
-                <EmptyBlock compact icon={CalendarCheck} tone="slate" title="Aucun RDV sur cette période" />
+                <Empty>Aucun RDV sur cette période.</Empty>
             ) : (
-                <ul className="space-y-1 max-h-[300px] overflow-y-auto overscroll-contain pr-1 -mr-1 [scrollbar-width:thin] [scrollbar-color:var(--ds-line)_transparent]">
-                    {items.map((item) => {
+                <ul className="-mx-2 grid gap-x-4 gap-y-0.5 lg:grid-cols-2">
+                    {items.slice(0, 8).map((item) => {
                         const status = SAS_STATUS[item.confirmationStatus] ?? SAS_STATUS.PENDING;
-                        const who = item.contactName ?? item.companyName;
+                        const who = item.contactName ?? item.companyName ?? "Contact";
                         return (
-                            <li key={item.id} className="flex items-start gap-3 p-2.5 rounded-2xl hover:bg-slate-50 transition-colors">
-                                <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5", BADGE.emerald)}>
-                                    <CalendarCheck className="w-4 h-4" aria-hidden />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs text-zinc-600 leading-relaxed">
-                                        <span className="font-extrabold text-zinc-900">{item.sdrName}</span>
-                                        {" "}a décroché un RDV
-                                        {who && <> avec <span className="font-extrabold text-emerald-700">{who}</span></>}
-                                    </p>
-                                    <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                                        <span className={cn("text-[10px] font-extrabold px-1.5 py-0.5 rounded-md flex-shrink-0", BADGE[status.tone])}>{status.label}</span>
-                                        <span className="text-[11px] font-semibold text-zinc-400 truncate">
-                                            {relativeTime(item.createdAt)}
-                                            {item.missionName && ` · ${item.missionName}`}
-                                        </span>
-                                    </div>
-                                </div>
+                            <li key={item.id} className="flex min-h-[56px] items-center gap-3 rounded-[10px] px-2 py-2 transition-colors hover:bg-surface-2">
+                                <span className="w-[6.5rem] shrink-0">
+                                    <span className="block text-[13px] font-semibold text-ink">{relativeTime(item.createdAt)}</span>
+                                    <span className="block truncate text-xs text-ink-3">par {item.sdrName}</span>
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-sm font-medium text-ink">{who}</span>
+                                    <span className="block truncate text-xs text-ink-3">
+                                        {[item.contactName ? item.companyName : null, item.missionName, item.meetingAt ? meetingFmt.format(new Date(item.meetingAt)) : null].filter(Boolean).join(" · ")}
+                                    </span>
+                                </span>
+                                <Badge variant={status.variant}>{status.label}</Badge>
                             </li>
                         );
                     })}
@@ -689,40 +521,26 @@ function RecentRdvCard({ period, className }: { period: ManagerHomePeriod | null
 
 export function ManagerDashboardSkeleton() {
     return (
-        <div className="w-full space-y-6 pb-12" aria-busy="true" aria-label="Chargement du tableau de bord">
-            <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pt-1">
+        <div className="w-full space-y-4 pb-12" aria-busy="true" aria-label="Chargement du tableau de bord">
+            <div className="flex flex-col justify-between gap-4 pt-1 xl:flex-row xl:items-end">
                 <div className="space-y-2.5">
-                    <div className="flex gap-2">
-                        <Shimmer className="h-7 w-36 rounded-full" />
-                        <Shimmer className="h-7 w-32 rounded-full" />
-                    </div>
                     <Shimmer className="h-9 w-72 rounded-xl" />
                     <Shimmer className="h-4 w-64 max-w-full rounded-lg" />
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Shimmer className="h-9 w-36 rounded-xl" />
-                    <Shimmer className="h-9 w-44 rounded-xl" />
                     <Shimmer className="h-11 w-40 rounded-2xl" />
                 </div>
             </div>
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                <div className="xl:col-span-8 h-[300px] rounded-3xl bg-inverse/90 motion-safe:animate-pulse" />
-                <div className={cn(CARD, "xl:col-span-4 grid sm:grid-cols-3 xl:grid-cols-1 overflow-hidden")}>
-                    {[0, 1, 2].map((i) => <Shimmer key={i} className="h-[100px] rounded-none" />)}
-                </div>
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+                <Shimmer className="h-[400px] rounded-2xl" />
+                <Shimmer className="h-[400px] rounded-2xl" />
             </div>
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                <div className="xl:col-span-8 space-y-6">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <Shimmer className="h-[260px] rounded-3xl" />
-                        <Shimmer className="h-[260px] rounded-3xl" />
-                    </div>
-                    <Shimmer className="h-[300px] rounded-3xl" />
-                </div>
-                <div className="xl:col-span-4 space-y-6">
-                    <Shimmer className="h-[440px] rounded-3xl" />
-                    <Shimmer className="h-[360px] rounded-3xl" />
-                </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => <Shimmer key={i} className="h-[136px] rounded-2xl" />)}
+            </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {[0, 1, 2, 3].map((i) => <Shimmer key={i} className="h-[300px] rounded-2xl" />)}
             </div>
         </div>
     );
