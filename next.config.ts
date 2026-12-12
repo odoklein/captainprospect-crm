@@ -54,6 +54,9 @@ const nextConfig: NextConfig = {
   },
   // Allow larger request bodies for email send (attachments). Default is 1MB.
   experimental: {
+    // Turbopack keeps its compiled modules in .next/cache between builds (the
+    // Dockerfile mounts that folder as a build cache).
+    turbopackFileSystemCacheForBuild: true,
     // middleware.ts runs on /api/*: without this, request bodies are truncated at 10 MB (RDV audio uploads go up to 50 MB).
     proxyClientMaxBodySize: "60mb",
     serverActions: {
