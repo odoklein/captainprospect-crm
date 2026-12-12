@@ -19,6 +19,11 @@ const eslintConfig = defineConfig([
     "suzalink-site/**",
     // Tutorial video workspace (Remotion + capture scripts): own package.json, never bundled.
     "tutorials/**",
+    // Archived notes and prototypes, scratch work, Claude Code worktrees:
+    "docs/archive/**",
+    "work/**",
+    ".claude/**",
+    "scripts/legacy/**",
   ]),
 ]);
 

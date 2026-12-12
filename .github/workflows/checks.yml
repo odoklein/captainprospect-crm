@@ -1,0 +1,82 @@
+# Checks for every pull request into main.
+#
+#   tests      every *.test.ts file (npm test), blocking
+#   typecheck  whole project, report-only until the existing errors are fixed
+#   lint       ESLint, report-only until the existing warnings are fixed
+#
+# To make typecheck or lint blocking, delete its `continue-on-error` line, then in GitHub:
+# Settings > Branches > main > require the "checks" jobs to pass before merging.
+
+name: checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --ignore-scripts --fetch-retries=5
+      - run: npx prisma generate
+      # UTC like the runners. lib/missions/insights.pglite.test.ts still fails under
+      # Europe/Paris (day buckets shift by the UTC offset): a known bug to fix.
+      - run: npm test
+        env:
+          TZ: UTC
+
+  typecheck:
+    name: typecheck (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --ignore-scripts --fetch-retries=5
+      - run: npx prisma generate
+      - name: tsc
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          set -o pipefail
+          npx tsc --noEmit -p tsconfig.json --pretty false | tee tsc.txt
+      - name: Summary
+        if: always()
+        run: |
+          n=$(grep -c "error TS" tsc.txt || true)
+          echo "### Typecheck: $n errors" >> "$GITHUB_STEP_SUMMARY"
+          grep "error TS" tsc.txt | head -50 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+
+  lint:
+    name: lint (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --ignore-scripts --fetch-retries=5
+      - run: npx prisma generate
+      - name: eslint
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npx eslint . --format stylish

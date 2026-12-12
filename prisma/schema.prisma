@@ -4850,7 +4850,7 @@ model VaultAuditEvent {
 //
 // Conversations are bound to a project (client + optional mission), never to a
 // user alone: switching project starts a different exchange with a different
-// context. That binding is the whole product — see AI_ASSISTANT_ARCHITECTURE.md.
+// context. That binding is the whole product — see docs/archive/notes/AI_ASSISTANT_ARCHITECTURE.md.
 // ============================================
 
 enum AssistantMessageRole {
