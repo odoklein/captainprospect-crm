@@ -96,7 +96,7 @@ const CUSTOM = {
 };
 
 const SCAN_DIRS = ["app", "components", "lib", "hooks"];
-const SCAN_FILES = ["unified-dashboard-page.tsx"];
+const SCAN_FILES = ["docs/archive/prototypes/unified-dashboard-page.tsx"];
 const IMPORT_RE = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*["'](?:lucide-react|@\/components\/icons)["']/g;
 const NOT_ICONS = new Set(["LucideIcon", "LucideProps", "IconType", "IconProps", "createIcon", "createLucideIcon"]);
 

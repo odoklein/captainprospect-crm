@@ -90,3 +90,19 @@ graphify-out/.rebuild.lock
 graphify-out/.graphify_build_state.json
 graphify-out/.graphify_labels.pending.json
 graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+
+# Client and lead data never goes in git (GDPR): keep it in the app's storage.
+/uploads/
+/extracted_leads/
+/private/
+
+# Local tool caches and generated reports
+/.fallow/
+/.ua/
+/.server/
+DATE_AUDIT_RAW.json
+ts_errors*.txt
+.env.txt
+
+# Claude Code worktrees: full copies of the repo, never committed
+/.claude/worktrees/

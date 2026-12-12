@@ -20,7 +20,7 @@ About 15 integrations already exist, but they are scattered and stored four diff
 Other findings:
 - `/developer/integrations` is actually an email-accounts page; the name is misleading.
 - `process.env.*` credentials are read in about 76 files.
-- Reusable as-is: `lib/encryption.ts` (AES-256-GCM), the settings shell (`components/settings`), BullMQ/outbox infra (see `MESSAGING_INTEGRATION_PLAN.md`), audit-log patterns (`VaultAuditEvent`, `EmailAuditLog`).
+- Reusable as-is: `lib/encryption.ts` (AES-256-GCM), the settings shell (`components/settings`), BullMQ/outbox infra (see `docs/archive/notes/MESSAGING_INTEGRATION_PLAN.md`), audit-log patterns (`VaultAuditEvent`, `EmailAuditLog`).
 
 ## 2. Design
 

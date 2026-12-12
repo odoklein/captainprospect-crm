@@ -1,7 +1,7 @@
 /**
  * SDR tools — the Assistant SDR panel (/sdr/*), on the same registry, guard
  * and executor as the Assistant Projet. « A future SDR-facing tool is a role
- * flag, not a second system » (AI_ASSISTANT_ARCHITECTURE.md §8).
+ * flag, not a second system » (docs/archive/notes/AI_ASSISTANT_ARCHITECTURE.md §8).
  *
  * Scope: the signed-in user's own work. Every query takes `ctx.userId`; no
  * argument names another SDR, a mission or a client. The SDR route also

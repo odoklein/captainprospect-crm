@@ -1,0 +1,25 @@
+# Local development only: Postgres and Redis for `npm run dev`.
+#   npm run dev:services   (start)      docker compose -f docker-compose.dev.yml down   (stop)
+# Data stays in named volumes between runs. Never point this at production data.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: crm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - crm-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crm"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6379:6379"
+
+volumes:
+  crm-pg:

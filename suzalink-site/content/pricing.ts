@@ -1,6 +1,6 @@
 /**
  * TOUS LES PRIX DU SITE. Modifiez uniquement ce fichier pour changer un tarif.
- * Montants en euros HT, par mois. Source : OFFRES_ET_DIFFERENCIATION_MARCHE.md.
+ * Montants en euros HT, par mois. Source : docs/archive/business/OFFRES_ET_DIFFERENCIATION_MARCHE.md.
  */
 
 import type { ToolId } from "./brands";

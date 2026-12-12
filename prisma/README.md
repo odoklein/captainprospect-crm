@@ -38,20 +38,20 @@ The reference data lives in `prisma/reference-data.ts`, imported by both
 
 Never point these at a production `DATABASE_URL`.
 
-## Root `.sql` files
+## Legacy `.sql` files (`prisma/legacy-sql/`)
 
-They predate `prisma/migrations` and were run by hand in the Supabase SQL
-editor. None is needed for a new instance.
+They used to sit at the repository root. They predate `prisma/migrations` and
+were run by hand in the Supabase SQL editor. None is needed for a new instance.
 
 | File | Status | Superseded by |
 |---|---|---|
 | `supabase-setup.sql` | historical | `prisma/migrations` |
 | `supabase-from-schema.sql` | historical (schema snapshot) | `prisma/migrations` |
-| `supabase-full-schema.sql` | empty file | — |
 | `alter-enum.sql` | historical | `prisma/migrations` |
 | `performance-indexes.sql` | historical, not part of the migration history | — (check a database before relying on these indexes) |
 | `add-reachinbox-campaign-links.sql` | historical | `prisma/migrations` |
 | `seed-data.sql`, `seed-data-extended.sql` | demo data | `prisma/seed.ts` |
+| `supabase-assistant-v4.sql` | historical | `prisma/migrations` |
 | `fix-passwords.sql` | demo-only (sets test users to `test123`) | `prisma/seed.ts`; never run on production |
 | `seed-admin.sql` | superseded, emptied | `POST /api/instance/bootstrap` |
 

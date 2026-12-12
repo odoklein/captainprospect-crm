@@ -1,7 +1,7 @@
 # Assistant Projet — evidence-first upgrade: audit and plan
 
 Date: 2026-10-25 · Scope: the manager Assistant Projet (`/manager/assistant`, project panel).
-Companion docs (proposals, not verified): `ASSISTANT_V2_BLUEPRINT.md`, `ASSISTANT_AGENT_REVIEW.html`.
+Companion docs (proposals, not verified): `docs/archive/notes/ASSISTANT_V2_BLUEPRINT.md`, `docs/archive/notes/ASSISTANT_AGENT_REVIEW.html`.
 
 ## 1. Verified architecture (read from code, not from the review)
 

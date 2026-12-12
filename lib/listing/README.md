@@ -148,7 +148,7 @@ Example:
 
 ```bash
 # Test Apollo service
-node test-apollo.js
+node scripts/legacy/test-apollo.js
 ```
 
 ---
