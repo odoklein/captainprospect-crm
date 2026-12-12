@@ -64,7 +64,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# Next keeps its compiler cache in .next/cache. Without this mount every build
+# recompiled the whole app from zero (5 minutes at best, 27 when the server was
+# busy). The mount lives in the builder, not in the image: the runtime stage
+# copies only .next/standalone and .next/static. The commit id is read at
+# runtime (GIT_SHA), never by next.config, so the cache stays valid from one
+# commit to the next. locked: two builds never write it at once.
+RUN --mount=type=cache,target=/app/.next/cache,sharing=locked \
+    npm run build
 
 # Last stage = what a plain `docker build` produces. Same image for every
 # agency: brand, URLs and integrations come from the instance's DB and env.
