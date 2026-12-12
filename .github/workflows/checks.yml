@@ -31,7 +31,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --fetch-retries=5
       - run: npx prisma generate
+      # UTC like the runners. lib/missions/insights.pglite.test.ts still fails under
+      # Europe/Paris (day buckets shift by the UTC offset): a known bug to fix.
       - run: npm test
+        env:
+          TZ: UTC
 
   typecheck:
     name: typecheck (report-only)

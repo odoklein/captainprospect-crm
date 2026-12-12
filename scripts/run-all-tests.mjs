@@ -4,6 +4,9 @@
 //   npm test                 every test file
 //   npm test -- lib/dialer   only files whose path contains "lib/dialer"
 //
+// *-integration.test.ts files need a real database (DATABASE_URL) and are skipped unless
+// RUN_DB_TESTS=1. PGlite tests (*.pglite.test.ts) need nothing and always run.
+//
 // The per-feature `test:*` scripts in package.json still work; this one is what CI runs,
 // so a new test file is picked up without editing package.json.
 // Files run in batches (Windows limits a command line to ~32k characters).
@@ -39,7 +42,11 @@ const filters = process.argv.slice(2);
 const files = [];
 for (const r of ROOTS) walk(join(ROOT, r), files);
 files.sort();
-const selected = filters.length ? files.filter((f) => filters.some((p) => f.includes(p))) : files;
+const runDb = process.env.RUN_DB_TESTS === "1";
+const skipped = runDb ? [] : files.filter((f) => /integration\.test\./.test(f));
+const runnable = files.filter((f) => !skipped.includes(f));
+const selected = filters.length ? runnable.filter((f) => filters.some((p) => f.includes(p))) : runnable;
+if (skipped.length) console.log(`Skipping ${skipped.length} database integration test file(s); set RUN_DB_TESTS=1 to run them.`);
 
 if (selected.length === 0) {
     console.error(`No test files match ${filters.join(", ") || "(all)"}.`);

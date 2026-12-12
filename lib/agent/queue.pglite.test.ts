@@ -210,7 +210,7 @@ test("scheduler: first pass initialises nextRunAt, due jobs get one deduped run,
     assert.equal(new Date(after3[0].nextRunAt).toISOString(), "2026-11-05T10:00:00.000Z");
 
     // a job without creator and no default actor: skipped, not crashed; a bad schedule is reported
-    await pg.exec(`INSERT INTO "AgentJob" ("id","kind","playbook","name","schedule","nextRunAt","createdAt","updatedAt") VALUES ('job3','WATCH','p','x','not a cron',now() - interval '1 hour',now(),now())`);
+    await pg.exec(`INSERT INTO "AgentJob" ("id","kind","playbook","name","schedule","nextRunAt","createdAt","updatedAt") VALUES ('job3','WATCH','p','x','not a cron','2026-11-05 08:30:00',now(),now())`);
     await pg.query(`UPDATE "AgentJob" SET "nextRunAt" = $1 WHERE id = 'job2'`, ["2026-11-05 09:30:00"]);
     const res = await scheduleDueJobs({ now: new Date("2026-11-05T09:31:00.000Z"), defaultActorId: null }, db);
     assert.deepEqual(res.invalid, ["job3"]);
