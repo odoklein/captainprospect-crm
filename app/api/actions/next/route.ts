@@ -15,6 +15,7 @@ import { findSharedPhoneCalls, sharedPhoneRowKey } from '@/lib/sdr-queue/shared-
 import { cooldownCutoff, getCooldownDisabledListIds, summarizePaused } from '@/lib/sdr-queue/cooldown';
 import { listCommercialIds } from '@/lib/lists/commercials';
 import { applySmartOrder, qualifyQueueRows, smartQueueMode } from '@/lib/qualification/queue';
+import { compareQueueRows } from '@/lib/sdr-queue/queue-order';
 
 
 const COMPANY_PHONE_SQL = `COALESCE(NULLIF(co.phone, ''), NULLIF(co."customData"->'additionalPhones'->>0, ''))`;
@@ -352,15 +353,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         if (!isOwnedCallback) pausedRows.push(r);
         return isOwnedCallback;
     });
-    const sorted = filtered.sort(
-        (a, b) =>
-            a._priorityOrder - b._priorityOrder ||
-            (a.contact_status === "ACTIONABLE" ? 0 : a.contact_status === "PARTIAL" ? 1 : 2) -
-                (b.contact_status === "ACTIONABLE" ? 0 : b.contact_status === "PARTIAL" ? 1 : 2) ||
-            (a.last_action_callback_date ? new Date(a.last_action_callback_date).getTime() : Infinity) -
-                (b.last_action_callback_date ? new Date(b.last_action_callback_date).getTime() : Infinity) ||
-            new Date(a.last_action_created ?? 0).getTime() - new Date(b.last_action_created ?? 0).getTime()
-    );
+    // Same order as the File d'appels: never-called rows with a number first (lib/sdr-queue/queue-order).
+    const sorted = filtered.sort(compareQueueRows);
     // Explained qualification (lib/qualification). SMART_QUEUE=on ranks the whole pool by it;
     // in "shadow" (default) only the prospect being served is explained and the order is untouched.
     // A scoring failure leaves the legacy pick (see qualifyQueueRows).

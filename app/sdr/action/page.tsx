@@ -276,11 +276,12 @@ function sharedPhoneLabel(call: NonNullable<NextActionData["sharedPhoneCall"]>, 
     return `Numéro déjà appelé${via} le ${when}${who ? ` ${who}` : ""}`;
 }
 
+// Same order as the queue: never-called first (lib/sdr-queue/queue-order).
 const PRIORITY_LABELS: Record<string, { label: string; color: string }> = {
+    NEW: { label: "Nouveau", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
     ABSENT_RDV: { label: "Absent au RDV", color: "bg-red-100 text-red-800 border-red-300 font-bold" },
     CALLBACK: { label: "Rappel", color: "bg-amber-50 text-amber-700 border-amber-200" },
     FOLLOW_UP: { label: "Suivi", color: "bg-blue-50 text-blue-700 border-blue-200" },
-    NEW: { label: "Nouveau", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
     RETRY: { label: "Relance", color: "bg-slate-50 text-slate-700 border-slate-200" },
 };
 
@@ -1834,7 +1835,7 @@ export default function SDRActionPage() {
         );
         return (
             <div className="flex h-full min-h-0">
-                <aside aria-label="File d'appels" className="relative flex w-[var(--cp-queue-w,340px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
+                <aside aria-label="File d'appels" className="relative flex w-[var(--cp-queue-w,420px)] shrink-0 flex-col border-r border-line-subtle bg-surface-2/60">
                     <QueueResizer />
                     <div className="space-y-2 p-3">
                         {shellReport?.due && !shellReport.submitted && <EndOfDayCard done={pace?.callsDone ?? null} onOpen={shellReport.open} />}

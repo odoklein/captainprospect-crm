@@ -257,6 +257,8 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
     }
 
     const anyFilter = hasAnyQueueFilter(filters);
+    // The cockpit queue is narrow: no help lines under the fields there.
+    const hint = (text: string) => (compact ? undefined : text);
 
     return (
         <section className={cn(compact ? "" : "rounded-xl border border-line bg-surface")}>
@@ -322,8 +324,10 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     onClick={() => setAdvancedOpen((v) => !v)}
                     aria-expanded={advancedOpen}
                     aria-controls="queue-advanced-filters"
+                    title={compact ? "Filtres" : undefined}
                     className={cn(
-                        "inline-flex h-9 items-center gap-1.5 rounded-control border px-3 text-[13px] font-medium shadow-2xs transition-colors",
+                        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control border text-[13px] font-medium shadow-2xs transition-colors",
+                        compact ? "px-2.5" : "px-3",
                         FOCUS_RING,
                         advancedOpen || advancedCount > 0
                             ? "border-primary-300 bg-primary-50 text-primary-700"
@@ -331,13 +335,13 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     )}
                 >
                     <SlidersHorizontal className="size-3.5" aria-hidden />
-                    Filtres
+                    <span className={compact ? "sr-only" : undefined}>Filtres</span>
                     {advancedCount > 0 && (
                         <span className="grid min-w-[18px] place-items-center rounded-full bg-primary px-1 text-[10px] font-bold leading-[18px] text-primary-fg tabular-nums">
                             {advancedCount}
                         </span>
                     )}
-                    <ChevronDown className={cn("size-3.5 transition-transform", advancedOpen && "rotate-180")} aria-hidden />
+                    {!compact && <ChevronDown className={cn("size-3.5 transition-transform", advancedOpen && "rotate-180")} aria-hidden />}
                 </button>
 
                 {trailing && <div className="ml-auto flex flex-wrap items-center gap-1.5">{trailing}</div>}
@@ -349,10 +353,10 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                     id="queue-advanced-filters"
                     className={cn(
                         "grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3",
-                        compact ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.8fr)]",
+                        compact ? "grid-cols-2 gap-2 py-2.5" : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.8fr)]",
                     )}
                 >
-                    <FilterField label="Qui appeler" className={compact ? undefined : "sm:col-span-2 xl:col-span-5"}>
+                    <FilterField label="Qui appeler" className={compact ? "col-span-2" : "sm:col-span-2 xl:col-span-5"}>
                         <div className="flex flex-wrap items-center gap-2">
                             <SegmentedControl<QueueRowType>
                                 ariaLabel="Type de cible"
@@ -374,6 +378,8 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         </div>
                     </FilterField>
 
+                    {/* Compact: the search box already matches every number, secondary ones included. */}
+                    {!compact && (
                     <FilterField label="Numéro de téléphone" className="sm:col-span-2 xl:col-span-1">
                         <div className="flex items-center gap-1.5">
                             <div className="relative min-w-0 flex-1">
@@ -401,8 +407,9 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                             />
                         </div>
                     </FilterField>
+                    )}
 
-                    <FilterField label="Type de ligne" hint="Mobile = 06 / 07 (+33 6 / +33 7), le reste en fixe. Avec « Tous », on juge le numéro affiché.">
+                    <FilterField label="Type de ligne" hint={hint("Mobile = 06 / 07 (+33 6 / +33 7), le reste en fixe. Avec « Tous », on juge le numéro affiché.")}>
 
                         <SegmentedControl<LineType>
                             ariaLabel="Type de ligne"
@@ -444,7 +451,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         )}
                     </FilterField>
 
-                    <FilterField label="Exclure ces statuts" hint="Masque les fiches dont le dernier statut est l'un de ceux choisis (refus, faux numéro…).">
+                    <FilterField label="Exclure ces statuts" className={compact ? "col-span-2" : undefined} hint={hint("Masque les fiches dont le dernier statut est l'un de ceux choisis (refus, faux numéro…).")}>
                         <MultiSelect
                             value={filters.excludeResults ?? []}
                             onChange={(v) => onChange({ excludeResults: v })}
@@ -453,6 +460,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         />
                     </FilterField>
 
+                    {!compact && (
                     <FilterField label="Canal">
                         {(ids) => (
                         <NativeSelect
@@ -463,14 +471,15 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                         />
                         )}
                     </FilterField>
+                    )}
                 </div>
             )}
 
             {/* Advanced — company facets: sector, headcount, revenue (#118). Combine with
                 « Type de ligne : Mobile » for "CA + secteur + mobile" lists. */}
             {advancedOpen && (
-                <div className={cn("grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3", compact ? "grid-cols-1" : "sm:grid-cols-3")}>
-                    <FilterField label="Secteur" hint="Plusieurs secteurs possibles : une société d'un des secteurs choisis.">
+                <div className={cn("grid gap-3 border-t border-line-subtle bg-surface-2/60 px-3 py-3", compact ? "grid-cols-2 gap-2 py-2.5" : "sm:grid-cols-3")}>
+                    <FilterField label="Secteur" className={compact ? "col-span-2" : undefined} hint={hint("Plusieurs secteurs possibles : une société d'un des secteurs choisis.")}>
                         <MultiSelect
                             value={sectors}
                             onChange={(v) => onChange({ sectors: v })}
@@ -479,7 +488,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                             options={companyFacets.sectors.map((o) => ({ value: o.value, label: `${o.label} (${nf.format(o.count)})` }))}
                         />
                     </FilterField>
-                    <FilterField label="Effectif" hint="Lu dans le champ Effectif de la société, ou dans une colonne importée (Taille, Effectif, Tranche…).">
+                    <FilterField label="Effectif" hint={hint("Lu dans le champ Effectif de la société, ou dans une colonne importée (Taille, Effectif, Tranche…).")}>
                         <MultiSelect
                             value={filters.sizes ?? []}
                             onChange={(v) => onChange({ sizes: v as SizeBucket[] })}
@@ -487,7 +496,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                             options={SIZE_BUCKETS.map((b) => ({ value: b.value, label: `${b.label} (${nf.format(companyFacets.sizes[b.value] ?? 0)})` }))}
                         />
                     </FilterField>
-                    <FilterField label="Chiffre d'affaires" hint="Lu dans une colonne importée (CA, Chiffre d'affaires, Revenue…). Une société sans CA renseigné est exclue quand ce filtre est actif.">
+                    <FilterField label="Chiffre d'affaires" hint={hint("Lu dans une colonne importée (CA, Chiffre d'affaires, Revenue…). Une société sans CA renseigné est exclue quand ce filtre est actif.")}>
                         <MultiSelect
                             value={filters.revenues ?? []}
                             onChange={(v) => onChange({ revenues: v as RevenueBucket[] })}
@@ -542,7 +551,7 @@ export function ActionQueueToolbar<T extends QueueRowLike>({
                 ))}
 
                 {/* A list imported without numbers: split it in one click, call the reachable ones first. */}
-                {(facets.phones.none > 0 || filters.phoneAvailability === "any" || filters.phoneAvailability === "none") && (
+                {!compact && (facets.phones.none > 0 || filters.phoneAvailability === "any" || filters.phoneAvailability === "none") && (
                     <>
                         <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />
                         <Chip

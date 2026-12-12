@@ -451,8 +451,9 @@ export function EmptyStage({
 
 // ── Queue width ──────────────────────────────────────────────────────────────
 
-const QUEUE_W_KEY = "cp.queue.width";
-const QUEUE_W = { min: 280, max: 520, base: 340, step: 16 };
+// v2 (2026-12-12): the queue got wider; older, narrower saved widths start again from the new default.
+const QUEUE_W_KEY = "cp.queue.width.v2";
+const QUEUE_W = { min: 300, max: 640, base: 420, step: 16 };
 /** The pane keeps at least this much room beside the rail and the queue. */
 const PANE_MIN = 560;
 

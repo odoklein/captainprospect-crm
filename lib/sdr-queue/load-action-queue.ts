@@ -12,6 +12,7 @@ import { COMPANY_PHONE_SQL, COMPANY_REVENUE_SQL, COMPANY_SIZE_SQL } from "@/lib/
 import { applySmartOrder, qualifyQueueRows, smartQueueMode } from "@/lib/qualification/queue";
 import type { QualificationView } from "@/lib/qualification/types";
 import { otherPhones } from "@/lib/sdr-queue/phones";
+import { compareQueueRows } from "@/lib/sdr-queue/queue-order";
 
 // ============================================
 // SDR QUEUE — the File d'actions loader, moved out of GET /api/sdr/action-queue
@@ -411,19 +412,8 @@ export async function loadActionQueue(params: ActionQueueParams) {
         if (!isOwnedCallback) pausedRows.push(r);
         return isOwnedCallback;
     });
-    // The company's main contact (anti-doublon §5) goes first among rows of the same priority.
-    const isPrimary = (r: (typeof filtered)[number]) => (r.contact_id && r.contact_id === r.primary_contact_id ? 0 : 1);
-    const sorted = filtered.sort(
-        (a, b) =>
-            a._priorityOrder - b._priorityOrder ||
-            isPrimary(a) - isPrimary(b) ||
-            (a.has_contact_info === b.has_contact_info ? 0 : a.has_contact_info ? -1 : 1) ||
-            (a.contact_status === "ACTIONABLE" ? 0 : a.contact_status === "PARTIAL" ? 1 : 2) -
-                (b.contact_status === "ACTIONABLE" ? 0 : b.contact_status === "PARTIAL" ? 1 : 2) ||
-            (a.last_action_callback_date ? new Date(a.last_action_callback_date).getTime() : Infinity) -
-                (b.last_action_callback_date ? new Date(b.last_action_callback_date).getTime() : Infinity) ||
-            new Date(a.last_action_created ?? 0).getTime() - new Date(b.last_action_created ?? 0).getTime()
-    );
+    // Never-called rows with a number first, then callbacks and retries, then rows without a number (queue-order.ts).
+    const sorted = filtered.sort(compareQueueRows);
     // Explained qualification (lib/qualification). In "shadow" (default) it is only attached to each
     // row; SMART_QUEUE=on also orders by it. A failure here falls back to the legacy order above.
     const withQualification = params.withQualification !== false;

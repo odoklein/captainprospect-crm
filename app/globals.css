@@ -6373,7 +6373,7 @@ textarea::placeholder {
 /* SDR cockpit (/sdr/action): the queue is a fixed column, the prospect pane fills
    everything to its right and becomes the centre of the screen instead of a panel
    over the page. Its content reads in one centred column. Below 1024px it overlays. */
-:root[data-sdr-cockpit] { --cp-queue-w: 340px; }
+:root[data-sdr-cockpit] { --cp-queue-w: 420px; }
 @media (min-width: 1280px) {
     :root[data-sdr-cockpit] .cp-main { padding-right: 0; }
 }

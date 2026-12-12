@@ -32,7 +32,7 @@ export interface QueueFilters {
 
 export const DEFAULT_QUEUE_FILTERS: QueueFilters = {
     search: "",
-    type: "contact",
+    type: "",
     priority: "",
     result: "",
     excludeResults: [],
