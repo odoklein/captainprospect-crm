@@ -6,14 +6,23 @@ import { guardInstanceRequest, instanceError, instanceJson, parseJsonBody } from
 import { parseSupportAction, serializeSupportTicket, signedSupportComment } from "@/lib/instance/support";
 import { findPlatformSupportUserId, getPlatformSupportUserId } from "@/lib/instance/support-server";
 import { TICKET_STATUS_TRANSITIONS, formatTicketRef } from "@/lib/tickets/constants";
-import { TICKET_DETAIL_INCLUDE, assertReleaseChecklistComplete, assertStatusTransition, recordHistory } from "@/lib/tickets/service";
-import { notifyTicketPlatformReply, notifyTicketStatusChanged, notifyTicketUrgent } from "@/lib/tickets/notifications";
+import { TICKET_DETAIL_INCLUDE, changeTicketStatus, recordHistory } from "@/lib/tickets/service";
+import {
+    notifyTicketPlatformReply,
+    notifyTicketRequestDecided,
+    notifyTicketStatusChanged,
+    notifyTicketUrgent,
+} from "@/lib/tickets/notifications";
 
 // One Support Technique ticket, for the Console. HMAC-signed.
 //   GET  → { ok, ticket: { …summary, description, thread[], attachments[], releaseChecks[], allowedStatuses[] } }
 //   POST { action: "comment", content, operator? }
-//        { action: "status", status, comment?, operator? }   same transition + release-checklist rules as the CRM
+//        { action: "status", status, comment?, operator? }   same transitions as the CRM. COMPLETED is reachable from
+//                                                             any open status: the Console finishes a ticket alone,
+//                                                             the roles left untested are written to the history.
 //        { action: "priority", priority, operator? }
+//        { action: "accept", priority?, comment?, operator? } rules on a request still "à valider" (→ À faire)
+//        { action: "reject", reason, operator? }
 //     → { ok, ticket }  (same shape as GET)
 // Writes are signed in the agency CRM by the inactive "Support plateforme"
 // account; `operator` (the Console teammate) is appended to the comment text.
@@ -59,6 +68,7 @@ async function loadDetail(id: string) {
         mission: t.mission ? { name: t.mission.name } : null,
         // Names only: file URLs need a CRM session and must not leave the instance.
         attachments: t.attachments.map((a) => ({ id: a.id, name: a.originalName, mimeType: a.mimeType, size: a.size, createdAt: a.createdAt.toISOString() })),
+        rejectionReason: t.rejectionReason,
         releaseChecks: t.releaseChecks.map((r) => ({ role: r.role, checked: r.checked, checkedBy: r.checkedBy?.name ?? null, checkedAt: r.checkedAt?.toISOString() ?? null })),
         allowedStatuses: TICKET_STATUS_TRANSITIONS[t.status] ?? [],
         thread,
@@ -92,7 +102,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 
     const existing = await prisma.ticket.findUnique({
         where: { id },
-        select: { id: true, number: true, title: true, status: true, priority: true, requesterId: true, assigneeId: true },
+        select: { id: true, number: true, title: true, status: true, validation: true, priority: true, requesterId: true, assigneeId: true },
     });
     if (!existing) return instanceError(404, "ticket_not_found");
 
@@ -110,22 +120,54 @@ export async function POST(request: NextRequest, { params }: Params) {
             });
             await notifyTicketPlatformReply(existing, actorId, recipients);
         } else if (input.action === "status") {
-            assertStatusTransition(existing.status, input.status);
+            await prisma.$transaction((tx) =>
+                changeTicketStatus(tx, {
+                    ticket: existing,
+                    to: input.status,
+                    actorId,
+                    comment: input.comment ? signedSupportComment(input.comment, input.operator) : null,
+                }),
+            );
+            await notifyTicketStatusChanged(existing, input.status, actorId, "le support plateforme", recipients);
+            if (input.comment) await notifyTicketPlatformReply(existing, actorId, recipients);
+        } else if (input.action === "accept" || input.action === "reject") {
+            // Only a pending request can be ruled on, same rule as the manager's screen.
+            if (existing.validation !== "PENDING") throw new ValidationError("Cette demande a déjà été traitée");
+            const accepted = input.action === "accept";
             await prisma.$transaction(async (tx) => {
-                if (input.status === "COMPLETED") await assertReleaseChecklistComplete(tx, id);
                 await tx.ticket.update({
                     where: { id },
-                    data: { status: input.status, completedAt: input.status === "COMPLETED" ? new Date() : null },
+                    data: accepted
+                        ? {
+                              validation: "ACCEPTED",
+                              validatedAt: new Date(),
+                              validatedById: actorId,
+                              rejectionReason: null,
+                              status: "TODO",
+                              ...(input.priority ? { priority: input.priority } : {}),
+                          }
+                        : {
+                              validation: "REJECTED",
+                              validatedAt: new Date(),
+                              validatedById: actorId,
+                              rejectionReason: signedSupportComment(input.reason, input.operator),
+                          },
                 });
-                await recordHistory(tx, id, actorId, [{ field: "status", fromValue: existing.status, toValue: input.status }]);
-                if (input.comment) {
+                await recordHistory(tx, id, actorId, [
+                    { field: "validation", fromValue: "PENDING", toValue: accepted ? "ACCEPTED" : "REJECTED" },
+                    ...(accepted && existing.status !== "TODO" ? [{ field: "status", fromValue: existing.status, toValue: "TODO" }] : []),
+                    ...(accepted && input.priority && input.priority !== existing.priority
+                        ? [{ field: "priority", fromValue: existing.priority, toValue: input.priority }]
+                        : []),
+                ]);
+                if (accepted && input.comment) {
                     await tx.ticketComment.create({
                         data: { ticketId: id, userId: actorId, content: signedSupportComment(input.comment, input.operator) },
                     });
                 }
             });
-            await notifyTicketStatusChanged(existing, input.status, actorId, "le support plateforme", recipients);
-            if (input.comment) await notifyTicketPlatformReply(existing, actorId, recipients);
+            await notifyTicketRequestDecided(existing, existing.requesterId, accepted ? "ACCEPTED" : "REJECTED", accepted ? null : input.reason);
+            if (accepted && input.comment) await notifyTicketPlatformReply(existing, actorId, recipients);
         } else {
             if (existing.priority !== input.priority) {
                 await prisma.$transaction(async (tx) => {

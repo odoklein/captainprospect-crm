@@ -18,7 +18,8 @@ export const createTicketSchema = z
         description: z.string().trim().max(10000).nullish(),
         category: ticketCategory,
         scope: ticketScope.default("INTERNAL"),
-        affectedRoles: z.array(affectedRole).min(1, "Au moins un rôle impacté"),
+        /** Optional: the roles to test. Empty means no checklist. */
+        affectedRoles: z.array(affectedRole).default([]),
         priority: ticketPriority.default("MEDIUM"),
         clientId: z.string().min(1).nullish(),
         missionId: z.string().min(1).nullish(),
@@ -32,14 +33,6 @@ export const createTicketSchema = z
                 code: z.ZodIssueCode.custom,
                 path: ["clientId"],
                 message: "Un ticket client doit être rattaché à un client",
-            });
-        }
-        // The client's side of a client-facing change has to be signed off too.
-        if (value.scope === "CLIENT_FACING" && !value.affectedRoles.includes("CLIENT")) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["affectedRoles"],
-                message: "Un ticket client doit inclure le rôle Client dans les rôles impactés",
             });
         }
         if (value.scope === "MISSION_RELATED" && !value.missionId) {
@@ -68,7 +61,7 @@ export const validateTicketSchema = z
         decision: z.enum(["ACCEPTED", "REJECTED"]),
         /** Applied on acceptance only — the triage the requester could not set. */
         priority: ticketPriority.optional(),
-        affectedRoles: z.array(affectedRole).min(1).optional(),
+        affectedRoles: z.array(affectedRole).optional(),
         assigneeId: z.string().min(1).nullish(),
         dueDate: nullableDate,
         rejectionReason: z.string().trim().max(2000).nullish(),
@@ -81,13 +74,6 @@ export const validateTicketSchema = z
                 message: "Expliquez le refus au demandeur",
             });
         }
-        if (value.decision === "ACCEPTED" && !value.affectedRoles?.length) {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["affectedRoles"],
-                message: "Au moins un rôle impacté est requis pour accepter",
-            });
-        }
     });
 
 /** Manager-only fields. Status lives in its own endpoint, publication too. */
@@ -96,7 +82,7 @@ export const updateTicketSchema = z.object({
     description: z.string().trim().max(10000).nullish(),
     category: ticketCategory.optional(),
     scope: ticketScope.optional(),
-    affectedRoles: z.array(affectedRole).min(1).optional(),
+    affectedRoles: z.array(affectedRole).optional(),
     priority: ticketPriority.optional(),
     clientId: z.string().min(1).nullish(),
     missionId: z.string().min(1).nullish(),

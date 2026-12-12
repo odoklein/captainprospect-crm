@@ -54,6 +54,16 @@ function describeEvent(entry: TicketHistoryEntry): string {
             return entry.toValue === "true"
                 ? `${actor} a publié le ticket sur la roadmap client`
                 : `${actor} a retiré le ticket de la roadmap client`;
+        case "validation":
+            return entry.toValue === "ACCEPTED" ? `${actor} a accepté la demande` : `${actor} a refusé la demande`;
+        case "untestedRoles": {
+            const roles = (entry.toValue ?? "")
+                .split(",")
+                .filter(Boolean)
+                .map((role) => USER_ROLE_LABELS[role as keyof typeof USER_ROLE_LABELS] ?? role)
+                .join(", ");
+            return `Terminé sans test pour : ${roles}`;
+        }
         case "title":
             return `${actor} a modifié le titre`;
         case "description":

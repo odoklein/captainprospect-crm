@@ -5,8 +5,8 @@
  *     npm run test:tickets
  *
  * The cases that matter most are the negative ones: a client must never reach
- * the internal surface, a developer must never gain manager-only powers, and a
- * ticket must never reach COMPLETED with an affected role left untested.
+ * the internal surface and a developer must never gain manager-only powers.
+ * Closing is one person's call: the checklist of roles is recorded, not waited for.
  */
 
 import { test } from "node:test";
@@ -23,11 +23,12 @@ import {
     canPublishToRoadmap,
     canReadOwnRequest,
     canSubmitTicketRequest,
+    canTakeTicket,
     canToggleReleaseCheck,
     canValidateTicket,
     canViewTicket,
 } from "./permissions";
-import { assertStatusTransition } from "./service";
+import { assertStatusTransition, statusChangeEntries } from "./service";
 import { ROADMAP_BUCKET_BY_STATUS, TICKET_STATUS_TRANSITIONS, formatTicketRef } from "./constants";
 import { clientChangelogWhere, clientRoadmapWhere, CLIENT_TICKET_SELECT, toRoadmapItem } from "./public";
 import {
@@ -109,18 +110,56 @@ test("a manager signs off any line", () => {
 // LIFECYCLE
 // ============================================
 
-test("COMPLETED is only reachable from TESTING", () => {
-    for (const [from, allowed] of Object.entries(TICKET_STATUS_TRANSITIONS)) {
-        if (from === "TESTING") continue;
-        assert.equal(allowed.includes("COMPLETED"), false, `${from} must not jump to COMPLETED`);
+test("a ticket can be finished from every open status, and reopened", () => {
+    for (const from of ["NEW", "TODO", "IN_PROGRESS", "BLOCKED", "TESTING"] as const) {
+        assert.equal(TICKET_STATUS_TRANSITIONS[from].includes("COMPLETED"), true, `${from} must reach COMPLETED`);
+        assert.doesNotThrow(() => assertStatusTransition(from, "COMPLETED"));
     }
-    assert.equal(TICKET_STATUS_TRANSITIONS.TESTING.includes("COMPLETED"), true);
+    assert.deepEqual(TICKET_STATUS_TRANSITIONS.COMPLETED, ["IN_PROGRESS"]);
+});
+
+test("finishing never waits for the roles: the untested ones are written down", () => {
+    const open = { status: "IN_PROGRESS" as const, validation: "ACCEPTED" as const };
+
+    assert.deepEqual(statusChangeEntries(open, "COMPLETED", []).entries, [
+        { field: "status", fromValue: "IN_PROGRESS", toValue: "COMPLETED" },
+    ]);
+    assert.deepEqual(statusChangeEntries(open, "COMPLETED", ["CLIENT", "SDR"]).entries, [
+        { field: "status", fromValue: "IN_PROGRESS", toValue: "COMPLETED" },
+        { field: "untestedRoles", fromValue: null, toValue: "CLIENT,SDR" },
+    ]);
+    // Untested roles only matter at closing time.
+    assert.equal(statusChangeEntries(open, "TESTING", ["CLIENT"]).entries.length, 1);
+});
+
+test("working on a pending request accepts it", () => {
+    const pending = { status: "NEW" as const, validation: "PENDING" as const };
+
+    const done = statusChangeEntries(pending, "COMPLETED", []);
+    assert.equal(done.accepts, true);
+    assert.deepEqual(done.entries[0], { field: "validation", fromValue: "PENDING", toValue: "ACCEPTED" });
+
+    assert.equal(statusChangeEntries(pending, "NEW", []).accepts, false);
+    assert.equal(statusChangeEntries({ status: "NEW", validation: "REJECTED" }, "TODO", []).accepts, false);
+});
+
+test("taking a ticket: only an unowned, open one, and a pending request stays the manager's", () => {
+    const free = { assigneeId: null, status: "TODO", validation: "ACCEPTED" };
+    assert.equal(canTakeTicket(DEV, free), true);
+    assert.equal(canTakeTicket(MANAGER, free), true);
+    assert.equal(canTakeTicket(DEV, { ...free, assigneeId: OTHER_DEV.id }), false);
+    assert.equal(canTakeTicket(DEV, { ...free, status: "COMPLETED" }), false);
+    assert.equal(canTakeTicket(DEV, { ...free, validation: "REJECTED" }), false);
+    assert.equal(canTakeTicket(DEV, { ...free, validation: "PENDING" }), false);
+    assert.equal(canTakeTicket(MANAGER, { ...free, validation: "PENDING" }), true);
+    for (const role of ["SDR", "CLIENT", "BOOKER"] as UserRole[]) {
+        assert.equal(canTakeTicket({ id: "u", role }, free), false);
+    }
 });
 
 test("assertStatusTransition rejects illegal jumps and allows legal ones", () => {
-    assert.throws(() => assertStatusTransition("NEW", "COMPLETED"));
     assert.throws(() => assertStatusTransition("NEW", "TESTING"));
-    assert.throws(() => assertStatusTransition("TODO", "COMPLETED"));
+    assert.throws(() => assertStatusTransition("COMPLETED", "TODO"));
 
     assert.doesNotThrow(() => assertStatusTransition("NEW", "TODO"));
     assert.doesNotThrow(() => assertStatusTransition("IN_PROGRESS", "BLOCKED"));
@@ -159,28 +198,17 @@ test("a client-facing ticket must name a client", () => {
     assert.equal(createTicketSchema.safeParse({ ...base, scope: "INTERNAL" }).success, true);
 });
 
-test("a client-facing ticket must list CLIENT among the affected roles", () => {
-    const base = {
-        title: "Corriger le filtre",
-        category: "BUG" as const,
-        scope: "CLIENT_FACING" as const,
-        clientId: "clh1234567890abcdefghijk",
-    };
+test("the roles to test are optional, whatever the scope", () => {
+    const internal = { title: "Corriger le filtre", category: "BUG" as const, scope: "INTERNAL" as const };
+    const none = createTicketSchema.safeParse(internal);
+    assert.ok(none.success);
+    assert.deepEqual(none.data.affectedRoles, []);
+    assert.equal(createTicketSchema.safeParse({ ...internal, affectedRoles: [] }).success, true);
 
-    // Without CLIENT the release checklist would be signed off by the developer
-    // alone and the client side would never be verified.
-    assert.equal(createTicketSchema.safeParse({ ...base, affectedRoles: ["DEVELOPER"] }).success, false);
-    assert.equal(createTicketSchema.safeParse({ ...base, affectedRoles: ["DEVELOPER", "CLIENT"] }).success, true);
-});
-
-test("at least one affected role is required", () => {
-    const result = createTicketSchema.safeParse({
-        title: "Corriger le filtre",
-        category: "BUG",
-        scope: "INTERNAL",
-        affectedRoles: [],
-    });
-    assert.equal(result.success, false);
+    const clientFacing = { ...internal, scope: "CLIENT_FACING" as const, clientId: "clh1234567890abcdefghijk" };
+    assert.equal(createTicketSchema.safeParse({ ...clientFacing, affectedRoles: ["DEVELOPER"] }).success, true);
+    assert.equal(createTicketSchema.safeParse({ ...clientFacing, affectedRoles: ["CLIENT", "DEVELOPER"] }).success, true);
+    assert.equal(createTicketSchema.safeParse({ ...internal, affectedRoles: ["ADMIN"] }).success, false);
 });
 
 test("publishing requires a public title", () => {
@@ -299,7 +327,7 @@ test("a request carries only what the requester may decide", () => {
     assert.equal("assigneeId" in parsed, false);
 });
 
-test("a refusal needs a reason and an acceptance needs affected roles", () => {
+test("a refusal needs a reason, an acceptance needs nothing more", () => {
     assert.equal(validateTicketSchema.safeParse({ decision: "REJECTED" }).success, false);
     assert.equal(validateTicketSchema.safeParse({ decision: "REJECTED", rejectionReason: "  " }).success, false);
     assert.equal(
@@ -307,7 +335,7 @@ test("a refusal needs a reason and an acceptance needs affected roles", () => {
         true,
     );
 
-    assert.equal(validateTicketSchema.safeParse({ decision: "ACCEPTED" }).success, false);
+    assert.equal(validateTicketSchema.safeParse({ decision: "ACCEPTED" }).success, true);
     assert.equal(
         validateTicketSchema.safeParse({ decision: "ACCEPTED", affectedRoles: ["SDR"], priority: "HIGH" }).success,
         true,

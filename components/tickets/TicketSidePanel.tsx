@@ -23,8 +23,11 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
     const [blockReason, setBlockReason] = useState("");
 
     const canChangeStatus = isManager || ticket.assignee?.id === currentUserId;
-    const nextStatuses = TICKET_STATUS_TRANSITIONS[ticket.status] ?? [];
-    const pendingChecks = ticket.releaseChecks.filter((check) => !check.checked);
+    // Finishing and reopening live in the action bar above; this list is for
+    // the moves in between.
+    const nextStatuses = (TICKET_STATUS_TRANSITIONS[ticket.status] ?? []).filter(
+        (status) => status !== "COMPLETED" && ticket.status !== "COMPLETED",
+    );
 
     const executeStatusChange = async (status: TicketStatus, comment?: string | null) => {
         setIsBusy(true);
@@ -86,7 +89,7 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
     ].indexOf(ticket.status);
 
     return (
-        <div className="h-full overflow-y-auto p-5 space-y-6">
+        <div className="h-full space-y-8 overflow-y-auto p-6">
             {/* Lifecycle Stepper / Blocked Alert */}
             {ticket.status === "BLOCKED" ? (
                 <div className="flex items-start gap-2.5 p-3.5 bg-red-50/80 border border-red-200 rounded-xl text-red-700 text-xs">
@@ -136,13 +139,13 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
             )}
 
             <section className="space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Détails</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Détails</h3>
                 <div className="flex flex-wrap gap-2">
                     <TicketCategoryBadge category={ticket.category} />
                     <TicketPriorityBadge priority={ticket.priority} />
                     <TicketScopeBadge scope={ticket.scope} />
                 </div>
-                <dl className="space-y-2 text-sm">
+                <dl className="space-y-3 text-sm">
                     <Row icon={User2} label="Demandeur" value={ticket.requester.name} />
                     <Row icon={User2} label="Assigné à" value={ticket.assignee?.name ?? "Non assigné"} />
                     {ticket.client && <Row icon={Building2} label="Client" value={ticket.client.name} />}
@@ -156,14 +159,14 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
             </section>
 
             {canChangeStatus && nextStatuses.length > 0 && (
-                <section className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Changer le statut</h3>
+                <section className="space-y-3">
+                    <h3 className="text-sm font-semibold text-slate-900">Déplacer vers</h3>
                     <div className="flex flex-wrap gap-2">
                         {nextStatuses.map((status) => (
                             <Button
                                 key={status}
                                 size="sm"
-                                variant={status === "COMPLETED" ? "success" : "secondary"}
+                                variant="secondary"
                                 disabled={isBusy}
                                 onClick={() => changeStatus(status)}
                             >
@@ -171,21 +174,21 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
                             </Button>
                         ))}
                     </div>
-                    {ticket.status === "TESTING" && pendingChecks.length > 0 && (
-                        <p className="text-xs text-amber-600">
-                            {pendingChecks.length} rôle(s) restent à tester avant de pouvoir clôturer.
-                        </p>
-                    )}
                 </section>
             )}
 
-            <section className="space-y-2">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Tests par rôle impacté
-                </h3>
+            <section className="space-y-3">
+                <div>
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <ShieldCheck className="h-4 w-4 text-slate-400" />
+                        Tests par rôle
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                        Facultatif. Cochez ce qui a été testé : le ticket peut être terminé sans.
+                    </p>
+                </div>
                 {ticket.releaseChecks.length === 0 ? (
-                    <p className="text-sm text-slate-500">Aucun rôle impacté déclaré.</p>
+                    <p className="text-sm text-slate-500">Aucun rôle à tester sur ce ticket.</p>
                 ) : (
                     <ul className="space-y-2">
                         {ticket.releaseChecks.map((check) => {
@@ -196,7 +199,7 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
                             return (
                                 <li
                                     key={check.id}
-                                    className="flex items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-xl"
+                                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
                                 >
                                     <div className="min-w-0">
                                         <p className="text-sm font-medium text-slate-800">
@@ -204,7 +207,7 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
                                         </p>
                                         {check.checked && check.checkedBy && (
                                             <p className="text-[11px] text-slate-400 truncate">
-                                                Validé par {check.checkedBy.name}
+                                                Testé par {check.checkedBy.name}
                                             </p>
                                         )}
                                     </div>
@@ -220,7 +223,7 @@ export function TicketSidePanel({ ticket, currentUserId, isManager, onRefresh }:
                                                 : "bg-white border-slate-300 text-transparent",
                                             canToggle ? "cursor-pointer hover:border-emerald-400" : "cursor-not-allowed opacity-60",
                                         )}
-                                        aria-label={`Valider ${USER_ROLE_LABELS[check.role]}`}
+                                        aria-label={`Marquer ${USER_ROLE_LABELS[check.role]} comme testé`}
                                     >
                                         <Check className="w-4 h-4" />
                                     </button>
@@ -310,8 +313,8 @@ function PublicationSection({ ticket, onRefresh }: { ticket: TicketDetail; onRef
     };
 
     return (
-        <section className="space-y-3 pt-4 border-t border-slate-200">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Roadmap client</h3>
+        <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900">Roadmap client</h3>
             <p className="text-xs text-slate-500">
                 Le client ne voit que ces deux champs — jamais le titre ni la description internes.
             </p>

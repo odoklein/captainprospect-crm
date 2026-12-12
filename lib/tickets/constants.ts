@@ -1,14 +1,18 @@
 import type { TicketCategory, TicketScope, TicketStatus, TaskPriority, UserRole } from "@prisma/client";
 
 /**
- * Allowed status transitions. Enforced server-side so a crafted PATCH cannot
- * jump a ticket straight from NEW to COMPLETED and skip the release checklist.
+ * Allowed status transitions, enforced server-side.
+ *
+ * A ticket can be finished from any open status. The checklist of affected
+ * roles is a record of what was tested: it no longer blocks closing, so one
+ * person (a manager, the assignee, or the platform support from the Console)
+ * can finish a ticket without waiting for every role.
  */
 export const TICKET_STATUS_TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
-    NEW: ["TODO", "IN_PROGRESS"],
-    TODO: ["NEW", "IN_PROGRESS"],
-    IN_PROGRESS: ["TODO", "BLOCKED", "TESTING"],
-    BLOCKED: ["TODO", "IN_PROGRESS"],
+    NEW: ["TODO", "IN_PROGRESS", "COMPLETED"],
+    TODO: ["NEW", "IN_PROGRESS", "COMPLETED"],
+    IN_PROGRESS: ["TODO", "BLOCKED", "TESTING", "COMPLETED"],
+    BLOCKED: ["TODO", "IN_PROGRESS", "COMPLETED"],
     TESTING: ["IN_PROGRESS", "BLOCKED", "COMPLETED"],
     COMPLETED: ["IN_PROGRESS"],
 };

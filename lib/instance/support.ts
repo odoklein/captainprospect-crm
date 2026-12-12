@@ -155,7 +155,12 @@ export function supportListWhere(q: SupportListQuery): Prisma.TicketWhereInput {
 export type SupportAction =
     | { action: "comment"; content: string; operator: string | null }
     | { action: "status"; status: TicketStatus; comment: string | null; operator: string | null }
-    | { action: "priority"; priority: TaskPriority; operator: string | null };
+    | { action: "priority"; priority: TaskPriority; operator: string | null }
+    /** Rule on a request still "à valider": the Console can accept or refuse it without a manager. */
+    | { action: "accept"; priority: TaskPriority | null; comment: string | null; operator: string | null }
+    | { action: "reject"; reason: string; operator: string | null };
+
+export const SUPPORT_REASON_MAX = 2000;
 
 function cleanText(v: unknown, max: number): string | null {
     if (typeof v !== "string") return null;
@@ -192,8 +197,22 @@ export function parseSupportAction(body: unknown): ParseResult<SupportAction> {
             }
             return { ok: true, value: { action: "priority", priority: b.priority as TaskPriority, operator } };
         }
+        case "accept": {
+            if (b.priority != null && (typeof b.priority !== "string" || !(SUPPORT_PRIORITIES as readonly string[]).includes(b.priority))) {
+                return { ok: false, errors: { priority: `Attendu : ${SUPPORT_PRIORITIES.join(", ")}` } };
+            }
+            return {
+                ok: true,
+                value: { action: "accept", priority: (b.priority as TaskPriority | undefined) ?? null, comment: cleanText(b.comment, SUPPORT_COMMENT_MAX), operator },
+            };
+        }
+        case "reject": {
+            const reason = cleanText(b.reason, SUPPORT_REASON_MAX);
+            if (!reason) return { ok: false, errors: { reason: "Motif du refus requis" } };
+            return { ok: true, value: { action: "reject", reason, operator } };
+        }
         default:
-            return { ok: false, errors: { action: "Attendu : comment, status ou priority" } };
+            return { ok: false, errors: { action: "Attendu : comment, status, priority, accept ou reject" } };
     }
 }
 

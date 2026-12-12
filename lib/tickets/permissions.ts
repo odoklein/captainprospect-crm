@@ -7,7 +7,8 @@ import type { UserRole } from "@prisma/client";
  *
  * Summary:
  *  - MANAGER   : full control, sole owner of priority, assignment and publication
- *  - DEVELOPER : reads every ticket, moves the status of the ones assigned to them
+ *  - DEVELOPER : reads every ticket, takes an unassigned one, moves and finishes
+ *    the ones assigned to them
  *  - SDR / BD / BOOKER (sales team) : may file a request and read their own,
  *    nothing more. The request waits in the "À valider" queue until a manager
  *    accepts it — see canSubmitTicketRequest / canValidateTicket.
@@ -79,6 +80,21 @@ export function canChangeStatus(actor: TicketActor, ticket: TicketOwnership): bo
     return actor.role === "DEVELOPER" && ticket.assigneeId === actor.id;
 }
 
+/**
+ * "Je prends" : a manager or a developer puts their name on a ticket nobody
+ * owns. A request still waiting on the manager's ruling is not up for grabs by
+ * a developer, and closed or refused tickets are not work.
+ */
+export function canTakeTicket(
+    actor: TicketActor,
+    ticket: TicketOwnership & { status: string; validation: string },
+): boolean {
+    if (!canAccessTickets(actor)) return false;
+    if (ticket.assigneeId || ticket.status === "COMPLETED" || ticket.validation === "REJECTED") return false;
+    if (ticket.validation === "PENDING") return actor.role === "MANAGER";
+    return true;
+}
+
 export function canComment(actor: TicketActor): boolean {
     return canAccessTickets(actor);
 }
@@ -97,9 +113,8 @@ export function canDeleteTicket(actor: TicketActor): boolean {
 
 /**
  * A manager can tick any role's line. A developer can only sign off the
- * DEVELOPER line, and only on a ticket assigned to them — so "tested for every
- * affected role" cannot be rubber-stamped by one person who never saw the
- * client or SDR side.
+ * DEVELOPER line, and only on a ticket assigned to them, so a tick still means
+ * the person saw that side. The checklist no longer blocks closing.
  */
 export function canToggleReleaseCheck(
     actor: TicketActor,

@@ -103,6 +103,23 @@ test("actions: comment, status, priority; everything else refused", () => {
     assert.deepEqual(s.value, { action: "status", status: "IN_PROGRESS", comment: "On regarde", operator: null });
 });
 
+test("actions: the Console accepts or refuses a request, a refusal says why", () => {
+    const a = parseSupportAction({ action: "accept", operator: "Inès" });
+    assert.ok(a.ok);
+    assert.deepEqual(a.value, { action: "accept", priority: null, comment: null, operator: "Inès" });
+
+    const withPriority = parseSupportAction({ action: "accept", priority: "HIGH", comment: " On s'en occupe " });
+    assert.ok(withPriority.ok);
+    assert.deepEqual(withPriority.value, { action: "accept", priority: "HIGH", comment: "On s'en occupe", operator: null });
+    assert.equal(parseSupportAction({ action: "accept", priority: "CRITICAL" }).ok, false);
+
+    assert.equal(parseSupportAction({ action: "reject" }).ok, false);
+    assert.equal(parseSupportAction({ action: "reject", reason: "   " }).ok, false);
+    const r = parseSupportAction({ action: "reject", reason: "Doublon de TC-0012" });
+    assert.ok(r.ok);
+    assert.deepEqual(r.value, { action: "reject", reason: "Doublon de TC-0012", operator: null });
+});
+
 test("a reply is signed with the operator's name only when there is one", () => {
     assert.equal(signedSupportComment("Bonjour", null), "Bonjour");
     assert.equal(signedSupportComment("Bonjour", "Inès"), `Bonjour\n\n— Inès, ${PLATFORM_SUPPORT_NAME}`);

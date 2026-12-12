@@ -18,7 +18,6 @@ import {
 import { updateTicketSchema } from "@/lib/tickets/schemas";
 import {
     TICKET_DETAIL_INCLUDE,
-    assertAffectedRolesMatchScope,
     diffTicketFields,
     recordHistory,
     syncReleaseChecks,
@@ -77,11 +76,6 @@ export const PATCH = withErrorHandler(async (request: NextRequest, { params }: P
     const scope = input.scope ?? existing.scope;
     const clientId = input.clientId !== undefined ? input.clientId : existing.clientId;
     const missionId = input.missionId !== undefined ? input.missionId : existing.missionId;
-
-    // Both fields are independently optional here, so the scope/roles rule has
-    // to be checked against the merged state — a PATCH that only flips scope to
-    // CLIENT_FACING would otherwise slip past it.
-    assertAffectedRolesMatchScope(scope, input.affectedRoles ?? existing.affectedRoles);
 
     const data = {
         ...(input.title !== undefined ? { title: input.title } : {}),

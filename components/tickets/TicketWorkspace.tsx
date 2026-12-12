@@ -24,6 +24,8 @@ import { TicketSidePanel } from "./TicketSidePanel";
 import { TicketFormDrawer } from "./TicketFormDrawer";
 import { TicketValidationModal } from "./TicketValidationModal";
 import { TicketDrawer } from "./TicketDrawer";
+import { TicketActionBar } from "./TicketActionBar";
+import { BOARD_CARD, BOARD_LABEL, BOARD_VALUE } from "@/components/ui/board";
 import type {
     TaskPriority,
     TicketCategory,
@@ -429,12 +431,12 @@ export function TicketWorkspace({
             : { title: "Aucun ticket", description: "Aucun ticket ne correspond à ces filtres." };
 
     return (
-        <div className="flex h-full min-h-0 flex-col gap-3 px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex h-full min-h-0 flex-col gap-6 px-6 py-6 lg:px-10 lg:py-8">
+            <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-900">Support technique</h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Bugs, améliorations et demandes de fonctionnalités, centralisés.
+                    <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.02em] text-slate-900">Support technique</h1>
+                    <p className="mt-1.5 text-sm text-slate-500">
+                        Bugs, améliorations et demandes. Un ticket se termine en un clic, par son responsable ou un manager.
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -474,9 +476,8 @@ export function TicketWorkspace({
                 </div>
             </div>
 
-            {/* A compact strip, not five tall cards: every pixel of chrome above
-                the table is a row you cannot see. Same information, one line. */}
-            <div className="flex flex-wrap gap-2">
+            {/* Five figures, each one a filter. Same cards as the dashboards. */}
+            <div className="grid shrink-0 grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
                 {statCards.map(({ onClick, label, value, icon: Icon, iconBg, iconColor }) => (
                     <button
                         key={label}
@@ -484,17 +485,19 @@ export function TicketWorkspace({
                         onClick={onClick}
                         aria-label={`Filtrer : ${label} (${value})`}
                         className={cn(
-                            "inline-flex items-center gap-2 rounded-xl border bg-white px-3 py-2 transition-colors",
-                            "border-slate-200 hover:border-primary-300 hover:bg-primary-50/40",
+                            BOARD_CARD,
+                            "flex items-center justify-between gap-3 px-5 py-4 text-left",
+                            "transition-[background-color,box-shadow] duration-200 hover:bg-slate-50 hover:shadow-[0_4px_16px_-6px_rgb(0_0_0/0.12)]",
                             "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
-                            value === 0 && "opacity-60",
                         )}
                     >
-                        <span className={cn("flex h-6 w-6 items-center justify-center rounded-lg", iconBg)}>
-                            <Icon className={cn("h-3.5 w-3.5", iconColor)} />
+                        <span className="min-w-0">
+                            <span className={cn(BOARD_LABEL, "block truncate")}>{label}</span>
+                            <span className={cn(BOARD_VALUE, "mt-1 block", value === 0 && "text-slate-300")}>{value}</span>
                         </span>
-                        <span className="text-lg font-bold leading-none tabular-nums text-slate-900">{value}</span>
-                        <span className="text-xs font-medium text-slate-500">{label}</span>
+                        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]", iconBg)}>
+                            <Icon className={cn("h-5 w-5", iconColor)} />
+                        </span>
                     </button>
                 ))}
             </div>
@@ -503,7 +506,7 @@ export function TicketWorkspace({
                 a request waiting on a ruling is an inbox item, and the previous
                 design hid it behind a chip nobody had a reason to click. */}
             {isManager && statusFilter !== "PENDING_VALIDATION" && (counts?.pendingValidation ?? 0) > 0 && (
-                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
                     <Inbox className="h-5 w-5 shrink-0 text-amber-600" />
                     <p className="text-sm text-amber-900">
                         <span className="font-semibold">
@@ -524,8 +527,8 @@ export function TicketWorkspace({
             {/* Table-view filter bar. The split view carries its own in the left
                 column, so rendering this there would duplicate every control. */}
             {viewMode === "table" && (
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3">
-                <div className="min-w-[220px] flex-1">
+            <div className={cn(BOARD_CARD, "flex shrink-0 flex-wrap items-center gap-3 px-5 py-4")}>
+                <div className="min-w-[240px] flex-1">
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
@@ -594,7 +597,7 @@ export function TicketWorkspace({
             )}
 
             {viewMode === "table" ? (
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className={cn(BOARD_CARD, "flex min-h-[320px] flex-1 flex-col overflow-hidden")}>
                     {isLoading ? (
                         <LoadingState />
                     ) : error ? (
@@ -618,22 +621,22 @@ export function TicketWorkspace({
                         />
                     ) : (
                         <div className="min-h-0 flex-1 overflow-auto">
-                            <table className="bui-table w-full min-w-[1180px] text-sm">
+                            <table className="bui-table w-full min-w-[1280px] text-sm">
                                 {/* Sticky: scrolling 200 rows without column
                                     headers is guesswork by row 20. */}
                                 <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-left shadow-[0_1px_0_0_rgb(226_232_240)]">
                                     <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                        <th className="px-3 py-2.5">Réf</th>
-                                        <th className="px-3 py-2.5">Titre</th>
-                                        <th className="px-3 py-2.5">Statut</th>
-                                        <th className="px-3 py-2.5">Priorité</th>
-                                        <th className="px-3 py-2.5">Catégorie</th>
-                                        <th className="px-3 py-2.5">Demandeur</th>
-                                        <th className="px-3 py-2.5">Assigné</th>
-                                        <th className="px-3 py-2.5">Client</th>
-                                        <th className="px-3 py-2.5">Âge</th>
-                                        <th className="px-3 py-2.5">Échéance</th>
-                                        <th className="px-3 py-2.5 text-right">Actions</th>
+                                        <th className="px-5 py-4">Réf</th>
+                                        <th className="px-5 py-4">Titre</th>
+                                        <th className="px-5 py-4">Statut</th>
+                                        <th className="px-5 py-4">Priorité</th>
+                                        <th className="px-5 py-4">Catégorie</th>
+                                        <th className="px-5 py-4">Demandeur</th>
+                                        <th className="px-5 py-4">Assigné</th>
+                                        <th className="px-5 py-4">Client</th>
+                                        <th className="px-5 py-4">Âge</th>
+                                        <th className="px-5 py-4">Échéance</th>
+                                        <th className="px-5 py-4 text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -650,12 +653,12 @@ export function TicketWorkspace({
                                                     PRIORITY_ACCENT[ticket.priority],
                                                 )}
                                             >
-                                                <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-slate-400">
+                                                <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-400">
                                                     {formatTicketRef(ticket.number)}
                                                 </td>
-                                                <td className="px-3 py-2.5">
-                                                    <p className="max-w-[26rem] truncate font-medium text-slate-900">{ticket.title}</p>
-                                                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+                                                <td className="px-5 py-4">
+                                                    <p className="max-w-[28rem] truncate text-[15px] font-medium text-slate-900">{ticket.title}</p>
+                                                    <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
                                                         {ticket.validation === "PENDING" && (
                                                             <span className="rounded-full bg-amber-100 px-1.5 font-semibold text-amber-800">À valider</span>
                                                         )}
@@ -671,10 +674,10 @@ export function TicketWorkspace({
                                                         )}
                                                     </div>
                                                 </td>
-                                                <td className="px-3 py-2.5"><TicketStatusBadge status={ticket.status} /></td>
-                                                <td className="px-3 py-2.5"><TicketPriorityBadge priority={ticket.priority} /></td>
-                                                <td className="px-3 py-2.5"><TicketCategoryBadge category={ticket.category} /></td>
-                                                <td className="whitespace-nowrap px-3 py-2.5">
+                                                <td className="px-5 py-4"><TicketStatusBadge status={ticket.status} /></td>
+                                                <td className="px-5 py-4"><TicketPriorityBadge priority={ticket.priority} /></td>
+                                                <td className="px-5 py-4"><TicketCategoryBadge category={ticket.category} /></td>
+                                                <td className="whitespace-nowrap px-5 py-4">
                                                     <span className="text-slate-700">{ticket.requester.name}</span>
                                                     {ticket.requester.role && (
                                                         <span className={cn(
@@ -685,30 +688,38 @@ export function TicketWorkspace({
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                                <td className="whitespace-nowrap px-5 py-4 text-slate-600">
                                                     {ticket.assignee?.name ?? (
                                                         <span className="inline-flex items-center gap-1 text-sky-600">
                                                             <UserPlus className="h-3 w-3" />À assigner
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                                                <td className="whitespace-nowrap px-5 py-4 text-slate-600">
                                                     {ticket.client?.name ?? <span className="text-slate-300">—</span>}
                                                 </td>
-                                                <td className={cn("whitespace-nowrap px-3 py-2.5 text-xs", ageLabel(ticket.createdAt).tone)}>
+                                                <td className={cn("whitespace-nowrap px-5 py-4 text-xs", ageLabel(ticket.createdAt).tone)}>
                                                     {ageLabel(ticket.createdAt).label}
                                                 </td>
                                                 <td className={cn(
-                                                    "whitespace-nowrap px-3 py-2.5 text-xs",
+                                                    "whitespace-nowrap px-5 py-4 text-xs",
                                                     overdue ? "font-semibold text-red-600" : "text-slate-500",
                                                 )}>
                                                     {ticket.dueDate
                                                         ? new Date(ticket.dueDate).toLocaleDateString("fr-FR")
                                                         : <span className="text-slate-300">—</span>}
                                                 </td>
-                                                <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                                                    {/* The row itself opens the drawer; this is the explicit
-                                                        affordance for it, and every action lives in there. */}
+                                                <td className="whitespace-nowrap px-5 py-4 text-right">
+                                                    {/* The next step without opening the ticket: take it or
+                                                        finish it. The row itself opens the drawer. */}
+                                                    <div className="flex items-center justify-end gap-2">
+                                                    <TicketActionBar
+                                                        ticket={ticket}
+                                                        currentUserId={currentUserId}
+                                                        isManager={isManager}
+                                                        onRefresh={refreshAll}
+                                                        compact
+                                                    />
                                                     <Button
                                                         size="sm"
                                                         variant="secondary"
@@ -720,6 +731,7 @@ export function TicketWorkspace({
                                                     >
                                                         Ouvrir
                                                     </Button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         );
@@ -730,7 +742,7 @@ export function TicketWorkspace({
                     )}
                 </div>
             ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_320px]">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_360px]">
                 {/* Left: ticket list */}
                 <div className="flex flex-col min-h-0 bg-white border border-slate-200 rounded-2xl overflow-hidden">
                     <div className="p-4 space-y-3 border-b border-slate-200">
@@ -829,7 +841,7 @@ export function TicketWorkspace({
                                             }}
                                             aria-current={selectedId === ticket.id ? "true" : undefined}
                                             className={cn(
-                                                "w-full text-left px-4 py-3 transition-colors",
+                                                "w-full px-5 py-4 text-left transition-colors",
                                                 PRIORITY_ACCENT[ticket.priority],
                                                 selectedId === ticket.id ? "bg-primary-50/70" : "hover:bg-slate-50",
                                             )}
@@ -883,7 +895,7 @@ export function TicketWorkspace({
                         />
                     ) : (
                         <>
-                            <div className="flex items-center justify-between gap-3 px-5 py-4 bg-white border-b border-slate-200">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-5">
                                 <div className="min-w-0">
                                     <p className="text-xs font-semibold text-slate-400">
                                         {formatTicketRef(detail.number)}
@@ -916,9 +928,6 @@ export function TicketWorkspace({
                                             )}
                                         >
                                             <span>Détails</span>
-                                            {detail.releaseChecks?.some((c) => !c.checked) && (
-                                                <span className="w-1.5 h-1.5 rounded-full bg-primary-600" aria-hidden />
-                                            )}
                                         </button>
                                     </div>
 
@@ -928,11 +937,13 @@ export function TicketWorkspace({
                                             À valider
                                         </span>
                                     )}
-                                    {isManager && detail.validation === "PENDING" && (
-                                        <Button size="sm" onClick={() => setIsValidationOpen(true)}>
-                                            Valider la demande
-                                        </Button>
-                                    )}
+                                    <TicketActionBar
+                                        ticket={detail}
+                                        currentUserId={currentUserId}
+                                        isManager={isManager}
+                                        onRefresh={refreshAll}
+                                        onTriage={isManager ? () => setIsValidationOpen(true) : undefined}
+                                    />
                                     {isManager && (
                                         <Button
                                             size="sm"

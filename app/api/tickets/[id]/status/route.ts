@@ -10,12 +10,7 @@ import {
 } from "@/lib/api-utils";
 import { canChangeStatus, type TicketActor } from "@/lib/tickets/permissions";
 import { updateStatusSchema } from "@/lib/tickets/schemas";
-import {
-    TICKET_DETAIL_INCLUDE,
-    assertReleaseChecklistComplete,
-    assertStatusTransition,
-    recordHistory,
-} from "@/lib/tickets/service";
+import { TICKET_DETAIL_INCLUDE, changeTicketStatus } from "@/lib/tickets/service";
 import { notifyTicketStatusChanged } from "@/lib/tickets/notifications";
 
 type Params = { params: Promise<{ id: string }> };
@@ -30,7 +25,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, { params }: P
 
     const existing = await prisma.ticket.findUnique({
         where: { id },
-        select: { id: true, number: true, title: true, status: true, assigneeId: true, requesterId: true },
+        select: { id: true, number: true, title: true, status: true, validation: true, assigneeId: true, requesterId: true },
     });
     if (!existing) throw new NotFoundError("Ticket introuvable");
 
@@ -38,33 +33,16 @@ export const PATCH = withErrorHandler(async (request: NextRequest, { params }: P
         throw new AuthError("Vous ne pouvez pas modifier le statut de ce ticket", 403);
     }
 
-    assertStatusTransition(existing.status, input.status);
-
+    // Finishing is one person's call: the checklist of roles is recorded, never
+    // waited for. See changeTicketStatus.
     const ticket = await prisma.$transaction(async (tx) => {
-        if (input.status === "COMPLETED") {
-            await assertReleaseChecklistComplete(tx, id);
-        }
-
-        const updated = await tx.ticket.update({
-            where: { id },
-            data: {
-                status: input.status,
-                completedAt: input.status === "COMPLETED" ? new Date() : null,
-            },
-            include: TICKET_DETAIL_INCLUDE,
+        await changeTicketStatus(tx, {
+            ticket: existing,
+            to: input.status,
+            actorId: session.user.id,
+            comment: input.comment,
         });
-
-        await recordHistory(tx, id, session.user.id, [
-            { field: "status", fromValue: existing.status, toValue: input.status },
-        ]);
-
-        if (input.comment?.trim()) {
-            await tx.ticketComment.create({
-                data: { ticketId: id, userId: session.user.id, content: input.comment.trim() },
-            });
-        }
-
-        return updated;
+        return tx.ticket.findUniqueOrThrow({ where: { id }, include: TICKET_DETAIL_INCLUDE });
     });
 
     await notifyTicketStatusChanged(

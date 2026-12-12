@@ -63,6 +63,7 @@ const SIZES = {
     md: "max-w-[480px]",
     lg: "max-w-[600px]",
     xl: "max-w-[800px]",
+    "2xl": "max-w-[1120px]",
     full: "max-w-[95vw]",
 };
 

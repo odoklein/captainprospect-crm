@@ -83,16 +83,8 @@ export function TicketFormDrawer({ isOpen, onClose, onSaved, ticket, developers,
             toast.error("Titre trop court");
             return;
         }
-        if (!affectedRoles.length) {
-            toast.error("Sélectionnez au moins un rôle impacté");
-            return;
-        }
         if (scope === "CLIENT_FACING" && !clientId) {
             toast.error("Un ticket client doit être rattaché à un client");
-            return;
-        }
-        if (scope === "CLIENT_FACING" && !affectedRoles.includes("CLIENT")) {
-            toast.error("Un ticket client doit inclure le rôle Client dans les rôles impactés");
             return;
         }
 
@@ -222,14 +214,14 @@ export function TicketFormDrawer({ isOpen, onClose, onSaved, ticket, developers,
                 )}
 
                 <MultiSelect
-                    label="Rôles impactés"
+                    label="Rôles à tester (facultatif)"
                     options={ROLE_OPTIONS}
                     value={affectedRoles}
                     onChange={setAffectedRoles}
                     placeholder="Qui est affecté par ce changement ?"
                 />
                 <p className="-mt-2 text-xs text-slate-500">
-                    Chaque rôle sélectionné devra être testé avant de pouvoir clôturer le ticket.
+                    Une case à cocher par rôle, pour noter ce qui a été testé. Le ticket peut être terminé sans.
                 </p>
 
                 <Input

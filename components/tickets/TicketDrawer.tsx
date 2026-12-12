@@ -7,6 +7,7 @@ import { Button, Drawer, LoadingState, ConfirmModal, useToast } from "@/componen
 import { TicketStatusBadge, TicketPriorityBadge, TicketCategoryBadge } from "./TicketBadges";
 import { TicketThread } from "./TicketThread";
 import { TicketSidePanel } from "./TicketSidePanel";
+import { TicketActionBar } from "./TicketActionBar";
 import { USER_ROLE_LABELS, formatTicketRef } from "@/lib/tickets/constants";
 import type { TicketDetail } from "./types";
 
@@ -101,7 +102,7 @@ export function TicketDrawer({
             <Drawer
                 isOpen={isOpen}
                 onClose={onClose}
-                size="xl"
+                size="2xl"
                 title={ticket ? `${formatTicketRef(ticket.number)} · ${ticket.title}` : "Ticket"}
                 bodyClassName="p-0"
             >
@@ -112,7 +113,7 @@ export function TicketDrawer({
                 ) : (
                     <div className="flex h-full min-h-0 flex-col">
                         {/* Status line + every action the ticket has */}
-                        <div className="flex flex-wrap items-center gap-2 bg-surface px-4 pb-3 pt-1">
+                        <div className="flex flex-wrap items-center gap-2.5 bg-surface px-6 pb-4 pt-1">
                             <TicketStatusBadge status={ticket.status} />
                             <TicketPriorityBadge priority={ticket.priority} />
                             <TicketCategoryBadge category={ticket.category} />
@@ -134,11 +135,14 @@ export function TicketDrawer({
                             </span>
 
                             <div className="ml-auto flex flex-wrap items-center gap-2">
-                                {isManager && ticket.validation === "PENDING" && (
-                                    <Button size="sm" onClick={() => onValidate(ticket)}>
-                                        Valider la demande
-                                    </Button>
-                                )}
+                                {/* The next step first: accept, take, finish or reopen. */}
+                                <TicketActionBar
+                                    ticket={ticket}
+                                    currentUserId={currentUserId}
+                                    isManager={isManager}
+                                    onRefresh={onRefresh}
+                                    onTriage={isManager ? () => onValidate(ticket) : undefined}
+                                />
                                 {isManager && (
                                     <>
                                         <Button size="sm" variant="secondary" onClick={() => onEdit(ticket)}>
@@ -167,12 +171,12 @@ export function TicketDrawer({
                             </div>
                         </div>
 
-                        {/* Thread and details are both full surfaces — tabs rather than a
-                            cramped split, since the drawer is already narrower than the page. */}
-                        <div className="flex gap-1 border-b border-line-subtle px-2">
+                        {/* Wide screens show the discussion and the details side by side.
+                            Below that the drawer is too narrow for both, so they become tabs. */}
+                        <div className="flex gap-1 border-b border-line-subtle px-4 lg:hidden">
                             {([
                                 { id: "thread" as const, label: "Discussion", icon: MessageSquare },
-                                { id: "details" as const, label: "Détails & checklist", icon: SlidersHorizontal },
+                                { id: "details" as const, label: "Détails", icon: SlidersHorizontal },
                             ]).map((t) => (
                                 <button
                                     key={t.id}
@@ -188,29 +192,32 @@ export function TicketDrawer({
                                 >
                                     <t.icon className="h-3.5 w-3.5" />
                                     {t.label}
-                                    {t.id === "details" && ticket.releaseChecks?.some((c) => !c.checked) && (
-                                        <span className="h-1.5 w-1.5 rounded-full bg-primary-600" aria-hidden />
-                                    )}
                                 </button>
                             ))}
                         </div>
 
-                        <div className="min-h-0 flex-1 overflow-hidden">
-                            {tab === "thread" ? (
+                        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden border-t border-line-subtle lg:grid-cols-[minmax(0,1fr)_380px]">
+                            <div className={cn("min-h-0", tab === "thread" ? "block" : "hidden lg:block")}>
                                 <TicketThread
                                     ticket={ticket}
                                     currentUserId={currentUserId}
                                     canComment
                                     onRefresh={onRefresh}
                                 />
-                            ) : (
+                            </div>
+                            <div
+                                className={cn(
+                                    "min-h-0 lg:border-l lg:border-line-subtle",
+                                    tab === "details" ? "block" : "hidden lg:block",
+                                )}
+                            >
                                 <TicketSidePanel
                                     ticket={ticket}
                                     currentUserId={currentUserId}
                                     isManager={isManager}
                                     onRefresh={onRefresh}
                                 />
-                            )}
+                            </div>
                         </div>
                     </div>
                 )}

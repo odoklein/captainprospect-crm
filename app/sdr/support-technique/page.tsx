@@ -38,6 +38,33 @@ const VALIDATION_LABELS: Record<TicketValidation, { label: string; className: st
 
 const CARD = "rounded-card border border-transparent bg-surface shadow-edge";
 
+const STEPS = ["Envoyée", "Acceptée", "En cours", "Terminée"] as const;
+
+/** How far a request has gone: 1 sent, 2 accepted, 3 being worked on, 4 done. */
+function stepOf(req: { validation: TicketValidation; status: TicketStatus }): number {
+    if (req.status === "COMPLETED") return 4;
+    if (req.validation === "PENDING" || req.validation === "REJECTED") return 1;
+    return req.status === "NEW" || req.status === "TODO" ? 2 : 3;
+}
+
+/** The four steps of a request, so the requester sees where it stands without asking. */
+function RequestSteps({ req, className }: { req: { validation: TicketValidation; status: TicketStatus }; className?: string }) {
+    const reached = stepOf(req);
+    return (
+        <ol className={cn("grid grid-cols-4 gap-2", className)} aria-label={`Avancement : ${STEPS[reached - 1]}`}>
+            {STEPS.map((label, index) => {
+                const done = index < reached;
+                return (
+                    <li key={label} aria-current={index === reached - 1 ? "step" : undefined}>
+                        <span className={cn("block h-1.5 rounded-full", done ? "bg-primary" : "bg-surface-3")} />
+                        <span className={cn("mt-1.5 block text-[12px]", done ? "font-medium text-ink" : "text-ink-4")}>{label}</span>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
 function formatDay(iso: string): string {
     return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
 }
@@ -154,7 +181,7 @@ function SupportTechniqueView() {
                     `${failed} capture${failed > 1 ? "s n'ont" : " n'a"} pas pu être jointe${failed > 1 ? "s" : ""}. Envoyez-${failed > 1 ? "les" : "la"} à votre manager depuis Équipe en citant ${formatTicketRef(result.data.number)}.`,
                 );
             } else {
-                toast.success("Demande envoyée", "Un manager va la valider. Vous serez prévenu de sa décision.");
+                toast.success("Demande envoyée", "Vous serez prévenu dès qu'elle est acceptée, puis terminée.");
             }
 
             setTitle("");
@@ -178,13 +205,13 @@ function SupportTechniqueView() {
     const open = requests.find((r) => r.id === openId) ?? null;
 
     return (
-        <div className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
+        <div className="mx-auto w-full max-w-4xl space-y-6 p-5 sm:p-8">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                    <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.02em] text-ink">Support technique</h1>
-                    <p className="mt-0.5 text-[13px] text-ink-3">
-                        Signalez un bug ou demandez une amélioration. Un manager valide la demande avant
-                        qu&apos;elle parte en développement.
+                    <h1 className="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-ink">Support technique</h1>
+                    <p className="mt-1 max-w-[60ch] text-[14px] text-ink-3">
+                        Signalez un bug ou demandez une amélioration. Vous suivez ici chaque demande, de
+                        l&apos;envoi à la clôture.
                     </p>
                 </div>
                 <Button onClick={() => setIsFormOpen(true)} className="active:scale-[0.96]">
@@ -196,7 +223,7 @@ function SupportTechniqueView() {
                 isOpen={isFormOpen}
                 onClose={closeForm}
                 title="Nouvelle demande"
-                description="Un manager la valide avant qu'elle parte en développement"
+                description="Elle est validée, puis traitée. Vous êtes prévenu à chaque étape."
                 size="md"
                 // A typed description is easy to lose to a stray click outside.
                 closeOnOverlay={false}
@@ -251,6 +278,7 @@ function SupportTechniqueView() {
                             </span>
                             {open.validation === "ACCEPTED" && <TicketStatusBadge status={open.status} />}
                         </div>
+                        {open.validation !== "REJECTED" && <RequestSteps req={open} />}
                         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                             <dt className="text-ink-3">Catégorie</dt>
                             <dd className="text-ink">{TICKET_CATEGORY_LABELS[open.category]}</dd>
@@ -318,7 +346,7 @@ function SupportTechniqueView() {
                     }
                 />
             ) : (
-                <ul className="space-y-2">
+                <ul className="space-y-3">
                     {requests.map((req) => {
                         const badge = VALIDATION_LABELS[req.validation];
                         const highlighted = req.id === ticketParam;
@@ -326,7 +354,7 @@ function SupportTechniqueView() {
                             <li
                                 key={req.id}
                                 id={`request-${req.id}`}
-                                className={cn(CARD, "scroll-mt-24 p-4", highlighted && "ring-2 ring-primary-400")}
+                                className={cn(CARD, "scroll-mt-24 p-5", highlighted && "ring-2 ring-primary-400")}
                             >
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="font-mono text-[12px] text-ink-3">{formatTicketRef(req.number)}</span>
@@ -361,6 +389,7 @@ function SupportTechniqueView() {
                                         </>
                                     )}
                                 </div>
+                                {req.validation !== "REJECTED" && <RequestSteps req={req} className="mt-4 max-w-md" />}
                                 {req.validation === "REJECTED" && req.rejectionReason && (
                                     <p className="mt-2 rounded-panel bg-danger-soft px-3 py-2 text-[12px] text-danger-ink">
                                         Motif du refus : {req.rejectionReason}

@@ -1,7 +1,7 @@
-import { Prisma, type TicketScope, type TicketStatus, type UserRole } from "@prisma/client";
+import { Prisma, type TicketStatus, type TicketValidation, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ValidationError } from "@/lib/api-utils";
-import { TICKET_STATUS_TRANSITIONS, TICKET_STATUS_LABELS, USER_ROLE_LABELS } from "./constants";
+import { TICKET_STATUS_TRANSITIONS, TICKET_STATUS_LABELS } from "./constants";
 
 type Tx = Prisma.TransactionClient;
 
@@ -49,19 +49,6 @@ export function assertStatusTransition(from: TicketStatus, to: TicketStatus) {
 }
 
 /**
- * A client-facing ticket changes what the client sees, so CLIENT always belongs
- * in `affectedRoles` — otherwise the release checklist signs the ticket off on
- * the developer's word alone and nobody ever verifies the client side.
- * Enforced here rather than only in the form so a crafted POST/PATCH cannot
- * drop the role.
- */
-export function assertAffectedRolesMatchScope(scope: TicketScope, affectedRoles: UserRole[]) {
-    if (scope === "CLIENT_FACING" && !affectedRoles.includes("CLIENT")) {
-        throw new ValidationError("Un ticket client doit inclure le rôle Client dans les rôles impactés");
-    }
-}
-
-/**
  * Keeps one release-check row per affected role. Rows for roles that are no
  * longer affected are dropped; existing rows (and their sign-off) are kept.
  */
@@ -89,18 +76,72 @@ export async function syncReleaseChecks(tx: Tx, ticketId: string, affectedRoles:
 }
 
 /**
- * The guarantee behind "test every affected role before release": COMPLETED is
- * unreachable while any affected role is unsigned.
+ * Roles of the checklist nobody ticked. The checklist is a record, not a gate:
+ * closing never waits for it, but the roles left untested are written to the
+ * history so the thread says what was skipped.
  */
-export async function assertReleaseChecklistComplete(tx: Tx, ticketId: string) {
+export async function untestedRoles(tx: Tx, ticketId: string): Promise<UserRole[]> {
     const pending = await tx.ticketReleaseCheck.findMany({
         where: { ticketId, checked: false },
         select: { role: true },
+        orderBy: { role: "asc" },
     });
+    return pending.map((row) => row.role);
+}
 
-    if (pending.length) {
-        const roles = pending.map((row) => USER_ROLE_LABELS[row.role]).join(", ");
-        throw new ValidationError(`Rôles non testés : ${roles}`);
+/**
+ * History rows for one status move. Pure, so the rules are unit-tested:
+ *  - working on a pending request accepts it (nobody finishes a request that
+ *    is still "à valider");
+ *  - finishing with untested roles says which ones.
+ */
+export function statusChangeEntries(
+    ticket: { status: TicketStatus; validation: TicketValidation },
+    to: TicketStatus,
+    untested: UserRole[],
+): { entries: HistoryEntry[]; accepts: boolean } {
+    const accepts = ticket.validation === "PENDING" && to !== "NEW";
+    const entries: HistoryEntry[] = [];
+    if (accepts) entries.push({ field: "validation", fromValue: "PENDING", toValue: "ACCEPTED" });
+    entries.push({ field: "status", fromValue: ticket.status, toValue: to });
+    if (to === "COMPLETED" && untested.length) {
+        entries.push({ field: "untestedRoles", fromValue: null, toValue: untested.join(",") });
+    }
+    return { entries, accepts };
+}
+
+/**
+ * One status move, the same for the CRM and the Console: transition check,
+ * update, history, optional comment. Call inside a transaction.
+ */
+export async function changeTicketStatus(
+    tx: Tx,
+    input: {
+        ticket: { id: string; status: TicketStatus; validation: TicketValidation };
+        to: TicketStatus;
+        actorId: string;
+        comment?: string | null;
+    },
+) {
+    const { ticket, to, actorId } = input;
+    assertStatusTransition(ticket.status, to);
+
+    const untested = to === "COMPLETED" ? await untestedRoles(tx, ticket.id) : [];
+    const { entries, accepts } = statusChangeEntries(ticket, to, untested);
+
+    await tx.ticket.update({
+        where: { id: ticket.id },
+        data: {
+            status: to,
+            completedAt: to === "COMPLETED" ? new Date() : null,
+            ...(accepts ? { validation: "ACCEPTED" as const, validatedAt: new Date(), validatedById: actorId } : {}),
+        },
+    });
+    await recordHistory(tx, ticket.id, actorId, entries);
+
+    const comment = input.comment?.trim();
+    if (comment) {
+        await tx.ticketComment.create({ data: { ticketId: ticket.id, userId: actorId, content: comment } });
     }
 }
 
