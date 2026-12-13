@@ -205,9 +205,16 @@ export function readSmartResults(words: string[], answer: Record<string, unknown
     return out;
 }
 
-// ── Columns of a meetings file ─────────────────────────────
+// ── Columns of a small file: meetings, companies not to call ──
 
-export type PickForm = "rdv-manager" | "rdv-sdr";
+export type PickForm = "rdv-manager" | "rdv-sdr" | "exclusions";
+
+/** What each kind of file is, in the words given to the model. */
+export const PICK_FILES: Record<PickForm, string> = {
+    "rdv-manager": "a file of sales meetings (rendez-vous)",
+    "rdv-sdr": "a file of sales meetings (rendez-vous)",
+    exclusions: "a list of companies that must not be called (a client's blacklist: its customers, partners, competitors)",
+};
 
 const RDV_MEANINGS = {
     dateColumn: "date (and hour) of the meeting itself; not the day it was booked, not a call date, not a creation date",
@@ -225,6 +232,9 @@ const RDV_MEANINGS = {
     meetingTypeColumn: "kind of meeting: visio, physique (in person) or téléphonique",
     meetingCategoryColumn: "category of meeting: exploratoire or besoin",
     noteColumn: "free notes or comment about the meeting",
+    companyName: "name of the company not to call (raison sociale); not a person, not the reason",
+    website: "the company's own site or domain; not a LinkedIn or social link, not an email",
+    phone: "a phone number of the company",
 } as const;
 
 export type PickKey = keyof typeof RDV_MEANINGS;
@@ -259,6 +269,7 @@ export const PICK_FIELDS: Record<PickForm, readonly { key: PickKey; means: strin
         field("meetingCategoryColumn"),
         field("noteColumn"),
     ],
+    exclusions: [field("companyName"), field("website"), field("phone")],
 };
 
 /** Field to column title, from the model's field-to-index answer. */

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireRole, successResponse, validateRequest, withErrorHandler } from "@/lib/api-utils";
+import { AuthError, requireRole, successResponse, validateRequest, withErrorHandler } from "@/lib/api-utils";
 import { AiCallError } from "@/lib/ai/json-call";
 import { smartColumns, smartPick, smartResults } from "@/lib/import/smart-ai";
 
@@ -9,7 +9,7 @@ import { smartColumns, smartPick, smartResults } from "@/lib/import/smart-ai";
 //
 //   task "columns": a prospect file (list import)        → { columns, history }
 //   task "results": the words of past calls              → { results }
-//   task "pick":    a meetings file (RDV imports)        → { fields }
+//   task "pick":    a meetings file, a blacklist file    → { fields }
 //
 // The answer is a proposal: the screen checks it against the values before
 // using it (lib/import/smart.ts). When the model cannot be reached (no key, no
@@ -37,16 +37,18 @@ const bodySchema = z.discriminatedUnion("task", [
     }),
     z.object({
         task: z.literal("pick"),
-        form: z.enum(["rdv-manager", "rdv-sdr"]),
+        form: z.enum(["rdv-manager", "rdv-sdr", "exclusions"]),
         columns: z.array(brief).min(1).max(200),
     }),
 ]);
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-    const session = await requireRole(["MANAGER", "SDR", "BUSINESS_DEVELOPER"], request);
+    const session = await requireRole(["MANAGER", "SDR", "BUSINESS_DEVELOPER", "CLIENT"], request);
     const body = await validateRequest(request, bodySchema);
-    // Prospect files are imported by managers; SDRs only import their meetings.
-    if (body.task !== "pick" || body.form === "rdv-manager") await requireRole(["MANAGER"], request);
+    // Prospect files are imported by managers; SDRs only import their meetings, clients only their blacklist.
+    const form = body.task === "pick" ? body.form : null;
+    const allowed = form === "rdv-sdr" ? ["MANAGER", "SDR", "BUSINESS_DEVELOPER"] : form === "exclusions" ? ["MANAGER", "CLIENT"] : ["MANAGER"];
+    if (!allowed.includes(session.user.role)) throw new AuthError("Accès non autorisé", 403);
     const userId = session.user.id;
 
     try {

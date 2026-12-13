@@ -113,3 +113,8 @@ test("meetings: the model's picks, under what the person chose", () => {
     assert.deepEqual(applySmartPick("rdv-manager", first, picked, new Set(["companyNameColumn"])).companyNameColumn, "Nom campagne");
     assert.deepEqual(applySmartPick("rdv-manager", first, {}, new Set()), { dateColumn: "Créé le", companyNameColumn: "Nom campagne" });
 });
+
+test("blacklist: its three fields, and nothing from another window", () => {
+    const headers = ["Compte", "Domaine", "Standard", "Motif"];
+    assert.deepEqual(readSmartPick("exclusions", headers, { companyName: 0, website: 1, phone: 2, dateColumn: 3 }), { companyName: "Compte", website: "Domaine", phone: "Standard" });
+});

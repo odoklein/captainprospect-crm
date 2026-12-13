@@ -14,7 +14,7 @@ import { callModelOptions } from "@/lib/ai/call-model";
 import { callJsonModel } from "@/lib/ai/json-call";
 import { CALL_STATUSES, OTHER_RESULTS } from "@/lib/statuses/catalog";
 import { IMPORT_FIELDS } from "./columns";
-import { PICK_FIELDS, SMART_NOT_A_CALL, type ColumnBrief, type PickForm, type SmartColumnsAnswer } from "./smart";
+import { PICK_FIELDS, PICK_FILES, SMART_NOT_A_CALL, type ColumnBrief, type PickForm, type SmartColumnsAnswer } from "./smart";
 
 const SMALL_MODEL = "gpt-4o-mini";
 
@@ -151,12 +151,12 @@ export async function smartResults(input: { words: { w: string; n: number }[]; u
     return asRecord(asRecord(parsed).results);
 }
 
-// ── Columns of a meetings file ─────────────────────────────
+// ── Columns of a small file (meetings, companies not to call) ──
 
 export async function smartPick(input: { form: PickForm; columns: ColumnBrief[]; userId?: string | null }): Promise<Record<string, unknown>> {
     const fields = PICK_FIELDS[input.form];
     const { parsed } = await callJsonModel({
-        system: `You read the columns of a file of sales meetings (rendez-vous) for a French prospecting team and say which column holds each field. Reply with one JSON object only.
+        system: `You read the columns of ${PICK_FILES[input.form]} for a French prospecting team and say which column holds each field. Reply with one JSON object only.
 
 Fields:
 ${fields.map((f) => `- ${f.key}: ${f.means}`).join("\n")}

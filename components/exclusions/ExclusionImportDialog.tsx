@@ -16,6 +16,7 @@ import {
     type ImportField,
     type ImportRowInput,
 } from "@/lib/exclusions/import";
+import { pickColumns } from "@/lib/import/smart-client";
 import { cn } from "@/lib/utils";
 
 interface ParsedFile {
@@ -88,11 +89,18 @@ export function ExclusionImportDialog({
     const [scopeId, setScopeId] = useState("");
     const [isSaving, setSaving] = useState(false);
     const [result, setResult] = useState<ImportSummary | null>(null);
+    // A small model reads the columns after the first guess; fields set by hand are left alone.
+    const [smart, setSmart] = useState<"idle" | "reading" | "done">("idle");
+    const smartRun = useRef(0);
+    const touched = useRef(new Set<string>());
 
     useEffect(() => {
         if (!isOpen) return;
         setFile(null);
         setMapping({});
+        smartRun.current++;
+        touched.current = new Set();
+        setSmart("idle");
         setReason("");
         setDuration("permanent");
         setScopeId("");
@@ -116,6 +124,19 @@ export function ExclusionImportDialog({
             }
             setFile({ fileName: picked.name, headers, records: parsed.data });
             setMapping(guessColumns(headers));
+            const run = ++smartRun.current;
+            touched.current = new Set();
+            setSmart("reading");
+            pickColumns("exclusions", headers, parsed.data.slice(0, 300)).then((picked) => {
+                if (run !== smartRun.current) return;
+                setSmart(picked ? "done" : "idle");
+                if (!picked) return;
+                setMapping((prev) => {
+                    const next = { ...prev };
+                    for (const f of ["companyName", "website", "phone"] as const) if (!touched.current.has(f) && picked[f]) next[f] = picked[f];
+                    return next;
+                });
+            });
         } catch {
             toast.error("Lecture impossible", "Ce fichier n'a pas pu être lu. Enregistrez-le en CSV et réessayez.");
         }
@@ -240,9 +261,10 @@ export function ExclusionImportDialog({
                                         </label>
                                         <select
                                             value={mapping[field] ?? NONE}
-                                            onChange={(e) =>
-                                                setMapping((prev) => ({ ...prev, [field]: e.target.value || undefined }))
-                                            }
+                                            onChange={(e) => {
+                                                touched.current.add(field);
+                                                setMapping((prev) => ({ ...prev, [field]: e.target.value || undefined }));
+                                            }}
                                             className="w-full rounded-xl border border-slate-200 p-2.5 text-sm outline-none focus:border-primary-300"
                                         >
                                             <option value={NONE}>— Ignorer —</option>
@@ -255,6 +277,10 @@ export function ExclusionImportDialog({
                                     </div>
                                 ))}
                             </div>
+                            <p className="-mt-1 min-h-4 text-xs text-slate-500" aria-live="polite">
+                                {smart === "reading" && "L'IA lit les colonnes du fichier."}
+                                {smart === "done" && "Colonnes associées par l'IA d'après les titres et les valeurs. Vérifiez avant d'importer."}
+                            </p>
 
                             <p
                                 className={cn(
