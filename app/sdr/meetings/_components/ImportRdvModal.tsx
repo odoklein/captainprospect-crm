@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Upload, FileSpreadsheet, X, ChevronRight, ChevronLeft, Check, AlertCircle, Video, MapPin } from "@/components/icons";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { applySmartPick } from "@/lib/import/smart";
+import { pickColumns } from "@/lib/import/smart-client";
 
 interface RdvImportMappings {
   dateColumn: string;
@@ -106,6 +108,10 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A small model reads the columns after the first guess; fields set by hand are left alone.
+  const [smart, setSmart] = useState<"idle" | "reading" | "done">("idle");
+  const smartRun = useRef(0);
+  const touched = useRef(new Set<string>());
 
   const fetchMissions = useCallback(async () => {
     try {
@@ -129,6 +135,9 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
       setCsvHeaders([]);
       setPreviewRows([]);
       setMappings({ dateColumn: "" });
+      smartRun.current++;
+      touched.current = new Set();
+      setSmart("idle");
       setResult(null);
       setError(null);
     }
@@ -188,6 +197,14 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
         meetingTypeColumn: headers.find((h) => /type|format/i.test(h)),
         meetingCategoryColumn: headers.find((h) => /catégorie|category/i.test(h)),
         noteColumn: headers.find((h) => /note|commentaire|comment/i.test(h)),
+      });
+      const run = ++smartRun.current;
+      touched.current = new Set();
+      setSmart("reading");
+      pickColumns("rdv-sdr", headers, rows).then((picked) => {
+        if (run !== smartRun.current) return;
+        setSmart(picked ? "done" : "idle");
+        if (picked) setMappings((prev) => applySmartPick("rdv-sdr", prev, picked, touched.current));
       });
     };
     reader.readAsText(f, "UTF-8");
@@ -402,6 +419,10 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
                     Associez les colonnes du fichier aux champs RDV. Au moins une colonne permettant 
                     d'identifier le contact (Email ou Société) est requise.
                   </p>
+                  <p className="mt-1 text-xs text-primary-800/80" aria-live="polite">
+                    {smart === "reading" && "L'IA lit les colonnes du fichier."}
+                    {smart === "done" && "Colonnes associées par l'IA d'après les titres et les valeurs. Vérifiez avant de continuer."}
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[400px] overflow-y-auto pr-2">
@@ -414,7 +435,10 @@ export function SdrImportRdvModal({ isOpen, onClose, onSuccess }: SdrImportRdvMo
                       <select
                         className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm focus:border-primary-300 focus:ring-2 focus:ring-primary-100 outline-none"
                         value={mappings[key] ?? ""}
-                        onChange={(e) => setMappings((m) => ({ ...m, [key]: e.target.value || undefined }))}
+                        onChange={(e) => {
+                          touched.current.add(key);
+                          setMappings((m) => ({ ...m, [key]: e.target.value || undefined }));
+                        }}
                       >
                         <option value="">— Non mappé —</option>
                         {csvHeaders.map((h) => (

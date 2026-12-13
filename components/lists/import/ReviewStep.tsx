@@ -2,13 +2,15 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Download } from "@/components/icons";
+import { AlertTriangle, ArrowRight, Download, Sparkles } from "@/components/icons";
 import { Button, Switch } from "@/components/ui";
 import { BOARD_CARD, useCountUp } from "@/components/ui/board";
 import { ViewTabs } from "@/components/workspace/Workspace";
-import { detectColumns, detectHistory, headerKey } from "@/lib/import/columns";
+import { detectColumns, detectHistory, guessResult, headerKey } from "@/lib/import/columns";
 import { companiesKept, planImport, reachOf, type DuplicateChoice, type ImportPlan, type KnownCompanies } from "@/lib/import/plan";
 import type { ColumnMapping } from "@/lib/import/rows";
+import { BRIEF_MAX_COLUMNS, RESULT_WORDS_MAX, briefColumns, countChanges, mergeSmartColumns, readSmartHistory, readSmartResults, type SmartColumnsAnswer } from "@/lib/import/smart";
+import { STATUS_FILTER_OPTIONS } from "@/lib/statuses/catalog";
 import type { ImportTable } from "@/lib/import/table";
 import { cn } from "@/lib/utils";
 import { api, findKnown, type Destination, type ListOption, type MissionOption } from "./api";
@@ -16,7 +18,7 @@ import { ColumnList } from "./ColumnList";
 import { DestinationSection } from "./DestinationSection";
 import { DuplicatesSection } from "./DuplicatesSection";
 import { HistoryDrawer } from "./HistoryDrawer";
-import { NO_HISTORY, NOT_IMPORTED, summarizeHistory, type HistorySettings } from "./history";
+import { NO_HISTORY, NOT_IMPORTED, summarizeHistory, withSuggestions, type HistorySettings } from "./history";
 import { Choice, PanelSection, TEXT_ACTION } from "./parts";
 import { ProspectPreview } from "./ProspectPreview";
 import { downloadCsv, num, plural, suggestListName, type ImportSource } from "./source";
@@ -26,6 +28,10 @@ type View = "prospects" | "columns" | "rejected";
 const SAMPLE = 200;
 const PHONES = ["contact.phone", "contact.additionalPhones", "company.phone", "company.additionalPhones"];
 const NO_PLAN: ImportPlan = { companies: [], rejected: [], mergedLines: 0, repairedPhones: 0 };
+const RESULT_CODES: ReadonlySet<string> = new Set(STATUS_FILTER_OPTIONS.map((o) => o.value));
+
+/** What the small model answers; `ai` is false when it could not be reached. */
+type SmartReading = { ai: boolean } & Partial<SmartColumnsAnswer>;
 
 interface Remembered {
     listName: string;
@@ -93,7 +99,29 @@ export function ReviewStep({
         const same = next.every((m, i) => m.targetField === automatic[i].targetField);
         return same || !next.some((m) => m.targetField === "company.name") ? null : next;
     }, [memory.data, automatic]);
-    const mappings = edited ?? (remembered && !ignoreMemory ? remembered : automatic);
+    const fromMemory = Boolean(remembered) && !ignoreMemory;
+
+    // A small model reads the file a second time. The rules answer at once and stay if it says nothing.
+    const brief = useMemo(() => briefColumns(table.headers, table.rows), [table]);
+    const [ignoreAi, setIgnoreAi] = useState(false);
+    const reading = useQuery({
+        queryKey: ["import-smart", brief],
+        queryFn: () =>
+            api<SmartReading>("/api/import/smart-map", {
+                json: { task: "columns", columns: brief, rows: table.rows.length, rules: automatic.slice(0, BRIEF_MAX_COLUMNS).map((m) => m.targetField) },
+            }),
+        enabled: memory.isFetched && !fromMemory,
+        staleTime: Infinity,
+        retry: false,
+    });
+    const smart = useMemo(() => {
+        const answer = reading.data;
+        if (!answer?.ai || !answer.columns) return null;
+        const next = mergeSmartColumns(table.headers, table.rows, automatic, { columns: answer.columns, history: answer.history });
+        return { answer: { columns: answer.columns, history: answer.history }, mappings: next, changes: countChanges(automatic, next) };
+    }, [reading.data, table, automatic]);
+    const aiOn = Boolean(smart) && !ignoreAi && !fromMemory;
+    const mappings = edited ?? (fromMemory && remembered ? remembered : aiOn && smart ? smart.mappings : automatic);
 
     // Changing a column must stay instant on a 20 000-line file: the count follows.
     const current = useMemo(() => ({ table, mappings }), [table, mappings]);
@@ -172,11 +200,33 @@ export function ReviewStep({
     const reach = useMemo(() => reachOf(kept), [kept]);
 
     // ── Past calls ───────────────────────────────
-    const detected = useMemo(() => detectHistory(table.headers, table.rows.slice(0, SAMPLE), mappings), [table, mappings]);
+    const detected = useMemo(
+        () =>
+            detectHistory(table.headers, table.rows.slice(0, SAMPLE), mappings) ??
+            (aiOn && smart ? readSmartHistory(table.headers, table.rows, mappings, smart.answer) : null),
+        [table, mappings, aiOn, smart],
+    );
     const [history, setHistory] = useState<HistorySettings | null>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
     const past = useMemo<HistorySettings>(() => history ?? { ...NO_HISTORY, columns: detected ?? {} }, [history, detected]);
-    const summary = useMemo(() => summarizeHistory(table, past), [table, past]);
+    const counted = useMemo(() => summarizeHistory(table, past), [table, past]);
+    // The words the rules cannot read go to the small model; the manager's own choices always win.
+    const unread = useMemo(
+        () => counted.statuses.filter((s) => !guessResult(s.value)).slice(0, RESULT_WORDS_MAX).map((s) => ({ w: s.value, n: s.count })),
+        [counted.statuses],
+    );
+    const meanings = useQuery({
+        queryKey: ["import-smart-results", unread],
+        queryFn: async () => {
+            const answer = await api<{ ai: boolean; results?: Record<string, unknown> }>("/api/import/smart-map", { json: { task: "results", words: unread } });
+            return answer.ai ? readSmartResults(unread.map((u) => u.w), answer.results, RESULT_CODES) : null;
+        },
+        enabled: (past.enabled || historyOpen) && unread.length > 0,
+        staleTime: Infinity,
+        retry: false,
+    });
+    const summary = useMemo(() => (meanings.data ? withSuggestions(counted, meanings.data) : counted), [counted, meanings.data]);
+    const readByAi = summary.statuses.filter((s) => s.suggested).length;
     const pastCalls = summary.statuses.reduce((n, s) => n + s.count, 0);
     const missionSdrs = mission?.sdrAssignments.map((a) => a.sdr) ?? [];
     const sdrId = past.sdrId || (missionSdrs.length === 1 ? missionSdrs[0].id : "");
@@ -252,6 +302,7 @@ export function ReviewStep({
         setSheet(i);
         setEdited(null);
         setIgnoreMemory(false);
+        setIgnoreAi(false);
         setHistory(null);
         setView(firstView(source.sheets[i].table));
     };
@@ -261,6 +312,7 @@ export function ReviewStep({
         table.headerless && "Aucune ligne de titres trouvée, les colonnes portent un numéro",
         plan.repairedPhones > 0 && `${plural(plan.repairedPhones, "numéro remis", "numéros remis")} en forme`,
         plan.mergedLines > 0 && plural(plan.mergedLines, "ligne en double réunie", "lignes en double réunies"),
+        !edited && aiOn && smart && smart.changes > 0 && `${plural(smart.changes, "colonne ajustée", "colonnes ajustées")} par l'IA`,
     ].filter((n): n is string => Boolean(n));
 
     return (
@@ -358,6 +410,30 @@ export function ReviewStep({
                                             </button>
                                         </p>
                                     )}
+                                    {!edited && !fromMemory && (smart || reading.isFetching) && (
+                                        <div className="mx-4 mb-4 rounded-panel bg-surface-2 px-3 py-2.5 sm:mx-5" aria-live="polite">
+                                            <Switch
+                                                size="sm"
+                                                checked={!ignoreAi}
+                                                onChange={(on) => setIgnoreAi(!on)}
+                                                label={
+                                                    <span className="inline-flex items-center gap-1.5 text-[13px]">
+                                                        <Sparkles className="size-3.5 text-ink-3" aria-hidden />
+                                                        Relecture par l&apos;IA
+                                                    </span>
+                                                }
+                                                description={
+                                                    !smart
+                                                        ? "Lecture du fichier en cours."
+                                                        : ignoreAi
+                                                          ? "Coupée : les colonnes suivent la détection simple."
+                                                          : smart.changes > 0
+                                                            ? `${plural(smart.changes, "colonne ajustée", "colonnes ajustées")} d'après les titres et les valeurs. Vérifiez avant d'importer.`
+                                                            : "Rien à changer : la détection était bonne."
+                                                }
+                                            />
+                                        </div>
+                                    )}
                                     {edited && (
                                         <p className="mb-3 px-4 text-right sm:px-5">
                                             <button type="button" onClick={() => setEdited(null)} className={TEXT_ACTION}>
@@ -436,7 +512,11 @@ export function ReviewStep({
                                         onChange={(enabled) => setHistory({ ...past, enabled })}
                                         label={<span className="text-[13px]">Les reprendre dans l&apos;historique</span>}
                                         description={
-                                            pastCalls === 0 ? undefined : past.enabled ? `${plural(summary.calls, "appel")} à reprendre.` : `Ce fichier en contient ${num(pastCalls)}.`
+                                            pastCalls === 0
+                                                ? undefined
+                                                : past.enabled
+                                                  ? `${plural(summary.calls, "appel")} à reprendre.${readByAi > 0 ? ` ${plural(readByAi, "résultat lu", "résultats lus")} par l'IA, à vérifier.` : ""}`
+                                                  : `Ce fichier en contient ${num(pastCalls)}.`
                                         }
                                     />
                                     {past.enabled && (

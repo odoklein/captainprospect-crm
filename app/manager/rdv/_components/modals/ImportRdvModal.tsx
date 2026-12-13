@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { applySmartPick } from "@/lib/import/smart";
+import { pickColumns } from "@/lib/import/smart-client";
 
 interface RdvImportMappings {
   dateColumn: string;
@@ -74,6 +76,10 @@ export function ImportRdvModal({ isOpen, onClose, onSuccess }: ImportRdvModalPro
   const [mappings, setMappings] = useState<RdvImportMappings>({ dateColumn: "" });
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [uploading, setUploading] = useState(false);
+  // A small model reads the columns after the first guess; fields set by hand are left alone.
+  const [smart, setSmart] = useState<"idle" | "reading" | "done">("idle");
+  const smartRun = useRef(0);
+  const touched = useRef(new Set<string>());
   const [missingEntityHandling, setMissingEntityHandling] = useState<MissingEntityHandling>("skip");
   const [showCampaignQuickCreate, setShowCampaignQuickCreate] = useState(false);
   const [campaignName, setCampaignName] = useState("");
@@ -107,6 +113,9 @@ export function ImportRdvModal({ isOpen, onClose, onSuccess }: ImportRdvModalPro
       setCsvHeaders([]);
       setPreviewRows([]);
       setMappings({ dateColumn: "" });
+      smartRun.current++;
+      touched.current = new Set();
+      setSmart("idle");
       setMissingEntityHandling("skip");
       setShowCampaignQuickCreate(false);
       setCampaignName("");
@@ -156,6 +165,14 @@ export function ImportRdvModal({ isOpen, onClose, onSuccess }: ImportRdvModalPro
         contactEmailColumn: prev.contactEmailColumn || headers.find((h) => /email|mail/i.test(h)) || "",
         companyNameColumn: prev.companyNameColumn || headers.find((h) => /société|company|entreprise|nom/i.test(h)) || "",
       }));
+      const run = ++smartRun.current;
+      touched.current = new Set();
+      setSmart("reading");
+      pickColumns("rdv-manager", headers, rows).then((picked) => {
+        if (run !== smartRun.current) return;
+        setSmart(picked ? "done" : "idle");
+        if (picked) setMappings((prev) => applySmartPick("rdv-manager", prev, picked, touched.current));
+      });
     };
     reader.readAsText(f, "UTF-8");
   };
@@ -311,6 +328,10 @@ export function ImportRdvModal({ isOpen, onClose, onSuccess }: ImportRdvModalPro
                 <p style={{ fontSize: 13, color: "var(--ink2)" }}>
                   Associez les colonnes du CSV aux champs RDV.
                 </p>
+                <p style={{ fontSize: 12, color: "var(--ink3)", marginTop: -8, minHeight: 16 }} aria-live="polite">
+                  {smart === "reading" && "L'IA lit les colonnes du fichier."}
+                  {smart === "done" && "Colonnes associées par l'IA d'après les titres et les valeurs. Vérifiez avant d'importer."}
+                </p>
                 {[
                   { key: "dateColumn" as const, label: "Date du RDV *" },
                   { key: "contactEmailColumn" as const, label: "Email du contact" },
@@ -328,7 +349,10 @@ export function ImportRdvModal({ isOpen, onClose, onSuccess }: ImportRdvModalPro
                       className="rdv-input"
                       style={{ width: "100%" }}
                       value={mappings[key] ?? ""}
-                      onChange={(e) => setMappings((m) => ({ ...m, [key]: e.target.value || undefined }))}
+                      onChange={(e) => {
+                        touched.current.add(key);
+                        setMappings((m) => ({ ...m, [key]: e.target.value || undefined }));
+                      }}
                     >
                       <option value="">—</option>
                       {csvHeaders.map((h) => (

@@ -1,7 +1,7 @@
 "use client";
 
 import { STATUS_FILTER_OPTIONS } from "@/lib/statuses/catalog";
-import { Plus, Trash2 } from "@/components/icons";
+import { Plus, Sparkles, Trash2 } from "@/components/icons";
 import { Button, Drawer, IconButton, SegmentedControl } from "@/components/ui";
 import { CHANNEL_LABELS } from "@/lib/types";
 import type { ActionColumns } from "@/lib/import/rows";
@@ -120,11 +120,20 @@ export function HistoryDrawer({
                 {summary.statuses.length > 0 && (
                     <section>
                         <h3 className="text-[13px] font-semibold text-ink">Ce que veulent dire les résultats</h3>
+                        {summary.statuses.some((s) => s.suggested) && (
+                            <p className="mt-1 text-[12px] leading-relaxed text-ink-3">Les résultats marqués IA sont une proposition : corrigez ceux qui ne conviennent pas.</p>
+                        )}
                         <ul className="mt-2 divide-y divide-line-subtle">
                             {summary.statuses.map((s) => (
                                 <li key={s.value} className="grid gap-x-4 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_240px] sm:items-center">
                                     <p className="min-w-0 text-[13px]">
                                         <span className="break-words font-medium text-ink">{s.value}</span> <span className="tabular-nums text-ink-3">{num(s.count)}</span>
+                                        {s.suggested && (
+                                            <span className="ml-2 inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 align-middle text-[11px] font-medium text-ink-2">
+                                                <Sparkles className="size-3" aria-hidden />
+                                                IA<span className="sr-only"> : résultat proposé par l&apos;IA</span>
+                                            </span>
+                                        )}
                                     </p>
                                     <Choice
                                         label={`Résultat CRM pour ${s.value}`}

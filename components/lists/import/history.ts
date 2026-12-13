@@ -24,7 +24,7 @@ const fold = (v: string) => v.trim().toLowerCase();
 
 export interface HistorySummary {
     /** Distinct statuses of the file, most frequent first. */
-    statuses: { value: string; count: number; result: string }[];
+    statuses: { value: string; count: number; result: string; /** Read by the small model, not chosen by the manager. */ suggested?: boolean }[];
     channels: { value: string; count: number; channel: "CALL" | "EMAIL" | "LINKEDIN" }[];
     /** Calls that will be written. */
     calls: number;
@@ -56,6 +56,20 @@ export function summarizeHistory(table: ImportTable, h: HistorySettings): Histor
             .map((c) => ({ ...c, channel: (h.channels[fold(c.value)] as "CALL" | undefined) ?? guessChannel(c.value) })),
         calls: list.filter((s) => s.result && s.result !== NOT_IMPORTED).reduce((n, s) => n + s.count, 0),
         undecided: list.filter((s) => !s.result).length,
+    };
+}
+
+/** Fills the words nobody could read with what the small model understood (folded word to result). */
+export function withSuggestions(summary: HistorySummary, suggested: Record<string, string>): HistorySummary {
+    const statuses = summary.statuses.map((s) => {
+        const result = s.result ? "" : canonicalStatus(suggested[fold(s.value)] ?? "");
+        return result ? { ...s, result, suggested: true } : s;
+    });
+    return {
+        ...summary,
+        statuses,
+        calls: statuses.filter((s) => s.result && s.result !== NOT_IMPORTED).reduce((n, s) => n + s.count, 0),
+        undecided: statuses.filter((s) => !s.result).length,
     };
 }
 
