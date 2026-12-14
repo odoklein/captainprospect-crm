@@ -18,7 +18,12 @@ import {
   RefreshCw,
 } from "@/components/icons";
 import { EmailBlock } from "@/lib/broadcast/types";
-import { broadcastVariablesRegistry } from "@/lib/broadcast/types";
+import {
+  broadcastVariablesRegistry,
+  BROADCAST_TRIGGER_EVENTS,
+  type BroadcastAudience,
+  type BroadcastTriggerEvent,
+} from "@/lib/broadcast/types";
 import { VisualEmailEditor } from "@/components/broadcast/VisualEmailEditor";
 import { LivePreviewModal } from "@/components/broadcast/LivePreviewModal";
 import { SendTestEmailModal } from "@/components/broadcast/SendTestEmailModal";
@@ -35,7 +40,7 @@ export default function NewBroadcastWizardPage() {
   const [key, setKey] = useState("");
   const [category, setCategory] = useState("ANNOUNCEMENT");
   const [triggerType, setTriggerType] = useState<"EVENT" | "MANUAL">("EVENT");
-  const [triggerEvent, setTriggerEvent] = useState("new_client_welcome");
+  const [triggerEvent, setTriggerEvent] = useState<BroadcastTriggerEvent>("rdv_absent");
 
   // ── Step 2: Actions & Channels ────────────────────────────────────────────
   const [actionEmail, setActionEmail] = useState(true);
@@ -43,9 +48,7 @@ export default function NewBroadcastWizardPage() {
   const [actionTeamAlert, setActionTeamAlert] = useState(false);
 
   // ── Step 3: Audience ──────────────────────────────────────────────────────
-  const [audienceTarget, setAudienceTarget] = useState<
-    "ALL_CLIENTS" | "ALL_COMMERCIALS" | "INTERNAL_TEAM" | "CUSTOM"
-  >("ALL_CLIENTS");
+  const [audienceTarget, setAudienceTarget] = useState<BroadcastAudience>("EVENT");
 
   // ── Step 4: Content ───────────────────────────────────────────────────────
   const [subject, setSubject] = useState("");
@@ -115,6 +118,11 @@ export default function NewBroadcastWizardPage() {
           subject: subject || name,
           blocks,
           rawHtml,
+          automation: {
+            trigger: triggerType === "EVENT" ? triggerEvent : null,
+            actions: { email: actionEmail, inApp: actionInApp, teamAlert: actionTeamAlert },
+            audience: audienceTarget,
+          },
         }),
       });
 
@@ -295,6 +303,28 @@ export default function NewBroadcastWizardPage() {
                 </label>
               </div>
             </div>
+
+            {triggerType === "EVENT" && (
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                  Événement déclencheur
+                </label>
+                <select
+                  value={triggerEvent}
+                  onChange={(e) => setTriggerEvent(e.target.value as BroadcastTriggerEvent)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white"
+                >
+                  {BROADCAST_TRIGGER_EVENTS.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500 mt-1.5">
+                  {BROADCAST_TRIGGER_EVENTS.find((ev) => ev.id === triggerEvent)?.description}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end pt-4 border-t border-slate-100">
@@ -343,9 +373,10 @@ export default function NewBroadcastWizardPage() {
               </div>
             </label>
 
-            <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+            <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 opacity-60 cursor-not-allowed">
               <input
                 type="checkbox"
+                disabled
                 checked={actionInApp}
                 onChange={(e) => setActionInApp(e.target.checked)}
                 className="w-4 h-4 rounded text-primary-600 accent-primary-600 mt-1"
@@ -356,6 +387,9 @@ export default function NewBroadcastWizardPage() {
                   <span className="text-sm font-bold text-slate-900">
                     Afficher une notification In-App
                   </span>
+                  <span className="text-[10px] font-semibold uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                    Bientôt
+                  </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Fait apparaître un bandeau ou une pastille de notification sur le portail du destinataire.
@@ -363,9 +397,10 @@ export default function NewBroadcastWizardPage() {
               </div>
             </label>
 
-            <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+            <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 opacity-60 cursor-not-allowed">
               <input
                 type="checkbox"
+                disabled
                 checked={actionTeamAlert}
                 onChange={(e) => setActionTeamAlert(e.target.checked)}
                 className="w-4 h-4 rounded text-primary-600 accent-primary-600 mt-1"
@@ -375,6 +410,9 @@ export default function NewBroadcastWizardPage() {
                   <Users className="w-4 h-4 text-blue-600" />
                   <span className="text-sm font-bold text-slate-900">
                     Notifier l&apos;équipe interne (Comms)
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                    Bientôt
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -394,7 +432,7 @@ export default function NewBroadcastWizardPage() {
             </button>
             <button
               type="button"
-              disabled={!actionEmail && !actionInApp && !actionTeamAlert}
+              disabled={!actionEmail}
               onClick={() => setStep(3)}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-semibold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50 transition-colors"
             >
@@ -417,22 +455,22 @@ export default function NewBroadcastWizardPage() {
               {
                 id: "ALL_CLIENTS",
                 label: "Tous les clients",
-                desc: "Les comptes clients avec accès portail",
+                desc: "Tous les comptes portail du client concerné par le RDV",
               },
               {
                 id: "ALL_COMMERCIALS",
                 label: "Tous les commerciaux",
-                desc: "Tous les interlocuteurs commerciaux de terrain",
+                desc: "Tous les commerciaux du client concerné par le RDV",
               },
               {
                 id: "INTERNAL_TEAM",
                 label: "Équipe interne",
-                desc: "Managers, SDR, Bookers et développeurs",
+                desc: "Les managers actifs",
               },
               {
-                id: "CUSTOM",
+                id: "EVENT",
                 label: "Déterminé par l'événement",
-                desc: "Le contact lié au déclencheur (ex: le client concerné par le RDV)",
+                desc: "Le client et le commercial du RDV. Remplace l'email d'absence habituel.",
               },
             ].map((aud) => (
               <label
@@ -447,7 +485,7 @@ export default function NewBroadcastWizardPage() {
                   type="radio"
                   name="aud_target"
                   checked={audienceTarget === aud.id}
-                  onChange={() => setAudienceTarget(aud.id as any)}
+                  onChange={() => setAudienceTarget(aud.id as BroadcastAudience)}
                   className="accent-primary-600 mb-2"
                 />
                 <span className="text-sm font-bold text-slate-900 block">{aud.label}</span>
@@ -517,7 +555,11 @@ export default function NewBroadcastWizardPage() {
               onBlocksChange={setBlocks}
               rawHtml={rawHtml}
               onRawHtmlChange={setRawHtml}
-              variables={BROADCAST_VARIABLES_REGISTRY.general}
+              variables={
+                triggerType === "EVENT" && triggerEvent === "rdv_absent"
+                  ? BROADCAST_VARIABLES_REGISTRY.rdv_notification
+                  : BROADCAST_VARIABLES_REGISTRY.general
+              }
             />
 
             <div className="flex items-center justify-between pt-6 border-t border-slate-100">

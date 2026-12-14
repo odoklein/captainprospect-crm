@@ -15,6 +15,14 @@ const createBroadcastSchema = z.object({
   blocks: z.array(z.any()).optional(),
   rawHtml: z.string().optional(),
   accentColor: z.string().optional(),
+  automation: z
+    .object({
+      trigger: z.enum(["rdv_absent"]).nullable(),
+      actions: z.object({ email: z.boolean(), inApp: z.boolean(), teamAlert: z.boolean() }),
+      audience: z.enum(["EVENT", "ALL_CLIENTS", "ALL_COMMERCIALS", "INTERNAL_TEAM"]),
+    })
+    .nullable()
+    .optional(),
 });
 
 // GET /api/manager/broadcasts
@@ -38,7 +46,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return errorResponse(parsed.error.issues[0]?.message || "Données invalides", 400);
   }
 
-  const { key, name, subject, blocks, rawHtml, accentColor } = parsed.data;
+  const { key, name, subject, blocks, rawHtml, accentColor, automation } = parsed.data;
 
   // Key must be unique or custom-prefixed
   const normalizedKey = key.startsWith("custom_") ? key : `custom_${key}`;
@@ -49,6 +57,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     blocks,
     rawHtml,
     accentColor,
+    automation: automation ?? null,
   });
 
   return successResponse(record, 201);

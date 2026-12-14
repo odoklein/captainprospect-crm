@@ -4,7 +4,7 @@
 // Preserves lossless block metadata via HTML comments
 // ============================================
 
-import { EmailBlock, KeyValueItem } from "./types";
+import { EmailBlock, KeyValueItem, type BroadcastAutomation } from "./types";
 import { brand as defaultBrand, brandUrl, type Brand } from "@/lib/brand";
 
 const METADATA_PREFIX = "<!-- __BROADCAST_METADATA_START__";
@@ -42,7 +42,9 @@ export function compileBlocksToHtml(
   blocks: EmailBlock[],
   accentColorArg?: string,
   /** Instance brand (getBrand()); defaults to brand/brand.config.ts. */
-  brand: Brand = defaultBrand
+  brand: Brand = defaultBrand,
+  /** Trigger, actions and audience chosen in the wizard, kept in the same hidden metadata. */
+  automation?: BroadcastAutomation | null
 ): string {
   const accentColor = accentColorArg || brand.palette.primarySeed;
   const renderedBlocksHtml = blocks
@@ -53,6 +55,7 @@ export function compileBlocksToHtml(
     version: 1,
     accentColor,
     blocks,
+    ...(automation ? { automation } : {}),
   });
 
   const metadataComment = `${METADATA_PREFIX}${Buffer.from(metadataJson, "utf8").toString("base64")}${METADATA_SUFFIX}`;
@@ -288,6 +291,34 @@ export function extractBlocksFromHtml(
     ],
     isVisualCompiled: false,
   };
+}
+
+/**
+ * Reads the trigger, actions and audience saved by the wizard. Null when the
+ * broadcast has none (system broadcasts, or custom ones made before automation).
+ */
+export function extractAutomationFromHtml(html: string): BroadcastAutomation | null {
+  if (!html) return null;
+  const startIdx = html.indexOf(METADATA_PREFIX);
+  const endIdx = html.indexOf(METADATA_SUFFIX);
+  if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) return null;
+  try {
+    const base64Data = html.slice(startIdx + METADATA_PREFIX.length, endIdx).trim();
+    const parsed = JSON.parse(Buffer.from(base64Data, "base64").toString("utf8"));
+    const a = parsed?.automation;
+    if (!a || typeof a !== "object") return null;
+    return {
+      trigger: a.trigger ?? null,
+      actions: {
+        email: Boolean(a.actions?.email),
+        inApp: Boolean(a.actions?.inApp),
+        teamAlert: Boolean(a.actions?.teamAlert),
+      },
+      audience: a.audience ?? "EVENT",
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**

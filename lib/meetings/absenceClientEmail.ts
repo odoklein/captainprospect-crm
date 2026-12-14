@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { sendRdvAbsentEmailNotification } from "@/lib/notifications";
 import { canEmailClientAboutMeeting } from "@/lib/meetings/clientEmailGate";
+import { fireRdvBroadcasts } from "@/lib/broadcast/fire";
 
 /**
  * TC-0137. Tells the client (and the commercial the RDV was booked for) that the
@@ -32,7 +33,7 @@ export async function emailClientOfAbsence(actionId: string): Promise<void> {
         if (!clientId) return;
         if (!canEmailClientAboutMeeting(action.confirmationStatus)) return;
 
-        await sendRdvAbsentEmailNotification(clientId, {
+        const data = {
             contactFirstName: action.contact?.firstName ?? null,
             contactLastName: action.contact?.lastName ?? null,
             companyName: action.contact?.company?.name ?? action.company?.name ?? null,
@@ -41,7 +42,14 @@ export async function emailClientOfAbsence(actionId: string): Promise<void> {
             meetingChannel: action.channel === "CALL" || action.channel === "EMAIL" || action.channel === "LINKEDIN" ? action.channel : "CALL",
             meetingType: (action.meetingType as "VISIO" | "PHYSIQUE" | "TELEPHONIQUE" | null) ?? null,
             interlocuteurId: action.interlocuteurId ?? undefined,
-        });
+        };
+
+        // Custom broadcasts set to « RDV marqué absent » in the Hub. One aimed at
+        // the RDV's own people replaces the built-in mail below.
+        const { replacesBuiltIn } = await fireRdvBroadcasts("rdv_absent", { ...data, clientId });
+        if (replacesBuiltIn) return;
+
+        await sendRdvAbsentEmailNotification(clientId, data);
     } catch (err) {
         console.warn(`[absenceClientEmail] client not mailed for ${actionId}:`, err);
     }

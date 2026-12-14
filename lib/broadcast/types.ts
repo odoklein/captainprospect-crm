@@ -9,6 +9,32 @@ export type BroadcastCategory = "RDV" | "SECURITY" | "ANNOUNCEMENT" | "ACCOUNT" 
 
 export type BroadcastChannel = "EMAIL" | "IN_APP_BANNER" | "COMMS_CHANNEL";
 
+/** Events a custom broadcast can fire on. Only RDV absence for now. */
+export type BroadcastTriggerEvent = "rdv_absent";
+
+export const BROADCAST_TRIGGER_EVENTS: { id: BroadcastTriggerEvent; label: string; description: string }[] = [
+  {
+    id: "rdv_absent",
+    label: "RDV marqué absent",
+    description: "Quand un RDV confirmé est déclaré absent (par le client, le commercial ou un manager)",
+  },
+];
+
+/**
+ * Who gets the broadcast when it fires on an RDV event.
+ * EVENT: the client's portal users and the commercial the RDV was booked for.
+ * ALL_CLIENTS: every portal user of the RDV's client. ALL_COMMERCIALS: every
+ * commercial of that client. INTERNAL_TEAM: active managers.
+ */
+export type BroadcastAudience = "EVENT" | "ALL_CLIENTS" | "ALL_COMMERCIALS" | "INTERNAL_TEAM";
+
+export interface BroadcastAutomation {
+  /** Null: sent by hand only. */
+  trigger: BroadcastTriggerEvent | null;
+  actions: { email: boolean; inApp: boolean; teamAlert: boolean };
+  audience: BroadcastAudience;
+}
+
 export type EmailBlockType =
   | "header"
   | "heading"
