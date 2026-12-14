@@ -403,10 +403,23 @@ export async function summarizeCall(callId: string): Promise<SummaryState> {
     const allowed = new Set(config.statuses.map((x) => x.code));
     const statusList = config.statuses.map((x) => `${x.code} : ${x.label}`).join("\n");
 
+    // The real names, so the model spells them right where speech recognition did not (« Sujali » for Suzali).
+    const [campaign, company] = await Promise.all([
+        call.campaignId
+            ? prisma.campaign.findUnique({ where: { id: call.campaignId }, select: { mission: { select: { name: true, client: { select: { name: true } } } } } }).catch(() => null)
+            : null,
+        call.companyId ? prisma.company.findUnique({ where: { id: call.companyId }, select: { name: true } }).catch(() => null) : null,
+    ]);
+    const names = [
+        `SDR : ${call.sdr.name}`,
+        campaign?.mission.client.name ? `Le SDR appelle pour : ${campaign.mission.client.name}` : null,
+        company?.name ? `Société du prospect : ${company.name}` : null,
+    ].filter(Boolean).join("\n");
+
     try {
         const { parsed } = await callJsonModel({
             system: SYSTEM,
-            user: `DATE DE L'APPEL : ${parisStamp(call.startedAt)}\n\nSTATUTS (code : libellé)\n${statusList || "(aucun)"}\n\nTranscription de l'appel${mixed ? " (issue de l'enregistrement : les deux voix sont mélangées, sans indication de qui parle)" : ""} :\n\n${text.slice(0, 24_000)}`,
+            user: `DATE DE L'APPEL : ${parisStamp(call.startedAt)}\n\nNOMS (orthographe exacte, à utiliser si la transcription les déforme)\n${names}\n\nSTATUTS (code : libellé)\n${statusList || "(aucun)"}\n\nTranscription de l'appel${mixed ? " (issue de l'enregistrement : les deux voix sont mélangées, sans indication de qui parle)" : ""} :\n\n${text.slice(0, 24_000)}`,
             maxTokens: 1400,
             temperature: 0.2,
             timeoutMs: 45_000,

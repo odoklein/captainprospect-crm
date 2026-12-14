@@ -10,6 +10,7 @@ import { ArrowRight, Check, Copy, ListChecks, ShieldAlert, Sparkles } from "@/co
 import { cn } from "@/lib/utils";
 import { QUALIFICATION_LABELS, type CallAiSummary, type Qualification, type SummaryState } from "@/lib/telephony/summary-shape";
 import { StatusLabel } from "@/components/calls/StatusLabel";
+import { statusColor, statusLabel } from "@/lib/statuses/catalog";
 
 export interface TranscriptLine {
     id?: string;
@@ -315,7 +316,7 @@ export function AiSummaryView({
     }
 
     const s = state.data;
-    const suggested = s.suggestedStatus ? resolveStatus?.(s.suggestedStatus) ?? { label: s.suggestedStatus, color: null } : null;
+    const suggested = s.suggestedStatus ? resolveStatus?.(s.suggestedStatus) ?? { label: statusLabel(s.suggestedStatus), color: statusColor(s.suggestedStatus) } : null;
     return (
         <div className={cn("space-y-4", className)}>
             {suggested && s.suggestedStatus && (

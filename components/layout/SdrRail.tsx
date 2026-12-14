@@ -102,7 +102,7 @@ export const SDR_RAIL: RailGroup[] = [
         href: "/sdr/history",
         match: ["/sdr/history", "/sdr/appels", "/sdr/stats", "/sdr/opportunities"],
         pages: [
-            { href: "/sdr/history", label: "Historique", permission: "pages.action" },
+            { href: "/sdr/history", label: "Activité", hint: "Appels, emails et LinkedIn", permission: "pages.action" },
             { href: "/sdr/appels", label: "Mes appels", hint: "Écoute et résumés", permission: "pages.action" },
             { href: "/sdr/stats", label: "Mes stats", permission: "pages.action" },
             { href: "/sdr/opportunities", label: "Opportunités", permission: "pages.opportunities", roles: ["BUSINESS_DEVELOPER"] },

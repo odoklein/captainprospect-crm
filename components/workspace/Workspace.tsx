@@ -371,11 +371,10 @@ export function Metric({
 
 /** Change against the previous period of the same length. `better`: which way is good news. */
 export function Delta({ now, before, better = "up" }: { now: number; before: number | null | undefined; better?: "up" | "down" | "neutral" }) {
-    if (before == null || (before === 0 && now === 0)) return null;
-    const label = before === 0 ? "nouveau" : (() => {
-        const pct = Math.round(((now - before) / before) * 100);
-        return pct === 0 ? "=" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)} %`;
-    })();
+    // Nothing before (a Sunday, a first day): no base to compare with, so no figure.
+    if (before == null || before === 0) return null;
+    const pct = Math.round(((now - before) / before) * 100);
+    const label = pct === 0 ? "=" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)} %`;
     const up = now > before;
     const good = better === "neutral" || now === before ? null : (better === "up") === up;
     return (

@@ -430,7 +430,7 @@ function Journal({ scope, apiBase, title, subtitle, headerActions, onQualify, re
                             <Metric
                                 label={unqualified ? "À qualifier" : "Appels qualifiés"}
                                 value={<AnimatedNumber value={k.calls} format={int} />}
-                                hint={unqualified && data.total > k.calls ? `${int(data.total - k.calls)} hors CRM en plus` : prev && periodRunning ? "Comparé à la même heure" : undefined}
+                                hint={unqualified && data.total > k.calls ? `${int(data.total - k.calls)} hors CRM en plus` : prev && prev.calls > 0 && periodRunning ? "Comparé à la même heure" : undefined}
                                 delta={prev && <Delta now={k.calls} before={prev.calls} />}
                             />
                             {!unqualified && (
