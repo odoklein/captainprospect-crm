@@ -468,6 +468,11 @@ export default function NewBroadcastWizardPage() {
                 desc: "Les managers actifs",
               },
               {
+                id: "BOOKER",
+                label: "La personne qui a pris le RDV",
+                desc: "Le SDR, le manager ou toute personne qui a posé le RDV",
+              },
+              {
                 id: "EVENT",
                 label: "Déterminé par l'événement",
                 desc: "Le client et le commercial du RDV. Remplace l'email d'absence habituel.",

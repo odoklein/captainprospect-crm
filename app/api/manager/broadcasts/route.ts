@@ -19,7 +19,7 @@ const createBroadcastSchema = z.object({
     .object({
       trigger: z.enum(["rdv_absent"]).nullable(),
       actions: z.object({ email: z.boolean(), inApp: z.boolean(), teamAlert: z.boolean() }),
-      audience: z.enum(["EVENT", "ALL_CLIENTS", "ALL_COMMERCIALS", "INTERNAL_TEAM"]),
+      audience: z.enum(["EVENT", "ALL_CLIENTS", "ALL_COMMERCIALS", "INTERNAL_TEAM", "BOOKER"]),
     })
     .nullable()
     .optional(),

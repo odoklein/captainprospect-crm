@@ -23,6 +23,7 @@ export async function emailClientOfAbsence(actionId: string): Promise<void> {
                 channel: true,
                 meetingType: true,
                 interlocuteurId: true,
+                sdrId: true,
                 contact: { select: { firstName: true, lastName: true, company: { select: { name: true } } } },
                 company: { select: { name: true } },
                 campaign: { select: { mission: { select: { name: true, clientId: true } } } },
@@ -46,7 +47,11 @@ export async function emailClientOfAbsence(actionId: string): Promise<void> {
 
         // Custom broadcasts set to « RDV marqué absent » in the Hub. One aimed at
         // the RDV's own people replaces the built-in mail below.
-        const { replacesBuiltIn } = await fireRdvBroadcasts("rdv_absent", { ...data, clientId });
+        const { replacesBuiltIn } = await fireRdvBroadcasts("rdv_absent", {
+            ...data,
+            clientId,
+            bookerId: action.sdrId,
+        });
         if (replacesBuiltIn) return;
 
         await sendRdvAbsentEmailNotification(clientId, data);

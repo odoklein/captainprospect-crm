@@ -16,6 +16,8 @@ import type { BroadcastAutomation, BroadcastTriggerEvent } from "./types";
 export interface RdvBroadcastContext extends RdvNotificationData {
   clientId: string;
   interlocuteurId?: string;
+  /** User who took the RDV (Action.sdrId). */
+  bookerId?: string;
 }
 
 /** Emails kept in ClientInterlocuteur.emails (strings or { value }) plus the portal login. */
@@ -67,6 +69,12 @@ async function recipientsFor(
   audience: BroadcastAutomation["audience"],
   ctx: RdvBroadcastContext
 ): Promise<{ client: string[]; commercial: string[] }> {
+  if (audience === "BOOKER") {
+    if (!ctx.bookerId) return { client: [], commercial: [] };
+    const booker = await prisma.user.findUnique({ where: { id: ctx.bookerId }, select: { email: true } });
+    return { client: booker?.email ? [booker.email] : [], commercial: [] };
+  }
+
   if (audience === "INTERNAL_TEAM") {
     const managers = await prisma.user.findMany({
       where: { role: "MANAGER", isActive: true },
@@ -107,7 +115,8 @@ async function recipientsFor(
  * Sends every custom broadcast whose trigger is `event` and whose email action
  * is on. Returns true when one of them targets the event's own people
  * (audience EVENT), so the caller skips its built-in email and nobody gets two.
- * Client-facing audiences honour the per-client RDV email opt-out. Never throws.
+ * Client-facing audiences honour the per-client RDV email opt-out
+ * (managers and the booker are always mailed). Never throws.
  */
 export async function fireRdvBroadcasts(
   event: BroadcastTriggerEvent,
@@ -135,7 +144,7 @@ export async function fireRdvBroadcasts(
     for (const t of matching) {
       const audience = t.automation!.audience;
       if (audience === "EVENT") replacesBuiltIn = true;
-      if (clientOptedOut && audience !== "INTERNAL_TEAM") continue;
+      if (clientOptedOut && audience !== "INTERNAL_TEAM" && audience !== "BOOKER") continue;
 
       const { client: clientEmails, commercial } = await recipientsFor(audience, ctx);
       const commercialSet = new Set(commercial);

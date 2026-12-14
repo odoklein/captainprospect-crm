@@ -24,9 +24,10 @@ export const BROADCAST_TRIGGER_EVENTS: { id: BroadcastTriggerEvent; label: strin
  * Who gets the broadcast when it fires on an RDV event.
  * EVENT: the client's portal users and the commercial the RDV was booked for.
  * ALL_CLIENTS: every portal user of the RDV's client. ALL_COMMERCIALS: every
- * commercial of that client. INTERNAL_TEAM: active managers.
+ * commercial of that client. INTERNAL_TEAM: active managers. BOOKER: the user
+ * who took the RDV (SDR, manager or anyone else).
  */
-export type BroadcastAudience = "EVENT" | "ALL_CLIENTS" | "ALL_COMMERCIALS" | "INTERNAL_TEAM";
+export type BroadcastAudience = "EVENT" | "ALL_CLIENTS" | "ALL_COMMERCIALS" | "INTERNAL_TEAM" | "BOOKER";
 
 export interface BroadcastAutomation {
   /** Null: sent by hand only. */
