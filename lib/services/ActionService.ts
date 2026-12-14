@@ -9,6 +9,7 @@ import { createClientPortalNotification, sendNewRdvEmailNotification, createNoti
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from '@/lib/meetings/clientEmailGate';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
 import { retireAbsenceIfCapped } from '@/lib/meetings/absentAttempts';
+import { mergeIntoSameRdv } from '@/lib/meetings/sameRdv';
 import { after } from 'next/server';
 import type { EffectiveStatusDefinition } from './StatusConfigService';
 
@@ -35,6 +36,8 @@ export interface CreateActionInput {
     meetingAddress?: string;
     meetingJoinUrl?: string;
     meetingPhone?: string;
+    /** Imports: never fold into a RDV saved minutes before (a file may hold several RDVs of one company). */
+    allowSameRdv?: boolean;
 }
 
 export interface ActionWithRelations {
@@ -148,6 +151,30 @@ export class ActionService {
                     include: { contact: { include: { company: true } }, company: true },
                 });
                 return { ...record, rebookedAbsent: true } as any;
+            }
+        }
+
+        // The same RDV saved again (calendar, then « RDV pris »; or a second save): one row, updated.
+        if (resolvedResult === 'MEETING_BOOKED' && !input.allowSameRdv) {
+            const sameId = await mergeIntoSameRdv({
+                sdrId: input.sdrId,
+                campaignId: input.campaignId,
+                contactId: input.contactId,
+                companyId: input.companyId,
+                note: input.note,
+                callbackDate: input.callbackDate,
+                meetingType: input.meetingType,
+                meetingCategory: input.meetingCategory,
+                meetingAddress: input.meetingAddress,
+                meetingJoinUrl: input.meetingJoinUrl,
+                meetingPhone: input.meetingPhone,
+            });
+            if (sameId) {
+                const record = await prisma.action.findUnique({
+                    where: { id: sameId },
+                    include: { contact: { include: { company: true } }, company: true },
+                });
+                return { ...record, mergedIntoExisting: true } as any;
             }
         }
 

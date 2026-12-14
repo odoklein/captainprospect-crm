@@ -13,6 +13,7 @@ import { requireRole, withErrorHandler, validateRequest } from '@/lib/api-utils'
 import { z } from 'zod';
 import { autoEnrichAction } from '@/lib/call-enrichment/auto-enrichment';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
+import { mergeIntoSameRdv } from '@/lib/meetings/sameRdv';
 import { linkCallToAction } from '@/lib/telephony/service';
 import { fillRdvFicheIfEmpty } from '@/lib/call-enrichment/rdv-fiche';
 
@@ -339,6 +340,25 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
             });
         }
 
+        // Already saved a few minutes ago (« RDV pris », or this calendar twice): the same RDV, updated.
+        const sameId = await mergeIntoSameRdv({
+            sdrId: session.user.id,
+            campaignId: campaign.id,
+            contactId: contact.id,
+            companyId: contact.company.id,
+            note: bookingNote,
+            callbackDate: scheduledAt,
+            meetingType: meetingType ?? null,
+            meetingCategory: meetingCategory ?? null,
+            meetingAddress: meetingAddress ?? null,
+            meetingJoinUrl: resolvedMeetingJoinUrl,
+            meetingPhone: meetingPhone ?? null,
+            interlocuteurId: resolvedInterlocuteurId,
+        });
+        if (sameId) {
+            return NextResponse.json({ success: true, data: { actionId: sameId, mergedIntoExisting: true, message: 'RDV mis à jour' } });
+        }
+
         // Anti-doublon: no RDV on an HS company, nor on one another SDR owns or is working.
         const refusal = await ownershipRefusal({ id: session.user.id, role: session.user.role }, { contactId: contact.id }, 'MEETING_BOOKED');
         if (refusal) return NextResponse.json({ success: false, error: refusal }, { status: 409 });
@@ -453,6 +473,24 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                 message: `RDV replanifié pour la société ${company.name}`,
             },
         });
+    }
+
+    // Already saved a few minutes ago (« RDV pris », or this calendar twice): the same RDV, updated.
+    const sameId = await mergeIntoSameRdv({
+        sdrId: session.user.id,
+        campaignId: campaign.id,
+        companyId: company.id,
+        note: bookingNote,
+        callbackDate: scheduledAt,
+        meetingType: meetingType ?? null,
+        meetingCategory: meetingCategory ?? null,
+        meetingAddress: meetingAddress ?? null,
+        meetingJoinUrl: resolvedMeetingJoinUrl,
+        meetingPhone: meetingPhone ?? null,
+        interlocuteurId: resolvedInterlocuteurId,
+    });
+    if (sameId) {
+        return NextResponse.json({ success: true, data: { actionId: sameId, mergedIntoExisting: true, message: 'RDV mis à jour' } });
     }
 
     const refusal = await ownershipRefusal({ id: session.user.id, role: session.user.role }, { companyId: company.id }, 'MEETING_BOOKED');

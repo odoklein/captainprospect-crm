@@ -321,6 +321,7 @@ export async function POST(request: NextRequest) {
                         sdrId: session.user.id,
                         campaignId,
                         channel,
+                        allowSameRdv: true,
                         result: isCancelled ? "MEETING_CANCELLED" : "MEETING_BOOKED",
                         callbackDate,
                         meetingType,

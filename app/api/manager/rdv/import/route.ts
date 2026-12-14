@@ -336,6 +336,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                     sdrId: session.user.id,
                     campaignId,
                     channel,
+                    allowSameRdv: true,
                     result: "MEETING_BOOKED",
                     callbackDate,
                     meetingType,
