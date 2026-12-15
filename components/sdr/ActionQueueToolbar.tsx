@@ -36,6 +36,7 @@ import {
 // status filters folded into an "advanced" panel.
 
 const PRIORITY_DOT: Record<string, string> = {
+    EMAIL_OPENED: "bg-success",
     ABSENT_RDV: "bg-danger",
     CALLBACK: "bg-warning",
     FOLLOW_UP: "bg-info",

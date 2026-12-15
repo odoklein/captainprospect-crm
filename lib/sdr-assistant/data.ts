@@ -205,6 +205,7 @@ export interface NextCallResult {
 
 function whyNow(item: ActionQueueItem, label: (c: string) => string): string {
     if (item.priority === "ABSENT_RDV") return "RDV non honoré à replanifier";
+    if (item.priority === "EMAIL_OPENED") return "Vient d'ouvrir votre mail, à appeler maintenant";
     const q = item.qualification as { reasons?: Array<{ label?: string }> } | null;
     const reason = q?.reasons?.find((r) => r.label)?.label;
     if (item.lastAction?.callbackDate) return `rappel prévu (${label(item.lastAction.result)})`;

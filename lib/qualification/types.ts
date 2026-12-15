@@ -34,8 +34,8 @@ export const QUALIFICATION_STATE_LABELS: Record<QualificationState, string> = {
     NON_PERTINENT: "Non pertinent",
 };
 
-/** Queue priority as the queue routes already compute it (status config + absent-RDV recall). */
-export type QueuePriority = "CALLBACK" | "FOLLOW_UP" | "NEW" | "RETRY" | "SKIP" | "ABSENT_RDV";
+/** Queue priority as the queue routes already compute it (status config + absent-RDV recall + email just opened). */
+export type QueuePriority = "CALLBACK" | "FOLLOW_UP" | "NEW" | "RETRY" | "SKIP" | "ABSENT_RDV" | "EMAIL_OPENED";
 
 export type TitleLevel = "decision" | "influencer" | "gatekeeper" | "unknown";
 

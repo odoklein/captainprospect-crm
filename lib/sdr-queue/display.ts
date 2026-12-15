@@ -59,6 +59,20 @@ export function relativeDay(iso: string | null | undefined, now: Date = new Date
     return SHORT_DATE.format(d);
 }
 
+/** When the prospect opened our email: "à l'instant", "il y a 12 min", "il y a 3 h", "hier 16:20", "lun. 09:12". */
+export function openedAgo(iso: string | null | undefined, now: Date = new Date()): string | null {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return null;
+    const min = Math.max(0, Math.round((now.getTime() - d.getTime()) / 60_000));
+    if (min < 2) return "à l'instant";
+    if (min < 60) return `il y a ${min} min`;
+    const delta = dayDelta(d, now);
+    if (delta === 0) return `il y a ${Math.floor(min / 60)} h`;
+    if (delta === -1) return `hier ${TIME.format(d)}`;
+    return `${WEEKDAY.format(d)} ${TIME.format(d)}`;
+}
+
 export type NextStepTone = "overdue" | "today" | "soon" | "later";
 
 export type NextStep = {

@@ -98,6 +98,7 @@ interface NextProspect {
 type Phase = "setup" | "loading" | "ready" | "empty" | "error";
 
 const PRIORITY: Record<string, { label: string; tone: string }> = {
+    EMAIL_OPENED: { label: "Vient d'ouvrir votre mail", tone: "text-success-ink bg-success-soft border-success-line" },
     ABSENT_RDV: { label: "RDV manqué à recaler", tone: "text-danger-ink bg-danger-soft border-danger-line" },
     CALLBACK: { label: "Rappel prévu", tone: "text-warning-ink bg-warning-soft border-warning-line" },
     FOLLOW_UP: { label: "Relance", tone: "text-info-ink bg-info-soft border-info-line" },

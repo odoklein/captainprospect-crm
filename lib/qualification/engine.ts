@@ -91,6 +91,8 @@ export function qualify(input: ProspectInput, ctx: ScoringContext): Qualificatio
     // ── follow-up commitments ───────────────────────────────────────────
     if (input.priority === "ABSENT_RDV") {
         add({ code: "absent_rdv", label: "RDV manqué : à relancer", points: 45, source: "crm" });
+    } else if (input.priority === "EMAIL_OPENED") {
+        add({ code: "email_opened", label: "Vient d'ouvrir votre mail : à appeler maintenant", points: 45, source: "crm" });
     } else if (callbackLike && scheduling.kind === "due" && scheduling.at) {
         const at = new Date(scheduling.at).getTime();
         const dayLabel = relativeDay(scheduling.at, now);

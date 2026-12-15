@@ -7,6 +7,7 @@ import type { JournalRow } from "@/lib/calls-journal/types";
 import type { QueuePreviewRow } from "./useFocusConsole";
 
 const PRIORITY_SHORT: Record<string, { label: string; tone: string }> = {
+    EMAIL_OPENED: { label: "Mail ouvert", tone: "text-success-ink" },
     ABSENT_RDV: { label: "RDV à recaler", tone: "text-danger-ink" },
     CALLBACK: { label: "Rappel", tone: "text-warning-ink" },
     FOLLOW_UP: { label: "Relance", tone: "text-info-ink" },

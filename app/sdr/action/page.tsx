@@ -40,7 +40,8 @@ import dynamic from "next/dynamic";
 import { ScriptCompanionContent } from "@/components/sdr/ScriptCompanion";
 import { AlreadyContactedModal, type AlreadyContactedInfo } from "@/components/sdr/AlreadyContactedModal";
 import { ActionQueueToolbar, ContextSelect } from "@/components/sdr/ActionQueueToolbar";
-import { LastExchangeCell, NextStepCell, OpenCell, PhoneCell, ProspectCell } from "@/components/sdr/queue/QueueCells";
+import { LastExchangeCell, NextStepCell, OpenCell, PhoneCell, ProspectCell, type EmailOpenInfo } from "@/components/sdr/queue/QueueCells";
+import { openedAgo } from "@/lib/sdr-queue/display";
 import { QualificationExplain } from "@/components/sdr/focus/QualificationExplain";
 import type { QualificationView } from "@/lib/qualification/types";
 import { prefetchProspect } from "@/lib/sdr-queue/prospect-prefetch";
@@ -194,6 +195,8 @@ interface QueueItem {
     hasCompanyHistory?: boolean;
     sharedPhoneCall?: NextActionData["sharedPhoneCall"];
     priority: string;
+    /** Set when the prospect opened our email since the last action (priority EMAIL_OPENED). */
+    emailOpen?: EmailOpenInfo | null;
     hasContactInfo?: boolean;
     _displayName?: string;
     _companyName?: string;
@@ -276,8 +279,9 @@ function sharedPhoneLabel(call: NonNullable<NextActionData["sharedPhoneCall"]>, 
     return `Numéro déjà appelé${via} le ${when}${who ? ` ${who}` : ""}`;
 }
 
-// Same order as the queue: never-called first (lib/sdr-queue/queue-order).
+// Same order as the queue: just opened our email, then never-called (lib/sdr-queue/queue-order).
 const PRIORITY_LABELS: Record<string, { label: string; color: string }> = {
+    EMAIL_OPENED: { label: "Mail ouvert", color: "bg-emerald-100 text-emerald-800 border-emerald-300 font-bold" },
     NEW: { label: "Nouveau", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
     ABSENT_RDV: { label: "Absent au RDV", color: "bg-red-100 text-red-800 border-red-300 font-bold" },
     CALLBACK: { label: "Rappel", color: "bg-amber-50 text-amber-700 border-amber-200" },
@@ -1443,8 +1447,8 @@ export default function SDRActionPage() {
             render: (_, row) => {
                 const last = row.lastAction;
                 const callbackAt = last && isCallbackResult(last.result) ? last.callbackDate ?? null : null;
-                if (row.priority === "ABSENT_RDV" || callbackAt) {
-                    return <NextStepCell absent={row.priority === "ABSENT_RDV"} callbackAt={callbackAt} />;
+                if (row.emailOpen || row.priority === "ABSENT_RDV" || callbackAt) {
+                    return <NextStepCell absent={row.priority === "ABSENT_RDV"} callbackAt={callbackAt} emailOpen={row.emailOpen} />;
                 }
                 if (last) {
                     const byOther = row.lastActionBy?.id && row.lastActionBy.id !== session?.user?.id ? row.lastActionBy.name : null;
@@ -1540,6 +1544,7 @@ export default function SDRActionPage() {
     /** One short hint per row: a missed meeting, a callback, else the last result, else « Jamais appelé ». */
     const rowHint = (row: QueueItem): RowHint => {
         if (row.priority === "ABSENT_RDV") return { text: "Absent au RDV", tone: "danger" };
+        if (row.emailOpen) return { text: `Mail ouvert ${openedAgo(row.emailOpen.openedAt) ?? ""}`.trim(), tone: "success" };
         const last = row.lastAction;
         if (last && isCallbackResult(last.result) && last.callbackDate) {
             const d = new Date(last.callbackDate);
@@ -2143,6 +2148,9 @@ export default function SDRActionPage() {
                             }
                             if (row.priority === "ABSENT_RDV") {
                                 return "[&>td:first-child]:shadow-[inset_2px_0_0_var(--color-danger)]";
+                            }
+                            if (row.priority === "EMAIL_OPENED") {
+                                return "[&>td:first-child]:shadow-[inset_2px_0_0_var(--color-success)]";
                             }
                             return "";
                         }}

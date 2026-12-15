@@ -373,11 +373,12 @@ export async function loadActionQueue(params: ActionQueueParams) {
         );
     })();
 
-    const [config, { contactIds: absentContactIds, companyIds: absentCompanyIds }, cooldownOffListIds, workedCompanyIds] = await Promise.all([
+    const [config, { contactIds: absentContactIds, companyIds: absentCompanyIds }, cooldownOffListIds, workedCompanyIds, emailOpens] = await Promise.all([
         configPromise,
         findAbsentRdvRecalls(rawResult),
         getCooldownDisabledListIds(rawResult.map((r) => r.list_id)),
         findWorkedCompanyIds(rawResult.map((r) => r.company_id)),
+        findEmailOpenedRecalls(rawResult),
     ]);
     // Same callback codes as the Rappels page (stored enum values, triggersCallback only).
     const callbackResultCodes = callbackCodesFromStatuses(config.statuses);
@@ -389,10 +390,16 @@ export async function loadActionQueue(params: ActionQueueParams) {
             : absentCompanyIds.has(row.company_id);
 
         if (isAbsentRdv) {
-            return { ...row, _priorityOrder: 0, _priorityLabel: "ABSENT_RDV" };
+            return { ...row, _priorityOrder: 0, _priorityLabel: "ABSENT_RDV", _openedAt: null as Date | null };
         }
         const { priorityOrder, priorityLabel } = statusConfigService.getPriorityForResult(row.last_action_result, config);
-        return { ...row, _priorityOrder: priorityOrder, _priorityLabel: priorityLabel };
+        // Opened our email since the last action: top of the queue (queue-order), unless the
+        // last result closed the prospect (priority 999: refus, RDV pris, hors cible...).
+        const open = row.contact_id ? emailOpens.get(row.contact_id) : undefined;
+        if (open && priorityOrder < 999) {
+            return { ...row, _priorityOrder: 0, _priorityLabel: "EMAIL_OPENED", _openedAt: open.openedAt as Date | null };
+        }
+        return { ...row, _priorityOrder: priorityOrder, _priorityLabel: priorityLabel, _openedAt: null as Date | null };
     });
     // Rows held back only by the 24 h pause: the empty state tells the SDR when they come back.
     const pausedRows: typeof withPriority = [];
@@ -408,7 +415,10 @@ export async function loadActionQueue(params: ActionQueueParams) {
         if (r._priorityOrder >= 999) return false;
         // A callback waits for its day, and for its author (or the company's owner) first.
         const gate = callbackGate(ownsCompany ? { ...r, last_action_sdr_id: sdrId } : r, sdrId, callbackResultCodes, now);
-        if (gate === "scheduled" || gate === "owned_by_other") return false;
+        if (gate === "owned_by_other") return false;
+        // An email just opened beats both the callback date and the 24 h pause.
+        if (r._priorityLabel === "EMAIL_OPENED") return true;
+        if (gate === "scheduled") return false;
         if (!isInCooldown) return true;
         if (!isOwnedCallback) pausedRows.push(r);
         return isOwnedCallback;
@@ -491,6 +501,12 @@ export async function loadActionQueue(params: ActionQueueParams) {
             : null,
         sharedPhoneCall: sharedPhoneCalls.get(sharedPhoneRowKey(row.contact_id, row.company_id)) ?? null,
         priority: row._priorityLabel,
+        emailOpen: (() => {
+            const open = row.contact_id && row._priorityLabel === "EMAIL_OPENED" ? emailOpens.get(row.contact_id) : undefined;
+            return open
+                ? { openedAt: open.openedAt.toISOString(), opens: open.opens, clicked: open.clicked, subject: open.subject }
+                : null;
+        })(),
         hasContactInfo: row.has_contact_info,
         qualification: withQualification ? qualifications.get(row) ?? null : null,
     }));

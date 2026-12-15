@@ -21,6 +21,7 @@ import { ACTION_RESULT_LABELS } from "@/lib/types";
 import { CALLBACK_BUCKET_LABELS, callbackBucket, type CallbackBucket } from "@/lib/callbacks/due";
 import { cn } from "@/lib/utils";
 import { BUCKET_ORDER, CallbacksBoard, companyOf, nameOf, type BoardCallback } from "@/components/sdr/agenda/CallbacksBoard";
+import { EMAIL_OPENS_QUERY_KEY, EmailOpensBand } from "@/components/sdr/agenda/EmailOpensBand";
 import { useTelLinkHandler, type DialTarget } from "@/components/telephony/softphone-context";
 import { RescheduleMeetingModal } from "@/app/sdr/meetings/_components/modals/RescheduleMeetingModal";
 import { toLocalDatetimeInput } from "@/app/sdr/meetings/_lib/formatters";
@@ -665,6 +666,25 @@ export default function SDRCallbacksPage() {
 
     return (
         <div className="animate-fade-in">
+            <EmailOpensBand
+                onOpen={(r) => {
+                    setUnifiedDrawerInitialResult(undefined);
+                    setUnifiedDrawerContactId(r.contact.id);
+                    setUnifiedDrawerCompanyId(r.company?.id ?? "");
+                    setUnifiedDrawerMissionId(r.mission?.id);
+                    setUnifiedDrawerMissionName(r.mission?.name);
+                    setUnifiedDrawerOpen(!!r.company?.id);
+                }}
+                onDial={(e, r) =>
+                    onTelClick(e, {
+                        phone: r.contact.phone || r.company?.phone || "",
+                        contactId: r.contact.id,
+                        companyId: r.company?.id ?? null,
+                        label: `${r.contact.firstName ?? ""} ${r.contact.lastName ?? ""}`.trim() || r.company?.name || null,
+                        sublabel: r.company?.name ?? null,
+                    })
+                }
+            />
             <CallbacksBoard
                 callbacks={callbacks}
                 totalCount={totalCount}
@@ -713,6 +733,7 @@ export default function SDRCallbacksPage() {
                     initialResult={unifiedDrawerInitialResult}
                     onActionRecorded={() => {
                         refreshRailBadge();
+                        void queryClient.invalidateQueries({ queryKey: EMAIL_OPENS_QUERY_KEY });
                         void fetchCallbacks();
                     }}
                 />

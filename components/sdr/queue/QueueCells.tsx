@@ -9,7 +9,7 @@
 import type { MouseEvent } from "react";
 import { Building2, ChevronRight, Copy, Phone, Smartphone } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { displayPhone, nextStep, relativeDay, rowInitials, type NextStepTone } from "@/lib/sdr-queue/display";
+import { displayPhone, nextStep, openedAgo, relativeDay, rowInitials, type NextStepTone } from "@/lib/sdr-queue/display";
 import { shortLabel } from "@/components/drawers/ResultPicker";
 
 // ── Prospect ─────────────────────────────────────────────────────────────────
@@ -179,7 +179,34 @@ const TONE: Record<NextStepTone, string> = {
     later: "text-ink-2",
 };
 
-export function NextStepCell({ absent, callbackAt }: { absent: boolean; callbackAt: string | null }) {
+export interface EmailOpenInfo {
+    openedAt: string;
+    opens: number;
+    clicked: boolean;
+    subject: string;
+}
+
+export function NextStepCell({
+    absent,
+    callbackAt,
+    emailOpen,
+}: {
+    absent: boolean;
+    callbackAt: string | null;
+    emailOpen?: EmailOpenInfo | null;
+}) {
+    if (emailOpen) {
+        const when = openedAgo(emailOpen.openedAt);
+        const detail = [emailOpen.clicked ? "lien cliqué" : null, emailOpen.opens > 1 ? `${emailOpen.opens} ouvertures` : null]
+            .filter(Boolean)
+            .join(", ");
+        return (
+            <div className="min-w-0" title={`Mail « ${emailOpen.subject} » ouvert ${when ?? ""}`.trim()}>
+                <p className="truncate text-[13px] font-semibold leading-5 text-success-ink">Mail ouvert {when}</p>
+                <p className="truncate text-xs leading-4 text-ink-3">{detail ? `${detail}, à appeler` : "à appeler maintenant"}</p>
+            </div>
+        );
+    }
     if (absent) {
         return (
             <div className="min-w-0">

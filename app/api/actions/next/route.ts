@@ -319,9 +319,10 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     const callbackResultCodes = callbackCodesFromStatuses(config.statuses);
     const now = new Date();
 
-    const [{ contactIds: absentContactIds, companyIds: absentCompanyIds }, cooldownOffListIds] = await Promise.all([
+    const [{ contactIds: absentContactIds, companyIds: absentCompanyIds }, cooldownOffListIds, emailOpens] = await Promise.all([
         findAbsentRdvRecalls(result),
         getCooldownDisabledListIds(result.map((r) => r.list_id)),
+        findEmailOpenedRecalls(result),
     ]);
 
     const withPriority = result.map((row) => {
@@ -330,13 +331,18 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
             : absentCompanyIds.has(row.company_id);
 
         if (isAbsentRdv) {
-            return { ...row, _priorityOrder: 0, _priorityLabel: "ABSENT_RDV" };
+            return { ...row, _priorityOrder: 0, _priorityLabel: "ABSENT_RDV", _openedAt: null as Date | null };
         }
         const { priorityOrder, priorityLabel } = statusConfigService.getPriorityForResult(
             row.last_action_result,
             config
         );
-        return { ...row, _priorityOrder: priorityOrder, _priorityLabel: priorityLabel };
+        // Opened our email since the last action: top (lib/sdr-queue/email-opened).
+        const open = row.contact_id ? emailOpens.get(row.contact_id) : undefined;
+        if (open && priorityOrder < 999) {
+            return { ...row, _priorityOrder: 0, _priorityLabel: "EMAIL_OPENED", _openedAt: open.openedAt as Date | null };
+        }
+        return { ...row, _priorityOrder: priorityOrder, _priorityLabel: priorityLabel, _openedAt: null as Date | null };
     });
     const pausedRows: typeof withPriority = [];
     const filtered = withPriority.filter((r) => {
@@ -349,7 +355,9 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
         if (r._priorityOrder >= 999) return false;
         // A callback waits for its day, and for its author first.
         const gate = callbackGate(r, sdrId, callbackResultCodes, now);
-        if (gate === "scheduled" || gate === "owned_by_other") return false;
+        if (gate === "owned_by_other") return false;
+        if (r._priorityLabel === "EMAIL_OPENED") return true;
+        if (gate === "scheduled") return false;
         if (!isInCooldown) return true;
         if (!isOwnedCallback) pausedRows.push(r);
         return isOwnedCallback;
