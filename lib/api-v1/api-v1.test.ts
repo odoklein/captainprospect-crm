@@ -35,7 +35,7 @@ import { searchLists, getList, searchListsParams } from "./services/lists";
 import { getRdvOverview, searchExclusions, getDailyReports, getDataQuality, rdvOverviewParams, searchExclusionsParams, dailyReportsParams, dataQualityParams } from "./services/insights";
 import { searchTranscripts, getTranscript, getCallCoverage, searchTranscriptsParams, callCoverageParams } from "./services/transcripts";
 import { INTERNAL_TOOLS } from "./mcp-tools";
-import { listSdrNumbers, listVaultCallActions, vaultCallActionsParams } from "./services/vault-sync";
+import { listSdrDirectory, listSdrNumbers, listVaultCallActions, vaultCallActionsParams } from "./services/vault-sync";
 import { VaultUnavailableError, type VaultCallDetail, type VaultReader, type VaultSearchItem, type VaultSearchParams } from "../call-vault-client";
 import type { Ctx } from "./serializers";
 
@@ -846,6 +846,17 @@ test("vault feed: SDR numbers skip blanks and keep is_active", async () => {
     { id: "u1", allo_phone_number: "06 00 00 00 01", is_active: true },
     { id: "u3", allo_phone_number: "+33600000003", is_active: false },
   ]);
+});
+
+test("vault feed: SDR directory gives lower-cased emails, internal keys only", async () => {
+  await assert.rejects(listSdrDirectory(ctx(A, recordingDb().db)), status(403));
+  const { db } = recordingDb({
+    "user.findMany": () => [
+      { id: "u1", email: " Anais@Suzalink.com ", isActive: true },
+      { id: "u2", email: "", isActive: true },
+    ],
+  });
+  assert.deepEqual(await listSdrDirectory(ctx(INTERNAL, db)), [{ id: "u1", email: "anais@suzalink.com", is_active: true }]);
 });
 
 test("vault feed: call actions resolve company/mission/client and page by keyset cursor", async () => {

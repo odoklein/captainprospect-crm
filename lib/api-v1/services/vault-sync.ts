@@ -29,6 +29,22 @@ export async function listSdrNumbers(ctx: Ctx) {
     .map((u) => ({ id: u.id, allo_phone_number: u.alloPhoneNumber as string, is_active: u.isActive }));
 }
 
+/**
+ * Every user who can log CALL actions, with their login email: lets the vault tie a line from a
+ * provider that knows people by account rather than by number (Vitecall members) to the CRM user.
+ */
+export async function listSdrDirectory(ctx: Ctx) {
+  requireInternal(ctx);
+  const users = await ctx.db.user.findMany({
+    where: { role: { in: ["SDR", "BOOKER", "BUSINESS_DEVELOPER", "MANAGER"] } },
+    select: { id: true, email: true, isActive: true },
+    orderBy: { id: "asc" },
+  });
+  return users
+    .filter((u) => u.email && u.email.trim() !== "")
+    .map((u) => ({ id: u.id, email: u.email.trim().toLowerCase(), is_active: u.isActive }));
+}
+
 export const vaultCallActionsParams = {
   since: zDate.optional().describe("First page: only actions logged at/after this instant (ISO). Later pages: pass `cursor` instead."),
   cursor: z.string().max(300).optional().describe("Opaque cursor from the previous page's next_cursor"),
