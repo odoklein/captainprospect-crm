@@ -293,6 +293,41 @@ export function extractBlocksFromHtml(
   };
 }
 
+function stripMetadata(html: string): string {
+  const start = html.indexOf(METADATA_PREFIX);
+  const end = html.indexOf(METADATA_SUFFIX);
+  if (start === -1 || end === -1 || end < start) return html;
+  return html.slice(0, start) + html.slice(end + METADATA_SUFFIX.length);
+}
+
+/**
+ * True when the HTML was written by hand (no visual-editor metadata, or saved
+ * from the HTML mode). The edit page always sends the stored HTML back, so a
+ * visually compiled body must not win over its blocks.
+ */
+export function isHandWrittenHtml(html: string): boolean {
+  const start = html.indexOf(METADATA_PREFIX);
+  const end = html.indexOf(METADATA_SUFFIX);
+  if (start === -1 || end === -1 || end < start) return true;
+  try {
+    const parsed = JSON.parse(Buffer.from(html.slice(start + METADATA_PREFIX.length, end).trim(), "base64").toString("utf8"));
+    return parsed?.raw === true;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Keeps the wizard's trigger, actions and audience on a pasted HTML body
+ * (HTML mode), in the same hidden comment the visual compiler writes.
+ */
+export function attachAutomationToHtml(html: string, automation: BroadcastAutomation | null | undefined): string {
+  html = stripMetadata(html);
+  const json = JSON.stringify({ version: 1, raw: true, blocks: [], ...(automation ? { automation } : {}) });
+  const comment = `${METADATA_PREFIX}${Buffer.from(json, "utf8").toString("base64")}${METADATA_SUFFIX}`;
+  return html.includes("</body>") ? html.replace("</body>", `${comment}\n</body>`) : `${html}\n${comment}`;
+}
+
 /**
  * Reads the trigger, actions and audience saved by the wizard. Null when the
  * broadcast has none (system broadcasts, or custom ones made before automation).

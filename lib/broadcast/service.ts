@@ -13,6 +13,8 @@ import {
   type BroadcastAutomation,
 } from "./types";
 import {
+  attachAutomationToHtml,
+  isHandWrittenHtml,
   compileBlocksToHtml,
   extractAutomationFromHtml,
   extractBlocksFromHtml,
@@ -236,8 +238,14 @@ export async function saveBroadcast(
   }
 
   // Decide HTML body: if blocks are provided, compile them
-  let finalHtml = data.rawHtml || "";
-  if (data.blocks && data.blocks.length > 0) {
+  // Pasted HTML (editor's HTML mode) wins over the blocks; it keeps the trigger.
+  // Built-in broadcasts keep the old rule (blocks win); custom ones keep pasted HTML.
+  const useRaw =
+    Boolean(data.rawHtml?.trim()) &&
+    (!data.blocks?.length || (!sysDef && isHandWrittenHtml(data.rawHtml!)));
+  let finalHtml = "";
+  if (useRaw) finalHtml = sysDef ? data.rawHtml! : attachAutomationToHtml(data.rawHtml!, automation);
+  if (!finalHtml && data.blocks && data.blocks.length > 0) {
     finalHtml = compileBlocksToHtml(data.subject, data.blocks, data.accentColor, brand, sysDef ? null : automation);
   }
 
