@@ -51,7 +51,8 @@ export function phoneKey(phone?: string | null): string | undefined {
     return digits.length >= 9 ? digits.slice(-9) : undefined;
 }
 
-function mergeContacts(a: SourcedContact[], b: SourcedContact[]): SourcedContact[] {
+/** Same person (first + last name) folds into one contact; the first copy's filled fields win. */
+export function mergeContacts(a: SourcedContact[], b: SourcedContact[]): SourcedContact[] {
     const out = [...a];
     const seen = new Set(a.map((c) => `${c.firstName ?? ""} ${c.lastName ?? ""}`.toLowerCase().trim()));
     for (const c of b) {
@@ -90,6 +91,9 @@ function mergeTwo(base: SourcedLead, extra: SourcedLead): SourcedLead {
         mapsUrl: pick("mapsUrl"),
         linkedin: pick("linkedin"),
         closed: base.closed || extra.closed || undefined,
+        founded: pick("founded"),
+        sites: pick("sites"),
+        phoneSource: base.phone ? base.phoneSource : extra.phoneSource,
         contacts: mergeContacts(base.contacts, extra.contacts),
     };
 }

@@ -365,6 +365,8 @@ interface RegistryItem {
     activite_principale?: string | null;
     tranche_effectif_salarie?: string | null;
     etat_administratif?: string | null;
+    date_creation?: string | null;
+    nombre_etablissements_ouverts?: number | null;
     siege?: RegistryEtab | null;
     matching_etablissements?: RegistryEtab[] | null;
     dirigeants?: { type_dirigeant?: string; nom?: string | null; prenoms?: string | null; qualite?: string | null }[] | null;
@@ -428,6 +430,7 @@ function normalizeRegistry(r: RegistryItem): SourcedLead {
             // "JARJAILLE FRAGOLA (JARJAILLE)": the parenthesis is a usage name.
             lastName: titleCase(d.nom!.replace(/\s*\(.*\)\s*$/, "")),
             title: d.qualite ?? undefined,
+            source: "annuaire" as const,
         }));
 
     return {
@@ -443,6 +446,8 @@ function normalizeRegistry(r: RegistryItem): SourcedLead {
         siren: r.siren,
         headcount: r.tranche_effectif_salarie ? HEADCOUNT_LABEL[r.tranche_effectif_salarie] : undefined,
         closed: r.etat_administratif === "C" || undefined,
+        founded: r.date_creation && /^\d{4}-\d{2}-\d{2}$/.test(r.date_creation) ? r.date_creation : undefined,
+        sites: typeof r.nombre_etablissements_ouverts === "number" ? r.nombre_etablissements_ouverts : undefined,
         contacts,
     };
 }
@@ -464,7 +469,16 @@ export async function searchApollo(params: { activity: ActivityTerm; location: s
             const p = r.person;
             const contact: SourcedContact | null =
                 p && (p.firstName || p.lastName)
-                    ? { firstName: p.firstName, lastName: p.lastName, title: p.title, email: p.email, phone: toE164(p.phone), linkedin: p.linkedin }
+                    ? {
+                          firstName: p.firstName,
+                          lastName: p.lastName,
+                          title: p.title,
+                          email: p.email,
+                          phone: toE164(p.phone),
+                          linkedin: p.linkedin,
+                          source: "apollo" as const,
+                          emailStatus: p.email ? ("found" as const) : undefined,
+                      }
                     : null;
             return {
                 id: `apollo:${r.metadata?.apolloId ?? `${c.name}-${i}`}`,

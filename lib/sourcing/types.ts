@@ -7,6 +7,16 @@
 
 export type SourceId = "gmaps" | "annuaire" | "apollo";
 
+/** Where a contact (or its email) was found: the waterfall shows it in every cell. */
+export type ContactSource = "annuaire" | "apollo" | "site" | "gmaps";
+
+/**
+ * - verified: a provider says the mailbox exists (Apollo "verified").
+ * - found: the address was read on a page of the company.
+ * - probable: built from the address pattern seen on the company's domain.
+ */
+export type EmailStatus = "verified" | "found" | "probable";
+
 export interface SourcedContact {
     firstName?: string;
     lastName?: string;
@@ -14,6 +24,10 @@ export interface SourcedContact {
     email?: string;
     phone?: string;
     linkedin?: string;
+    source?: ContactSource;
+    emailStatus?: EmailStatus;
+    /** Page the contact was read on (site step). */
+    url?: string;
 }
 
 export interface SourcedLead {
@@ -42,6 +56,12 @@ export interface SourcedLead {
     linkedin?: string;
     /** Google Maps marks the place permanently closed / registry says ceased. */
     closed?: boolean;
+    /** Registry creation date, "YYYY-MM-DD". */
+    founded?: string;
+    /** Registry: open establishments of the company. */
+    sites?: number;
+    /** Where the phone came from when the waterfall filled it. */
+    phoneSource?: ContactSource | "lookup";
     contacts: SourcedContact[];
 }
 
@@ -147,4 +167,104 @@ export interface SourcingImportResult {
     skipped: number;
     contacts: number;
     phones: number;
+}
+
+// ============================================
+// AI layer: what the workspace adds on top of the sources. Kept beside the
+// leads (keyed by lead id), so merging sources never touches it.
+// ============================================
+
+export type AiAnswerKind = "yesno" | "text" | "number" | "choice";
+
+/** web: the company's site and the web; known: only what the sources already found (no web search). */
+export type AiWhere = "web" | "known";
+
+export interface AiColumn {
+    id: string;
+    /** Column header, also the field name on the company at import. */
+    label: string;
+    question: string;
+    kind: AiAnswerKind;
+    choices?: string[];
+    where: AiWhere;
+}
+
+export interface AiSource {
+    url: string;
+    title?: string;
+}
+
+export interface AiCell {
+    /** null = « non trouvé »: the model found nothing it could cite. */
+    value: string | null;
+    source?: AiSource;
+    /** ISO time the answer was read. */
+    at: string;
+    error?: string;
+}
+
+export type FitGrade = "A" | "B" | "C";
+
+export interface FitScore {
+    grade: FitGrade;
+    /** 0-100. */
+    score: number;
+    /** One to three short reasons, the first is shown in the table. */
+    reasons: string[];
+}
+
+/**
+ * Free signals come from data already found (registry, Maps). Web signals
+ * cost one web search per company.
+ */
+export type SignalId = "hiring" | "news" | "young" | "multiSite" | "wellRated";
+
+export interface LeadSignal {
+    id: SignalId;
+    label: string;
+    detail?: string;
+    source?: AiSource;
+}
+
+export interface LeadIntel {
+    fit?: FitScore;
+    cells: Record<string, AiCell>;
+    /** Web signals once searched (free ones are computed on the fly). */
+    webSignals?: LeadSignal[];
+    webSignalsAt?: string;
+    /** Contact waterfall ran for this lead. */
+    contactsAt?: string;
+    contactsNote?: string;
+    /** Generic address of the company read on its site (contact@…). */
+    companyEmail?: string;
+    /** Opening sentence for the SDR, written at import. */
+    angle?: string;
+}
+
+/** What the AI understood from a sentence, a mission or reference companies. */
+export interface BriefResult {
+    query: Partial<SourcingQuery>;
+    /** Signals the target asks for ("qui recrutent"). */
+    signals: SignalId[];
+    /** "sans ceux déjà au CRM". */
+    excludeKnown: boolean;
+    /** Plain words the AI could not turn into a filter, shown as a note. */
+    notes: string[];
+    /** Lookalikes: what the reference companies share. */
+    traits?: string[];
+}
+
+/** Saved search re-run on a schedule (« veille »). */
+export interface SourcingWatchView {
+    id: string;
+    name: string;
+    query: SourcingQuery;
+    sources: SourceId[];
+    cadence: "weekly" | "monthly";
+    missionId: string | null;
+    sentence: string | null;
+    lastRunAt: string | null;
+    newCount: number;
+    lastError: string | null;
+    createdAt: string;
 }

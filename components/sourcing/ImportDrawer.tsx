@@ -37,6 +37,9 @@ export function ImportDrawer({
     matches,
     query,
     onImported,
+    extrasFor,
+    prepare,
+    defaultMissionId,
 }: {
     open: boolean;
     onClose: () => void;
@@ -44,6 +47,11 @@ export function ImportDrawer({
     matches: Record<string, CrmMatch>;
     query?: SourcingQuery;
     onImported: (result: SourcingImportResult, importedIds: string[]) => void;
+    /** AI answers written on each company (Fit IA, Accroche, columns…). */
+    extrasFor?: (lead: SourcedLead) => Record<string, string | number>;
+    /** Runs before the first batch (writes the openers). */
+    prepare?: (leads: SourcedLead[], onProgress: (done: number, total: number) => void) => Promise<void>;
+    defaultMissionId?: string | null;
 }) {
     const { error: showError } = useToast();
     const [mode, setMode] = useState<"new" | "existing">("new");
@@ -59,6 +67,7 @@ export function ImportDrawer({
     const [result, setResult] = useState<SourcingImportResult | null>(null);
     const [importLimit, setImportLimit] = useState<number | null>(null);
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+    const [preparing, setPreparing] = useState<{ done: number; total: number } | null>(null);
     const [partialError, setPartialError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -67,6 +76,7 @@ export function ImportDrawer({
         setPartialError(null);
         setProgress(null);
         setImportLimit(null);
+        if (defaultMissionId) setMissionId(defaultMissionId);
         setName(suggestListName(query?.activities.map((a) => a.label) ?? [], query?.locations ?? []));
         setLoading(true);
         Promise.all([
@@ -102,8 +112,13 @@ export function ImportDrawer({
         let aggregate: SourcingImportResult = { listId: "", listName: "", created: 0, skipped: 0, contacts: 0, phones: 0 };
         const importedIds: string[] = [];
         setSubmitting(true);
-        setProgress({ done: 0, total });
         try {
+            if (prepare) {
+                setPreparing({ done: 0, total });
+                await prepare(queue, (done, all) => setPreparing({ done, total: all }));
+                setPreparing(null);
+            }
+            setProgress({ done: 0, total });
             for (let offset = 0; offset < total; offset += IMPORT_BATCH) {
                 const chunk = queue.slice(offset, offset + IMPORT_BATCH);
                 const res = await fetch("/api/prospects/sourcing/import", {
@@ -111,7 +126,7 @@ export function ImportDrawer({
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         ...(currentListId ? { listId: currentListId } : { newList: { name: name.trim(), missionId, type } }),
-                        leads: chunk,
+                        leads: extrasFor ? chunk.map((l) => ({ ...l, extras: extrasFor(l) })) : chunk,
                         query,
                     }),
                 });
@@ -145,6 +160,7 @@ export function ImportDrawer({
         } finally {
             setSubmitting(false);
             setProgress(null);
+            setPreparing(null);
         }
     };
 
@@ -174,7 +190,9 @@ export function ImportDrawer({
                         </Button>
                         <Button className="flex-1" onClick={submit} disabled={!valid || submitting}>
                             {submitting && <Loader2 className="size-4 animate-spin" />}
-                            {submitting && progress
+                            {submitting && preparing
+                                ? `Écriture des accroches… ${preparing.done.toLocaleString("fr-FR")} / ${preparing.total.toLocaleString("fr-FR")}`
+                                : submitting && progress
                                 ? `Import en cours… ${progress.done.toLocaleString("fr-FR")} / ${progress.total.toLocaleString("fr-FR")}`
                                 : `Importer ${stats.companies.toLocaleString("fr-FR")} société${stats.companies > 1 ? "s" : ""}`}
                         </Button>
@@ -211,6 +229,13 @@ export function ImportDrawer({
             ) : (
                 <div className="space-y-6 p-1">
                     <Tiles companies={stats.companies} phones={stats.phones} contacts={stats.contacts} />
+
+                    {extrasFor && (
+                        <Callout tone="info" title="Ce que voit le SDR">
+                            Le fit IA et sa raison, les signaux, vos colonnes IA et une accroche écrite pour chaque société sont
+                            ajoutés à sa fiche. Les emails « probables » restent marqués comme tels.
+                        </Callout>
+                    )}
 
                     <Field
                         label="Sociétés à importer"

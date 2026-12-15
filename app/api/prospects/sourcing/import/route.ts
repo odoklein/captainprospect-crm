@@ -6,7 +6,7 @@ import { calculateCompanyCompleteness, calculateContactCompleteness, type Comple
 import { applyActiveExclusionsToList } from "@/lib/exclusions/service";
 import { SOURCE_BY_ID } from "@/lib/sourcing/catalog";
 import { normalizeCompanyName } from "@/lib/sourcing/merge";
-import { leadSchema, querySchema } from "@/lib/sourcing/schemas";
+import { extrasSchema, leadSchema, querySchema } from "@/lib/sourcing/schemas";
 import type { SourcingImportResult } from "@/lib/sourcing/types";
 
 // ============================================
@@ -27,10 +27,15 @@ const bodySchema = z
             })
             .optional(),
         // The UI sends the selection in batches; this only guards an abusive payload.
-        leads: z.array(leadSchema).min(1, "Aucune société sélectionnée").max(10000, "Maximum 10 000 sociétés par requête"),
+        // `extras`: what the AI layer adds (« Fit IA », « Pourquoi appeler », « Accroche »,
+        // column answers), written on the company so the SDR reads it on the call screen.
+        leads: z.array(leadSchema.extend({ extras: extrasSchema })).min(1, "Aucune société sélectionnée").max(10000, "Maximum 10 000 sociétés par requête"),
         query: querySchema.partial().optional(),
     })
     .refine((b) => !!b.listId !== !!b.newList, "Choisissez une liste existante ou créez-en une");
+
+const CONTACT_ORIGIN = { annuaire: "Registre", apollo: "Apollo", site: "Site web", gmaps: "Google Maps" } as const;
+const EMAIL_STATUS = { verified: "Vérifié", found: "Trouvé sur une page", probable: "Probable, à confirmer" } as const;
 
 const regionNames = new Intl.DisplayNames(["fr"], { type: "region" });
 
@@ -81,6 +86,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         phone: string | null;
         linkedin: string | null;
         status: CompletenessStatus;
+        customData?: Record<string, string>;
     };
     type PendingCompany = {
         company: {
@@ -113,6 +119,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         const contactRows: ContactRow[] = lead.contacts
             .filter((c) => c.firstName || c.lastName || c.email || c.phone)
             .map((c) => ({
+                // Where the person and the email came from stays readable: the
+                // waterfall's « probable » addresses must not look verified.
                 firstName: c.firstName || null,
                 lastName: c.lastName || null,
                 title: c.title || null,
@@ -120,6 +128,17 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                 phone: c.phone || null,
                 linkedin: c.linkedin || null,
                 status: calculateContactCompleteness(c),
+                ...(c.source || c.emailStatus
+                    ? {
+                          customData: Object.fromEntries(
+                              Object.entries({
+                                  origine: c.source ? CONTACT_ORIGIN[c.source] : undefined,
+                                  statutEmail: c.email && c.emailStatus ? EMAIL_STATUS[c.emailStatus] : undefined,
+                                  pageSource: c.url,
+                              }).filter(([, v]) => !!v),
+                          ) as Record<string, string>,
+                      }
+                    : {}),
             }));
 
         const customData = Object.fromEntries(
@@ -135,6 +154,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                 ficheGoogleMaps: lead.mapsUrl,
                 linkedin: lead.linkedin,
                 sourcing: lead.sources.map((s) => SOURCE_BY_ID[s].label).join(" + "),
+                dateCreation: lead.founded,
+                ...(lead.extras ?? {}),
             }).filter(([, v]) => v !== undefined && v !== null && v !== ""),
         ) as Record<string, string | number>;
 

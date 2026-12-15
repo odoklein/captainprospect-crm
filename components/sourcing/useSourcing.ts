@@ -54,6 +54,10 @@ interface SessionState {
     matches: Record<string, CrmMatch>;
     /** Query actually sent with the last run (the composer may have moved on). */
     ranQuery?: SourcingQuery;
+    /** Stamp of the last fresh run: the AI layer starts over when it changes. */
+    ranAt?: number;
+    /** Results opened from a veille rather than searched now. */
+    watchId?: string;
 }
 
 export const DEFAULT_QUERY: SourcingQuery = {
@@ -322,6 +326,8 @@ export function useSourcing() {
                 leads: opts.append ? base.leads : [],
                 matches: opts.append ? base.matches : {},
                 ranQuery: query,
+                ranAt: opts.append ? base.ranAt : now,
+                watchId: opts.append ? base.watchId : undefined,
             };
             stateRef.current = next;
             setState(next);
@@ -364,18 +370,46 @@ export function useSourcing() {
     const reset = useCallback(() => {
         if (pollRef.current) clearTimeout(pollRef.current);
         streamRef.current?.abort();
-        setState((s) => ({ ...s, leads: [], runs: {}, matches: {}, ranQuery: undefined }));
+        const next = { ...stateRef.current, leads: [], runs: {}, matches: {}, ranQuery: undefined, ranAt: undefined, watchId: undefined };
+        stateRef.current = next;
+        setState(next);
     }, []);
 
+    /** Replace some leads in place (contact waterfall): same ids, new data. */
+    const updateLeads = useCallback((byId: Record<string, SourcedLead>) => {
+        const leads = stateRef.current.leads.map((l) => byId[l.id] ?? l);
+        stateRef.current = { ...stateRef.current, leads };
+        setState((s) => ({ ...s, leads }));
+    }, []);
+
+    /** Show a veille's new companies as the results of a finished search. */
+    const openResults = useCallback(
+        (leads: SourcedLead[], query: SourcingQuery, sources: SourceId[], watchId?: string) => {
+            if (pollRef.current) clearTimeout(pollRef.current);
+            streamRef.current?.abort();
+            const now = Date.now();
+            const runs: Partial<Record<SourceId, SourceRun>> = {};
+            for (const src of sources) runs[src] = { status: "done", found: leads.filter((l) => l.sources.includes(src)).length, startedAt: now, finishedAt: now };
+            const next: SessionState = { ...stateRef.current, query, sources, leads, runs, matches: {}, ranQuery: query, ranAt: now, watchId };
+            stateRef.current = next;
+            setState(next);
+            void checkMatches();
+        },
+        [checkMatches],
+    );
+
+    // The ref moves with the state so a run started right after sees the change.
     const setQuery = useCallback((patch: Partial<SourcingQuery>) => {
+        stateRef.current = { ...stateRef.current, query: { ...stateRef.current.query, ...patch } };
         setState((s) => ({ ...s, query: { ...s.query, ...patch } }));
     }, []);
 
     const setSources = useCallback((sources: SourceId[]) => {
+        stateRef.current = { ...stateRef.current, sources };
         setState((s) => ({ ...s, sources }));
     }, []);
 
     const isRunning = Object.values(state.runs).some((r) => r?.status === "running");
 
-    return { ...state, hydrated, isRunning, setQuery, setSources, run, reset, cancelGmaps, refreshMatches: checkMatches };
+    return { ...state, hydrated, isRunning, setQuery, setSources, run, reset, cancelGmaps, refreshMatches: checkMatches, updateLeads, openResults };
 }
