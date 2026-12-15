@@ -14,6 +14,7 @@ import {
     type MeetingCancellationReasonCode,
 } from "@/lib/constants/meetingCancellationReasons";
 import { notifyManagersClientCancel, sendRdvCancelledEmailNotification } from "@/lib/notifications";
+import { actorOf, currentMeetingStatus, recordMeetingChange } from "@/lib/meetings/lifecycle";
 
 export const POST = withErrorHandler(async (
     request: NextRequest,
@@ -68,6 +69,7 @@ export const POST = withErrorHandler(async (
         throw new AuthError("Non autorisé à annuler ce rendez-vous", 403);
     }
 
+    const statusBefore = await currentMeetingStatus(actionId);
     const updated = await prisma.action.update({
         where: { id: actionId },
         data: {
@@ -95,6 +97,9 @@ export const POST = withErrorHandler(async (
             },
         },
     });
+
+    // Logged, and the SDR who booked it is told (lib/meetings/lifecycle.ts).
+    await recordMeetingChange({ actionId, from: statusBefore, to: "CANCELLED", actor: actorOf(session.user), reason: cancellationReason });
 
     const contactName = [updated.contact?.firstName, updated.contact?.lastName].filter(Boolean).join(" ") || "Contact";
     const companyName = updated.contact?.company?.name ?? "Entreprise";

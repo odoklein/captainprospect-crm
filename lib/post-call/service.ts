@@ -118,6 +118,8 @@ async function execute(row: { id: string; kind: string; sdrId: string; title: st
             const config = await statusConfigService.getEffectiveStatusConfig({ campaignId: row.campaignId });
             const statusDef = config.statuses.find((s) => s.code === code);
             if (!statusDef) throw new ProposalError(`Statut ${code} absent de cette mission`, 422);
+            // An RDV needs its slot and format: it is booked in the RDV form, never from a suggestion.
+            if (statusDef.code === "MEETING_BOOKED" || code === "MEETING_BOOKED") throw new ProposalError("Un RDV se prend dans le formulaire de prise de RDV, avec sa date", 409);
             const sdr = { id: row.sdrId, role: (await prisma.user.findUnique({ where: { id: row.sdrId }, select: { role: true } }))?.role ?? "SDR" };
             const refusal = await ownershipRefusal(sdr, { companyId: row.companyId, contactId: row.contactId }, code);
             if (refusal) throw new ProposalError(refusal, 409);

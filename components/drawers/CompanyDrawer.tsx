@@ -441,12 +441,17 @@ export function CompanyDrawer({
             showError("Erreur", "Une note est requise pour ce résultat");
             return;
         }
+        const isRdv = newActionResult === "MEETING_BOOKED";
+        if (isRdv && !newCallbackDateValue) {
+            showError("Erreur", "Indiquez la date et l'heure du RDV");
+            return;
+        }
         setNewActionSaving(true);
         try {
             await recordAction(
                 newActionResult,
                 newActionNote.trim() || undefined,
-                isCallbackResult(newActionResult) && newCallbackDateValue
+                (isCallbackResult(newActionResult) || isRdv) && newCallbackDateValue
                     ? new Date(newCallbackDateValue).toISOString()
                     : undefined
             );
@@ -830,6 +835,23 @@ export function CompanyDrawer({
                                                 L&apos;appel est classé « Envoi mail » avec votre note. L&apos;email part plus tard.
                                             </p>
                                         )}
+                                    </div>
+                                )}
+                                {/* RDV pris: its date is required (no RDV is saved without its slot) */}
+                                {newActionResult === "MEETING_BOOKED" && (
+                                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <Clock className="w-5 h-5 text-slate-600" />
+                                            <label className="text-sm font-medium text-slate-900">Date et heure du RDV</label>
+                                        </div>
+                                        <DateTimePicker
+                                            value={newCallbackDateValue}
+                                            onChange={setNewCallbackDateValue}
+                                            placeholder="Choisir la date du RDV…"
+                                        />
+                                        <p className="text-xs text-slate-500 mt-2">
+                                            Le RDV part au SAS. Le client le voit une fois validé.
+                                        </p>
                                     </div>
                                 )}
                                 {/* Rappel demandé: date de rappel */}

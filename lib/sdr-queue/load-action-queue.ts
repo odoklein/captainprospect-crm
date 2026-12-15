@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { LAST_ACTION_CTES } from "@/lib/sdr-queue/last-action";
 import { findWorkedCompanyIds } from "@/lib/sdr-queue/company-history";
 import { findAbsentRdvRecalls } from "@/lib/sdr-queue/absent-rdv";
+import { findEmailOpenedRecalls } from "@/lib/sdr-queue/email-opened";
 import { findSharedPhoneCalls, sharedPhoneRowKey } from "@/lib/sdr-queue/shared-phone";
 import { cooldownCutoff, getCooldownDisabledListIds, summarizePaused } from "@/lib/sdr-queue/cooldown";
 import { statusConfigService } from "@/lib/services/StatusConfigService";

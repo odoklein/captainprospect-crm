@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { recordMeetingChange, SYSTEM_ACTOR } from "@/lib/meetings/lifecycle";
 
 /**
  * An absent RDV is called back at most ABSENT_MAX_ATTEMPTS times. Past that,
@@ -69,6 +70,7 @@ export async function retireAbsenceIfCapped(input: {
             },
         });
         retired += updated.count;
+        if (updated.count) await recordMeetingChange({ actionId: absence.id, from: "NO_SHOW", to: "CLOSED", actor: SYSTEM_ACTOR, reason: ABSENT_CAP_REASON, notify: false });
     }
     return retired;
 }

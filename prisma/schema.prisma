@@ -1358,6 +1358,7 @@ model Action {
 
   meetingFeedback MeetingFeedback?
   feedbackHistory MeetingFeedbackHistory[]
+  meetingEvents   MeetingEvent[]
 
   @@index([companyId])
   @@index([contactId])
@@ -4069,6 +4070,24 @@ model MeetingFeedbackHistory {
   @@index([actionId, replacedAt])
 }
 
+/// One line per change of an RDV's status (lib/meetings/lifecycle.ts): who, when, why.
+/// Statuses are those of lib/meetings/status.ts (BOOKED, CONFIRMED, REFUSED, CANCELLED, HELD, NO_SHOW, CLOSED).
+model MeetingEvent {
+  id         String   @id @default(cuid())
+  actionId   String
+  action     Action   @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  fromStatus String?
+  toStatus   String
+  actorId    String?
+  /// SDR, MANAGER, CLIENT, COMMERCIAL, BUSINESS_DEVELOPER, BOOKER or SYSTEM (scheduled job, migration).
+  actorRole  String?
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([actionId, createdAt])
+  @@index([toStatus, createdAt])
+}
+
 model SdrDailyFeedback {
   id             String                    @id @default(cuid())
   sdrId          String
@@ -6405,4 +6424,31 @@ model ScheduledEmail {
   @@index([sentById, status])
   @@index([contactId])
   @@index([companyId])
+}
+
+/// Saved sourcing search re-run on a schedule (« veille »): the companies that
+/// appeared since the manager last opened it. No foreign keys on purpose: a
+/// watch outlives a deleted user or mission without blocking either.
+model SourcingWatch {
+  id          String    @id @default(cuid())
+  name        String
+  /// SourcingQuery as the sourcing page sent it.
+  query       Json
+  sources     String[]
+  /// The sentence the search was described with, when there was one.
+  sentence    String?   @db.Text
+  missionId   String?
+  cadence     String    @default("weekly") // weekly | monthly
+  createdById String
+  /// Keys (SIREN, domain, phone, name + département) of every company already seen.
+  knownKeys   Json      @default("[]")
+  /// Companies found since the watch was last opened (at most 500).
+  newLeads    Json      @default("[]")
+  newCount    Int       @default(0)
+  lastRunAt   DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([createdById])
 }

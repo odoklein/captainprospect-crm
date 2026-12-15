@@ -2,21 +2,23 @@ import { useQuery } from "@tanstack/react-query";
 import { SDR_MEETINGS_QUERY_KEY } from "@/lib/query-keys";
 import { fetchJson } from "../_lib/api";
 import type { Meeting } from "../_types";
+import { parisMidnight } from "@/lib/api-v1/dates";
 
 /** "YYYY-MM" (month the RDV was booked in) or "all". */
 export type SdrMeetingsPeriod = string;
 
+/** The current month in Paris, where primes and invoices are counted. */
 export function currentMonthPeriod(now = new Date()): SdrMeetingsPeriod {
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
 }
 
-/** Month boundaries in the SDR's own timezone, sent as exact instants. */
+/** Month boundaries in Paris time (not the browser's), sent as exact instants. */
 function monthRange(period: SdrMeetingsPeriod): { start: Date; end: Date } | null {
     const m = /^(\d{4})-(\d{2})$/.exec(period);
     if (!m) return null;
     const year = Number(m[1]);
-    const month = Number(m[2]) - 1;
-    return { start: new Date(year, month, 1), end: new Date(year, month + 1, 1) };
+    const month = Number(m[2]);
+    return { start: parisMidnight(year, month, 1), end: parisMidnight(year, month + 1, 1) };
 }
 
 interface SdrMeetingsQueryOptions {

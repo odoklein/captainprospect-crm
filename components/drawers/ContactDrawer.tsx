@@ -602,7 +602,12 @@ export function ContactDrawer({
     // COPY TO CLIPBOARD
     // ============================================
 
-    const recordAction = async (result: string, note?: string, callbackDate?: string) => {
+    const recordAction = async (
+        result: string,
+        note?: string,
+        callbackDate?: string,
+        meeting?: { meetingType?: string; meetingAddress?: string; meetingJoinUrl?: string; meetingPhone?: string },
+    ) => {
         const campaignId = campaigns[0]?.id;
         if (!contact || !campaignId) return false;
         const selectedCampaign = campaigns[0];
@@ -617,6 +622,7 @@ export function ContactDrawer({
                 result,
                 note: note || undefined,
                 callbackDate: callbackDate || undefined,
+                ...(meeting ?? {}),
             }),
         });
         const json = await res.json();
@@ -660,13 +666,32 @@ export function ContactDrawer({
             showError("Erreur", "Une note est requise pour ce résultat");
             return;
         }
+        const isRdv = newActionResult === "MEETING_BOOKED";
+        if (isRdv && (!rdvDate || !meetingType)) {
+            showError("Erreur", "Indiquez la date, l'heure et le type du RDV");
+            return;
+        }
+        if (isRdv && meetingType === "PHYSIQUE" && !meetingAddress.trim()) {
+            showError("Erreur", "Indiquez l'adresse du RDV");
+            return;
+        }
         setNewActionSaving(true);
         try {
             await recordAction(
                 newActionResult,
                 newActionNote.trim() || undefined,
-                isCallbackResult(newActionResult) && newCallbackDateValue
-                    ? new Date(newCallbackDateValue).toISOString()
+                isRdv
+                    ? new Date(rdvDate).toISOString()
+                    : isCallbackResult(newActionResult) && newCallbackDateValue
+                        ? new Date(newCallbackDateValue).toISOString()
+                        : undefined,
+                isRdv
+                    ? {
+                        meetingType: meetingType || undefined,
+                        meetingAddress: meetingType === "PHYSIQUE" ? meetingAddress.trim() : undefined,
+                        meetingJoinUrl: meetingType === "VISIO" && meetingJoinUrl.trim() ? meetingJoinUrl.trim() : undefined,
+                        meetingPhone: meetingType === "TELEPHONIQUE" ? (meetingPhone || contact.phone || undefined) : undefined,
+                    }
                     : undefined
             );
         } catch {
@@ -1327,12 +1352,12 @@ export function ContactDrawer({
                                         />
 
                                         {/* Meeting booked: client booking calendar */}
-                                        {newActionResult === "MEETING_BOOKED" &&
-                                            (clientBookingUrl || clientInterlocuteurs.some((i) => (i.bookingLinks?.length ?? 0) > 0)) && (
+                                        {/* RDV pris: date and format always asked; the client calendar when there is one */}
+                                        {newActionResult === "MEETING_BOOKED" && (
                                                 <div className="space-y-3.5 rounded-panel bg-surface-2 p-3.5">
                                                     <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                                                         <Calendar className="h-4 w-4 text-ink-3" aria-hidden />
-                                                        Calendrier client
+                                                        Rendez-vous
                                                     </div>
                                                     <div>
                                                         <label htmlFor="contact-rdv-date" className="mb-1.5 block text-[13px] font-medium text-ink-2">
@@ -1423,6 +1448,7 @@ export function ContactDrawer({
                                                             />
                                                         </div>
                                                     )}
+                                                    {(clientBookingUrl || clientInterlocuteurs.some((i) => (i.bookingLinks?.length ?? 0) > 0)) && (
                                                     <Button
                                                         type="button"
                                                         variant="secondary"
@@ -1433,6 +1459,7 @@ export function ContactDrawer({
                                                         <Calendar className="h-4 w-4" aria-hidden />
                                                         Ouvrir le calendrier client
                                                     </Button>
+                                                    )}
                                                 </div>
                                             )}
 

@@ -20,6 +20,7 @@ import {
 } from '@/lib/meetings/noShowWindow';
 import { notifySdrOfAbsence } from '@/lib/meetings/absenceSdrAlert';
 import { emailClientOfAbsence } from '@/lib/meetings/absenceClientEmail';
+import { actorOf, currentMeetingStatus, recordMeetingChange } from '@/lib/meetings/lifecycle';
 
 export const GET = withErrorHandler(async (
     request: NextRequest,
@@ -116,6 +117,7 @@ export const POST = withErrorHandler(async (
     }
 
     const previous = await prisma.meetingFeedback.findUnique({ where: { actionId }, select: { outcome: true } });
+    const statusBefore = await currentMeetingStatus(actionId);
 
     const feedback = await prisma.meetingFeedback.upsert({
         where: { actionId },
@@ -135,6 +137,7 @@ export const POST = withErrorHandler(async (
             reportedById: session.user.id,
         },
     });
+    await recordMeetingChange({ actionId, from: statusBefore, to: await currentMeetingStatus(actionId), actor: actorOf(session.user), reason: 'retour du client' });
 
     const contact = await prisma.action.findUnique({
         where: { id: actionId },

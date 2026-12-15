@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { recordMeetingChange, SYSTEM_ACTOR } from "@/lib/meetings/lifecycle";
 import { resetAbsenceOnReschedule } from "@/lib/meetings/feedbackHistory";
 import { createClientPortalNotification, sendRdvRescheduledEmailNotification } from "@/lib/notifications";
 
@@ -71,8 +72,10 @@ async function findAbsentToRebook(input: AbsentRebookInput) {
 
     return prisma.action.findFirst({
         where: {
+            // A live absence only: validated (feedback exists only then) and not given up.
             result: "MEETING_BOOKED",
-            meetingFeedback: { is: { outcome: "NO_SHOW" } },
+            confirmationStatus: "CONFIRMED",
+            meetingFeedback: { is: { outcome: "NO_SHOW", outOfScopeAt: null } },
             campaign: { is: { missionId: campaign.missionId } },
             ...(input.contactId
                 ? { contactId: input.contactId }
@@ -144,6 +147,14 @@ export async function rebookAbsentRdvInPlace(input: AbsentRebookInput): Promise<
         newCallbackDate: newDate,
         replacedById: input.actorId,
         now,
+    });
+    await recordMeetingChange({
+        actionId: absent.id,
+        from: "NO_SHOW",
+        to: "CONFIRMED",
+        actor: { ...SYSTEM_ACTOR, id: input.actorId },
+        reason: "absence replanifiée",
+        notify: false,
     });
 
     // Same pair as any other move of a RDV the client knows about.

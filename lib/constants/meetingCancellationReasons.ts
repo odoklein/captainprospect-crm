@@ -21,6 +21,8 @@ export const MEETING_CANCELLATION_REASON_CODES: MeetingCancellationReasonCode[] 
 
 export function getMeetingCancellationLabel(code: string | null | undefined): string {
     if (!code) return "";
+    // Stored by the SAS refusal (lib/meetings/status.ts), never offered in a picker.
+    if (code === "sas_refused") return "Refusé par le SAS";
     const found = MEETING_CANCELLATION_REASONS.find((r) => r.code === code);
     return found ? found.label : code;
 }

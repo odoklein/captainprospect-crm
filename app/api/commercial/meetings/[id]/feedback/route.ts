@@ -17,6 +17,7 @@ import {
 } from '@/lib/meetings/noShowWindow';
 import { notifySdrOfAbsence } from '@/lib/meetings/absenceSdrAlert';
 import { emailClientOfAbsence } from '@/lib/meetings/absenceClientEmail';
+import { actorOf, currentMeetingStatus, recordMeetingChange } from '@/lib/meetings/lifecycle';
 
 async function verifyCommercialAccessToAction(actionId: string, interlocuteurId: string) {
     const interlocuteur = await prisma.clientInterlocuteur.findUnique({
@@ -123,6 +124,7 @@ export const POST = withErrorHandler(async (
         throw new AuthError('Un feedback a déjà été soumis pour ce rendez-vous');
     }
 
+    const statusBefore = await currentMeetingStatus(actionId);
     const feedback = await prisma.meetingFeedback.create({
         data: {
             actionId,
@@ -133,6 +135,7 @@ export const POST = withErrorHandler(async (
             reportedById: session.user.id,
         },
     });
+    await recordMeetingChange({ actionId, from: statusBefore, to: await currentMeetingStatus(actionId), actor: actorOf(session.user), reason: 'retour du commercial' });
 
     const alertData = buildAlertData(action, interlocuteur);
     if (outcome === 'NO_SHOW') {
@@ -194,6 +197,7 @@ export const PATCH = withErrorHandler(async (
         throw new AuthError(NO_SHOW_WINDOW_CLOSED_MESSAGE, 403);
     }
 
+    const statusBefore = await currentMeetingStatus(actionId);
     const updated = await prisma.meetingFeedback.update({
         where: { actionId },
         data: {
@@ -204,6 +208,7 @@ export const PATCH = withErrorHandler(async (
             reportedById: session.user.id,
         },
     });
+    await recordMeetingChange({ actionId, from: statusBefore, to: await currentMeetingStatus(actionId), actor: actorOf(session.user), reason: 'retour du commercial modifié' });
 
     const finalOutcome = outcome || existing.outcome;
     if (finalOutcome === 'NO_SHOW' && existing.outcome !== 'NO_SHOW') {

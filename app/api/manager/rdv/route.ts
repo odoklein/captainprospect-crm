@@ -7,7 +7,6 @@ import {
   getPaginationParams,
 } from "@/lib/api-utils";
 import { Prisma } from "@prisma/client";
-import { createClientPortalNotification, sendNewRdvEmailNotification } from "@/lib/notifications";
 import { filterRdvList } from "@/lib/utils/meetingFilters";
 import { buildRdvOverview } from "@/lib/rdv/overview";
 
@@ -41,74 +40,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
   const now = new Date();
 
-  // SAS RDV: auto-confirm booked meetings after 24h without confirmation
-  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const toAutoConfirm = await prisma.action.findMany({
-    where: {
-      result: "MEETING_BOOKED",
-      confirmationStatus: "PENDING",
-      createdAt: { lt: cutoff },
-    },
-    select: {
-      id: true,
-      callbackDate: true,
-      interlocuteurId: true,
-      meetingType: true,
-      meetingJoinUrl: true,
-      meetingAddress: true,
-      meetingPhone: true,
-      contact: { select: { firstName: true, lastName: true, company: { select: { name: true } } } },
-      company: { select: { name: true } },
-      campaign: { select: { mission: { select: { id: true, name: true, clientId: true } } } },
-    },
-    take: 500,
-  });
-
-  if (toAutoConfirm.length > 0) {
-    await prisma.action.updateMany({
-      where: { id: { in: toAutoConfirm.map((m) => m.id) } },
-      data: {
-        confirmationStatus: "CONFIRMED",
-        confirmationUpdatedAt: now,
-        confirmedAt: now,
-      },
-    });
-
-    // Background notification dispatch to prevent blocking API response
-    void (async () => {
-      try {
-        await Promise.allSettled(
-          toAutoConfirm
-            .filter((m) => !!m.campaign?.mission?.clientId)
-            .map(async (m) => {
-              const clientId = m.campaign!.mission!.clientId!;
-              await createClientPortalNotification(clientId, {
-                title: "Nouveau RDV confirmé",
-                message: "Un rendez-vous a été confirmé pour une de vos missions.",
-                type: "success",
-                link: "/client/portal/meetings",
-              });
-
-              void sendNewRdvEmailNotification(clientId, {
-                contactFirstName: m.contact?.firstName ?? null,
-                contactLastName: m.contact?.lastName ?? null,
-                companyName: m.company?.name ?? m.contact?.company?.name ?? null,
-                missionName: m.campaign?.mission?.name ?? null,
-                scheduledAt: m.callbackDate ?? null,
-                meetingChannel: (m.channel as any) ?? "CALL",
-                meetingType: (m.meetingType as any) ?? null,
-                meetingJoinUrl: m.meetingJoinUrl ?? null,
-                meetingAddress: m.meetingAddress ?? null,
-                meetingPhone: m.meetingPhone ?? null,
-                interlocuteurId: m.interlocuteurId ?? undefined,
-              });
-            })
-        );
-      } catch (err) {
-        console.error("Auto-confirm background notification error:", err);
-      }
-    })();
-  }
+  // Validation without the SAS now runs as a scheduled job (lib/meetings/auto-validate.ts),
+  // not as a side effect of opening this page.
 
   const where: Prisma.ActionWhereInput = {
     result: { in: ["MEETING_BOOKED", "MEETING_CANCELLED"] },

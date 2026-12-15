@@ -10,6 +10,8 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { ownershipRefusal, syncOwnershipAfterAction } from '@/lib/ownership/service';
 import { prisma } from '@/lib/prisma';
 import { requireRole, withErrorHandler, validateRequest } from '@/lib/api-utils';
+import { rdvDateProblem } from '@/lib/services/ActionService';
+import { actorOf, recordMeetingChange } from '@/lib/meetings/lifecycle';
 import { z } from 'zod';
 import { autoEnrichAction } from '@/lib/call-enrichment/auto-enrichment';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
@@ -250,7 +252,8 @@ async function attachCallToRdv(input: {
 // ============================================
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-    const session = await requireRole(['SDR', 'BUSINESS_DEVELOPER', 'MANAGER'], request);
+    // BOOKER: the role whose job is booking RDVs (it was refused here).
+    const session = await requireRole(['SDR', 'BUSINESS_DEVELOPER', 'BOOKER', 'MANAGER'], request);
     const { contactId, companyId, eventData, rdvDate, meetingType, meetingCategory, meetingAddress, meetingJoinUrl, meetingPhone, interlocuteurId, interlocuteurName, note, telephonyCallId } = await validateRequest(request, bookingSuccessSchema);
 
     const bookingSourceLabel = interlocuteurName?.trim()
@@ -264,6 +267,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     const scheduledAt = rdvDate
         ? new Date(rdvDate)
         : extractScheduledStartTime(eventData);
+    // No RDV without its slot, nor one already over (same rule as ActionService).
+    const dateProblem = rdvDateProblem(scheduledAt);
+    if (dateProblem) return NextResponse.json({ success: false, error: dateProblem }, { status: 400 });
 
     const resolvedMeetingJoinUrl =
         meetingType === 'VISIO'
@@ -387,6 +393,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         });
 
         await syncOwnershipAfterAction({ id: session.user.id, role: session.user.role }, { id: action.id, contactId: contact.id, companyId: contact.company.id, result: 'MEETING_BOOKED', callbackDate: scheduledAt ?? null });
+
+        await recordMeetingChange({ actionId: action.id, from: null, to: 'BOOKED', actor: actorOf(session.user), reason: 'calendrier', notify: false });
 
         const callLinked = await attachCallToRdv({
             actionId: action.id,
@@ -517,6 +525,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     });
 
     await syncOwnershipAfterAction({ id: session.user.id, role: session.user.role }, { id: action.id, contactId: null, companyId: company.id, result: 'MEETING_BOOKED', callbackDate: scheduledAt ?? null });
+
+    await recordMeetingChange({ actionId: action.id, from: null, to: 'BOOKED', actor: actorOf(session.user), reason: 'calendrier', notify: false });
 
     const callLinked = await attachCallToRdv({
         actionId: action.id,

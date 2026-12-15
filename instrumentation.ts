@@ -5,5 +5,8 @@ export async function register() {
     if (process.env.NEXT_RUNTIME === "nodejs") {
         const { startIntegrationKeys } = await import("@/lib/integrations/store");
         await startIntegrationKeys();
+        // RDV validation, reminders and feedback requests (lib/jobs/meeting-jobs.ts).
+        const { startMeetingJobs } = await import("@/lib/jobs/meeting-jobs");
+        startMeetingJobs();
     }
 }

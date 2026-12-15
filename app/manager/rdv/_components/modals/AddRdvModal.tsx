@@ -340,7 +340,7 @@ export function AddRdvModal({ isOpen, onClose, onSuccess }: AddRdvModalProps) {
         contactId: finalContactId,
         companyId: finalCompanyId,
         meetingType,
-        duration: duration || undefined,
+        // Action.duration is the call length in seconds; the RDV length (minutes) is not stored there.
         note: note.trim() || undefined,
         meetingCategory: meetingCategory || undefined,
         meetingAddress: meetingType === "PHYSIQUE" ? meetingAddress.trim() || undefined : undefined,

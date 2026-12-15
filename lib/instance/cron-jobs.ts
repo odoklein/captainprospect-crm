@@ -56,6 +56,13 @@ export const CRON_JOBS: CronJob[] = [
         run: async (r) => (await import("@/app/api/cron/messaging-outbox/route")).GET(r),
     },
     {
+        id: "meeting-auto-validate",
+        schedule: "*/10 * * * *",
+        description: "Valide les RDV que le SAS n'a pas traités : 24 h après la prise, ou 2 h avant le créneau.",
+        missedRun: "Les RDV restent « en attente » : le client n'est pas prévenu et ne peut ni annuler ni donner son avis.",
+        run: async (r) => (await import("@/app/api/cron/meeting-auto-validate/route")).GET(r),
+    },
+    {
         id: "meeting-reminders",
         schedule: "0 * * * *",
         description: "Rappelle aux clients leurs rendez-vous des prochaines 24 h.",
@@ -89,6 +96,13 @@ export const CRON_JOBS: CronJob[] = [
         description: "Génère les brouillons de facture du mois écoulé.",
         missedRun: "Les brouillons de facture du mois ne sont pas créés (rattrapables à la main).",
         run: async (r) => (await import("@/app/api/billing/cron/month-end/route")).GET(r),
+    },
+    {
+        id: "sourcing-watches",
+        schedule: "0 5 * * *",
+        description: "Sourcing : relance les veilles dont la semaine (ou le mois) est passée et garde les sociétés nouvelles.",
+        missedRun: "Les veilles n'affichent plus de nouvelles sociétés tant qu'un manager ne les relance pas à la main.",
+        run: async (r) => (await import("@/app/api/cron/sourcing-watches/route")).GET(r),
     },
 ];
 

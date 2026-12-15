@@ -23,6 +23,7 @@ import {
 import { notifyManagersClientSignal, createNotification } from "@/lib/notifications";
 import { emailClientOfAbsence } from "@/lib/meetings/absenceClientEmail";
 import { emitCrmEvent } from "@/lib/integrations/messaging/events";
+import { actorOf, currentMeetingStatus, recordMeetingChange } from "@/lib/meetings/lifecycle";
 
 /** How far back the list looks. Older than this and a no-show is history, not a task. */
 const LOOKBACK_DAYS = 120;
@@ -224,6 +225,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     }
 
     const note = body.note?.trim() || null;
+    const statusBefore = await currentMeetingStatus(action.id);
 
     await prisma.meetingFeedback.upsert({
         where: { actionId: action.id },
@@ -250,6 +252,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
     // First time this RDV is flagged absent: confirm it to the client by email.
     if (action.meetingFeedback?.outcome !== "NO_SHOW") void emailClientOfAbsence(action.id);
+    // Logged; the SDR is told (lib/meetings/lifecycle.ts).
+    await recordMeetingChange({ actionId: action.id, from: statusBefore, to: await currentMeetingStatus(action.id), actor: actorOf(session.user), reason: note ?? "absence signalée par le manager" });
 
     // Reassign SDR if a target SDR was selected and differs from current
     let targetSdrId = action.sdr?.id;
@@ -378,7 +382,9 @@ export const PATCH = withErrorHandler(async (request: NextRequest) => {
                 }
                 : { standByAt: null, standByReason: null, standById: null };
 
+    const statusBefore = await currentMeetingStatus(action.id);
     await prisma.meetingFeedback.update({ where: { actionId: action.id }, data });
+    await recordMeetingChange({ actionId: action.id, from: statusBefore, to: await currentMeetingStatus(action.id), actor: actorOf(session.user), reason: body.reason?.trim() || null });
 
     const refreshed = await prisma.action.findUnique({
         where: { id: action.id },

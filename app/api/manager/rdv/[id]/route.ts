@@ -13,12 +13,25 @@ import { z } from "zod";
 import { detectMeetingCategoryFromNote } from "@/lib/services/ActionService";
 import {
   createClientPortalNotification,
-  sendNewRdvEmailNotification,
   sendRdvRescheduledEmailNotification,
-  sendRdvCancelledEmailNotification,
 } from "@/lib/notifications";
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from "@/lib/meetings/clientEmailGate";
 import { emailClientOfAbsence } from "@/lib/meetings/absenceClientEmail";
+import { meetingStatusOf, type MeetingStatus } from "@/lib/meetings/status";
+import { actorOf, currentMeetingStatus, MeetingTransitionError, recordMeetingChange, transitionMeeting } from "@/lib/meetings/lifecycle";
+
+/** The status the SAS buttons ask for, from the fields this route has always received. */
+function requestedStatus(
+  before: MeetingStatus | null,
+  body: { result?: string; confirmationStatus?: string },
+): Exclude<MeetingStatus, "HELD" | "NO_SHOW" | "CLOSED"> | "INVALID" | null {
+  if (body.result === "MEETING_CANCELLED") return "CANCELLED";
+  if (body.confirmationStatus === "CANCELLED") return before === "BOOKED" ? "REFUSED" : "CANCELLED";
+  if (body.confirmationStatus === "PENDING") return before === "BOOKED" ? null : "INVALID";
+  const validatedNow = before === "CONFIRMED" || before === "HELD" || before === "NO_SHOW" || before === "CLOSED";
+  if (body.confirmationStatus === "CONFIRMED" || body.result === "MEETING_BOOKED") return validatedNow ? null : "CONFIRMED";
+  return null;
+}
 
 const updateSchema = z.object({
   note: z.string().optional(),
@@ -55,8 +68,15 @@ export const PUT = withErrorHandler(
     const { id } = await params;
     const body = await validateRequest(request, updateSchema);
 
-    const action = await prisma.action.findUnique({ where: { id } });
+    const action = await prisma.action.findUnique({ where: { id }, include: { meetingFeedback: { select: { outcome: true, outOfScopeAt: true } } } });
     if (!action) throw new NotFoundError("RDV introuvable");
+    const actor = actorOf(session.user);
+    const statusBefore = meetingStatusOf(action);
+    const target = requestedStatus(statusBefore, body);
+    if (target === "INVALID") return errorResponse("Un RDV validé ne repasse pas en attente.", 400);
+    if (body.callbackDate !== undefined && new Date(body.callbackDate).getTime() < Date.now() - 5 * 60 * 1000 && action.callbackDate?.toISOString() !== body.callbackDate) {
+      return errorResponse("Cette date est déjà passée. Choisissez la date à venir du RDV.", 400);
+    }
 
     const previousCallbackDate = action.callbackDate;
     const actionUpdate: Record<string, unknown> = {};
@@ -66,25 +86,13 @@ export const PUT = withErrorHandler(
     if (body.contactId !== undefined) actionUpdate.contactId = body.contactId;
     if (body.callbackDate !== undefined) actionUpdate.callbackDate = new Date(body.callbackDate);
     if (body.meetingType !== undefined) actionUpdate.meetingType = body.meetingType;
-    if (body.result !== undefined) actionUpdate.result = body.result;
-    if (body.confirmationStatus !== undefined) {
-      actionUpdate.confirmationStatus = body.confirmationStatus;
-      actionUpdate.confirmationUpdatedAt = new Date();
-      if (body.confirmationStatus === "CONFIRMED") {
-        actionUpdate.confirmedAt = new Date();
-        actionUpdate.confirmedById = session.user.id;
-      }
-      if (body.confirmationStatus !== "CONFIRMED") {
-        actionUpdate.confirmedAt = null;
-        actionUpdate.confirmedById = null;
-      }
-    }
+    // result and confirmationStatus are not written here: they are a status change (below).
     if (body.sdrId !== undefined) actionUpdate.sdrId = body.sdrId;
     if (body.meetingAddress !== undefined) actionUpdate.meetingAddress = body.meetingAddress;
     if (body.meetingJoinUrl !== undefined) actionUpdate.meetingJoinUrl = body.meetingJoinUrl;
     if (body.meetingPhone !== undefined) actionUpdate.meetingPhone = body.meetingPhone;
     if (body.channel !== undefined) actionUpdate.channel = body.channel;
-    if (body.cancellationReason !== undefined) actionUpdate.cancellationReason = body.cancellationReason;
+    if (body.cancellationReason !== undefined && !target) actionUpdate.cancellationReason = body.cancellationReason;
     if (body.rdvFiche !== undefined) {
       actionUpdate.rdvFiche = body.rdvFiche;
       actionUpdate.rdvFicheUpdatedAt = new Date();
@@ -100,9 +108,20 @@ export const PUT = withErrorHandler(
       if (detected) actionUpdate.meetingCategory = detected;
     }
 
-    const updated = await prisma.action.update({
+    if (Object.keys(actionUpdate).length > 0) await prisma.action.update({ where: { id }, data: actionUpdate });
+
+    // Valider, refuser, annuler, rétablir: one status change, logged and notified by the lifecycle.
+    if (target) {
+      try {
+        await transitionMeeting(id, target, actor, { reason: body.cancellationReason ?? null, note: body.note ?? null });
+      } catch (err) {
+        if (err instanceof MeetingTransitionError) return errorResponse(err.message, err.status);
+        throw err;
+      }
+    }
+
+    const updated = await prisma.action.findUniqueOrThrow({
       where: { id },
-      data: actionUpdate,
       include: {
         contact: { include: { company: true } },
         sdr: { select: { id: true, name: true, email: true } },
@@ -167,59 +186,7 @@ export const PUT = withErrorHandler(
         }
     }
 
-    // A booked RDV that a manager cancels: tell the client and the commercial it
-    // was assigned to (and to remove it from their calendar). Judged on the status
-    // BEFORE this update, so a RDV the client never heard about stays silent.
-    if (body.result === "MEETING_CANCELLED" && action.result === "MEETING_BOOKED") {
-      const clientId = updated.campaign?.mission?.clientId;
-      if (clientId) {
-        if (canEmailClientAboutMeeting(action.confirmationStatus)) {
-          void sendRdvCancelledEmailNotification(clientId, {
-            contactFirstName: updated.contact?.firstName ?? null,
-            contactLastName: updated.contact?.lastName ?? null,
-            companyName: updated.contact?.company?.name ?? null,
-            missionName: updated.campaign?.mission?.name ?? null,
-            scheduledAt: updated.callbackDate ?? null,
-            meetingChannel: updated.channel,
-            meetingType: updated.meetingType as "VISIO" | "PHYSIQUE" | "TELEPHONIQUE" | null,
-            interlocuteurId: updated.interlocuteur?.id ?? updated.interlocuteurId ?? undefined,
-          });
-        } else {
-          console.info(meetingEmailSkippedReason(action.id, action.confirmationStatus));
-        }
-      }
-    }
-
-    // SAS RDV: notify client ONLY when RDV becomes CONFIRMED
-    if (
-      body.confirmationStatus === "CONFIRMED" &&
-      action.confirmationStatus !== "CONFIRMED" &&
-      updated.result === "MEETING_BOOKED"
-    ) {
-      const clientId = updated.campaign?.mission?.clientId;
-      if (clientId) {
-        await createClientPortalNotification(clientId, {
-          title: "Nouveau RDV confirmé",
-          message: "Un rendez-vous a été confirmé pour une de vos missions.",
-          type: "success",
-          link: "/client/portal/meetings",
-        });
-
-        void sendNewRdvEmailNotification(clientId, {
-          contactFirstName: updated.contact?.firstName ?? null,
-          contactLastName: updated.contact?.lastName ?? null,
-          companyName: updated.contact?.company?.name ?? null,
-          missionName: updated.campaign?.mission?.name ?? null,
-          scheduledAt: updated.callbackDate ?? null,
-          meetingChannel: (updated.channel as any) ?? "CALL",
-          meetingType: (updated.meetingType as any) ?? null,
-          meetingJoinUrl: updated.meetingJoinUrl ?? null,
-          meetingAddress: updated.meetingAddress ?? null,
-          meetingPhone: updated.meetingPhone ?? null,
-          interlocuteurId: updated.interlocuteur?.id ?? (updated as any).interlocuteurId ?? undefined,
-        });
-      }
-    }
+    // Cancelled and validated RDVs are told to the client by the lifecycle (lib/meetings/lifecycle.ts).
 
     if (
       body.feedbackOutcome !== undefined ||
@@ -227,6 +194,7 @@ export const PUT = withErrorHandler(
       body.feedbackNote !== undefined
     ) {
       const previousFeedback = await prisma.meetingFeedback.findUnique({ where: { actionId: id }, select: { outcome: true } });
+      const beforeFeedback = await currentMeetingStatus(id);
       await prisma.meetingFeedback.upsert({
         where: { actionId: id },
         create: {
@@ -248,6 +216,7 @@ export const PUT = withErrorHandler(
       if (body.feedbackOutcome === "NO_SHOW" && previousFeedback?.outcome !== "NO_SHOW") {
         void emailClientOfAbsence(id);
       }
+      await recordMeetingChange({ actionId: id, from: beforeFeedback, to: await currentMeetingStatus(id), actor, reason: "retour saisi par le manager" });
     }
 
     return successResponse(updated);
@@ -259,13 +228,20 @@ export const DELETE = withErrorHandler(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
   ) => {
-    await requireRole(["MANAGER"], request);
+    const session = await requireRole(["MANAGER"], request);
     const { id } = await params;
 
-    const action = await prisma.action.findUnique({ where: { id } });
+    const action = await prisma.action.findUnique({ where: { id }, select: { id: true } });
     if (!action) throw new NotFoundError("RDV introuvable");
 
-    await prisma.action.delete({ where: { id } });
-    return successResponse({ deleted: true });
+    // Nobody deletes an RDV (decision of 14 Dec 2026): it is cancelled as « créé par erreur »,
+    // so the history, the counts and the invoices that already used it still add up.
+    try {
+      await transitionMeeting(id, "CANCELLED", actorOf(session.user), { reason: "by_mistake" });
+    } catch (err) {
+      if (err instanceof MeetingTransitionError) return errorResponse(err.message, err.status);
+      throw err;
+    }
+    return successResponse({ deleted: false, cancelled: true });
   }
 );

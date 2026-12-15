@@ -21,10 +21,10 @@ import { z } from 'zod';
 import {
     createClientPortalNotification,
     sendRdvRescheduledEmailNotification,
-    sendRdvCancelledEmailNotification,
 } from '@/lib/notifications';
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from '@/lib/meetings/clientEmailGate';
 import { withScheduledText } from '@/lib/callbacks/note';
+import { actorOf, MeetingTransitionError, recordMeetingChange, transitionMeeting } from '@/lib/meetings/lifecycle';
 
 // ============================================
 // PATCH /api/actions/[id] - Update callback date (reschedule rappel) or meeting (result + note + cancellationReason + callbackDate)
@@ -83,6 +83,16 @@ export const PATCH = withErrorHandler(async (
     }
 
     const isMeetingAction = action.result === 'MEETING_BOOKED' || action.result === 'MEETING_CANCELLED';
+    const actor = actorOf(session.user);
+    // A cancelled RDV is brought back only by the SAS (« Re-confirmer » on the RDV page).
+    if (isMeetingAction && data.result === 'MEETING_BOOKED' && action.result === 'MEETING_CANCELLED') {
+        return errorResponse('Ce RDV est annulé. Un manager peut le rétablir depuis la page RDV.', 409);
+    }
+    const cancelling = isMeetingAction && data.result === 'MEETING_CANCELLED' && action.result !== 'MEETING_CANCELLED';
+    // Moving an RDV: never to a date already past.
+    if (isMeetingAction && data.callbackDate && data.callbackDate.getTime() < Date.now() - 5 * 60 * 1000 && action.callbackDate?.getTime() !== data.callbackDate.getTime()) {
+        return errorResponse('Cette date est déjà passée. Choisissez la date à venir du RDV.', 400);
+    }
 
     // Meeting: result + note + cancellationReason (when cancelling) + callbackDate (reschedule); Callback: callbackDate + note
     if (isMeetingAction && data.result !== undefined && !meetingResults.includes(data.result as (typeof meetingResults)[number])) {
@@ -134,14 +144,8 @@ export const PATCH = withErrorHandler(async (
     if (!isMeetingAction && data.callbackDate) {
         updateData.note = withScheduledText(data.note !== undefined ? data.note : action.note, data.callbackDate);
     }
-    if (isMeetingAction && data.result !== undefined) {
-        updateData.result = data.result as (typeof meetingResults)[number];
-        if (updateData.result === 'MEETING_CANCELLED') {
-            updateData.confirmationStatus = 'CANCELLED';
-            updateData.confirmationUpdatedAt = new Date();
-        }
-    }
-    if (isMeetingAction && data.cancellationReason !== undefined) updateData.cancellationReason = data.cancellationReason;
+    // Cancelling is a status change, made by the lifecycle below (result, SAS status, reason, notifications).
+    if (isMeetingAction && data.cancellationReason !== undefined && !cancelling) updateData.cancellationReason = data.cancellationReason;
     if (isMeetingAction && data.meetingType !== undefined) updateData.meetingType = data.meetingType;
     if (isMeetingAction && data.meetingCategory !== undefined) updateData.meetingCategory = data.meetingCategory;
     if (isMeetingAction && data.meetingAddress !== undefined) updateData.meetingAddress = data.meetingAddress;
@@ -170,10 +174,30 @@ export const PATCH = withErrorHandler(async (
             throw error;
         }
         updateData.result = resolvedGeneralResult;
+        // Re-qualified as an RDV: it needs its slot, like any booking, and goes to the SAS.
+        if (resolvedGeneralResult === 'MEETING_BOOKED') {
+            if (!data.callbackDate || data.callbackDate.getTime() < Date.now() - 5 * 60 * 1000) {
+                return errorResponse('Pour un RDV, choisissez sa date à venir : utilisez « RDV pris » sur la fiche du prospect.', 400);
+            }
+            updateData.confirmationStatus = 'PENDING';
+            updateData.confirmationUpdatedAt = new Date();
+        }
     }
 
-    if (Object.keys(updateData).length === 0) {
+    if (Object.keys(updateData).length === 0 && !cancelling) {
         return errorResponse('Aucune donnée à mettre à jour', 400);
+    }
+
+    if (cancelling) {
+        try {
+            await transitionMeeting(id, 'CANCELLED', actor, { reason: data.cancellationReason ?? 'other' });
+        } catch (err) {
+            if (err instanceof MeetingTransitionError) return errorResponse(err.message, err.status);
+            throw err;
+        }
+    }
+    if (resolvedGeneralResult === 'MEETING_BOOKED') {
+        await recordMeetingChange({ actionId: id, from: null, to: 'BOOKED', actor, reason: 'action requalifiée en RDV', notify: false });
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -250,28 +274,7 @@ export const PATCH = withErrorHandler(async (
         }
     }
 
-    // A booked RDV that gets cancelled: tell the client and the commercial it was
-    // assigned to, with a reminder to remove it from their calendar. Same rule as
-    // a move — only if the client was told about it in the first place.
-    if (isMeetingAction && updateData.result === 'MEETING_CANCELLED' && action.result === 'MEETING_BOOKED') {
-        const clientId = action.campaign?.mission?.clientId;
-        if (clientId) {
-            if (canEmailClientAboutMeeting(action.confirmationStatus)) {
-                void sendRdvCancelledEmailNotification(clientId, {
-                    contactFirstName: action.contact?.firstName ?? null,
-                    contactLastName: action.contact?.lastName ?? null,
-                    companyName: action.contact?.company?.name ?? action.company?.name ?? null,
-                    missionName: action.campaign?.mission?.name ?? null,
-                    scheduledAt: action.callbackDate ?? null,
-                    meetingChannel: action.channel,
-                    meetingType: action.meetingType as 'VISIO' | 'PHYSIQUE' | 'TELEPHONIQUE' | null,
-                    interlocuteurId: action.interlocuteurId ?? undefined,
-                });
-            } else {
-                console.info(meetingEmailSkippedReason(action.id, action.confirmationStatus));
-            }
-        }
-    }
+    // A cancelled RDV is told to the client and the SDR by the lifecycle (lib/meetings/lifecycle.ts).
 
     return successResponse(updated);
 });
@@ -311,6 +314,19 @@ export const DELETE = withErrorHandler(async (
     const isOwnUndo = action.sdrId === session.user.id && Date.now() - action.createdAt.getTime() <= UNDO_WINDOW_MS;
     if (!isMeeting && !isOwnUndo && session.user.role !== 'MANAGER') {
         return errorResponse('Seuls les managers peuvent supprimer cette action', 403);
+    }
+
+    // An RDV is never deleted (decision of 14 Dec 2026), except the SDR's own « Annuler »
+    // right after booking, before the SAS saw it: otherwise it is cancelled « créé par erreur ».
+    if (isMeeting && !(isOwnUndo && action.result === 'MEETING_BOOKED' && action.confirmationStatus === 'PENDING')) {
+        if (action.result === 'MEETING_CANCELLED') return new NextResponse(null, { status: 204 });
+        try {
+            await transitionMeeting(id, 'CANCELLED', actorOf(session.user), { reason: 'by_mistake' });
+        } catch (err) {
+            if (err instanceof MeetingTransitionError) return errorResponse(err.message, err.status);
+            throw err;
+        }
+        return new NextResponse(null, { status: 204 });
     }
 
     await prisma.action.delete({ where: { id } });

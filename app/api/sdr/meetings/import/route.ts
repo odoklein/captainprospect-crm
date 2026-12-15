@@ -322,6 +322,7 @@ export async function POST(request: NextRequest) {
                         campaignId,
                         channel,
                         allowSameRdv: true,
+                    fromImport: true,
                         result: isCancelled ? "MEETING_CANCELLED" : "MEETING_BOOKED",
                         callbackDate,
                         meetingType,

@@ -14,8 +14,11 @@ export async function GET(request: NextRequest) {
         const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
         const upcomingMeetings = await prisma.action.findMany({
+            // Validated RDVs only: the client never heard of a pending or refused one.
             where: {
                 result: "MEETING_BOOKED",
+                confirmationStatus: "CONFIRMED",
+                meetingFeedback: { is: null },
                 callbackDate: { gte: now, lte: in24h },
             },
             include: {

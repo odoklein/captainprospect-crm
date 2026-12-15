@@ -337,6 +337,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                     campaignId,
                     channel,
                     allowSameRdv: true,
+                    fromImport: true,
                     result: "MEETING_BOOKED",
                     callbackDate,
                     meetingType,

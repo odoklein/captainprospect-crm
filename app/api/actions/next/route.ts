@@ -11,6 +11,7 @@ import { callbackGate } from '@/lib/sdr-queue/callback-gate';
 import { getSdrMissionScope } from '@/lib/sdr-today-missions';
 import { LAST_ACTION_CTES } from '@/lib/sdr-queue/last-action';
 import { findAbsentRdvRecalls } from '@/lib/sdr-queue/absent-rdv';
+import { findEmailOpenedRecalls } from '@/lib/sdr-queue/email-opened';
 import { findSharedPhoneCalls, sharedPhoneRowKey } from '@/lib/sdr-queue/shared-phone';
 import { cooldownCutoff, getCooldownDisabledListIds, summarizePaused } from '@/lib/sdr-queue/cooldown';
 import { listCommercialIds } from '@/lib/lists/commercials';

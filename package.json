@@ -56,6 +56,7 @@
     "test:billing-schedule": "tsx --test lib/billing/cycle-schedule.test.ts",
     "test:meeting-feedback-reminder": "tsx --test lib/meetings/feedbackReminder.test.ts",
     "test:prospect-submissions": "tsx --test lib/prospect-submissions/matching.test.ts",
+    "test:meetings": "tsx --test lib/meetings/status.pglite.test.ts lib/meetings/sameRdvNote.test.ts lib/meetings/feedbackReminder.test.ts",
     "test:callbacks": "tsx --test lib/callbacks/callbacks.test.ts",
     "test:ownership": "tsx --test lib/ownership/ownership.pglite.test.ts",
     "test:sdr-queue": "tsx --test lib/sdr-queue/last-action.test.ts lib/sdr-queue/shared-phone.test.ts lib/sdr-queue/display.test.ts lib/sdr-queue/script-fill.test.ts lib/sdr-queue/queue-filters.test.ts lib/sdr-queue/company-history.test.ts",

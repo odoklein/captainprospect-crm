@@ -5,11 +5,12 @@ import { parseDateFromNote, defaultCallbackDate } from '@/lib/utils/parseDateFro
 import { withScheduledText } from '@/lib/callbacks/note';
 import { DEFAULT_CALLBACK_CODES } from '@/lib/callbacks/codes';
 import { statusLabel } from '@/lib/statuses/catalog';
-import { createClientPortalNotification, sendNewRdvEmailNotification, createNotification } from '@/lib/notifications';
-import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from '@/lib/meetings/clientEmailGate';
+import { createClientPortalNotification } from '@/lib/notifications';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
 import { retireAbsenceIfCapped } from '@/lib/meetings/absentAttempts';
 import { mergeIntoSameRdv } from '@/lib/meetings/sameRdv';
+import { recordMeetingChange } from '@/lib/meetings/lifecycle';
+import { ValidationError } from '@/lib/api-utils';
 import { after } from 'next/server';
 import type { EffectiveStatusDefinition } from './StatusConfigService';
 
@@ -38,6 +39,18 @@ export interface CreateActionInput {
     meetingPhone?: string;
     /** Imports: never fold into a RDV saved minutes before (a file may hold several RDVs of one company). */
     allowSameRdv?: boolean;
+    /** Imports only: an RDV may come without a date or with a past one (history). */
+    fromImport?: boolean;
+    /** Imports of cancelled RDVs. */
+    cancellationReason?: string;
+}
+
+/** An RDV booked now must have its slot, and not one already over (5 min of slack for the clock). */
+export const RDV_DATE_REQUIRED_MESSAGE = 'Pour un RDV, indiquez sa date et son heure à venir.';
+export function rdvDateProblem(date: Date | null | undefined, now = Date.now()): string | null {
+    if (!date || Number.isNaN(date.getTime())) return RDV_DATE_REQUIRED_MESSAGE;
+    if (date.getTime() < now - 5 * 60 * 1000) return 'Cette date est déjà passée. Choisissez la date à venir du RDV.';
+    return null;
 }
 
 export interface ActionWithRelations {
@@ -126,6 +139,12 @@ export class ActionService {
         // RAPPEL…) — otherwise a RELANCE without the flag lands there undated.
         const triggersCallback = statusDef?.triggersCallback === true
             || (DEFAULT_CALLBACK_CODES as readonly string[]).includes(resolvedResult);
+        // An RDV without its slot cannot be validated, reminded or invoiced: refused here,
+        // whatever screen sent it (imports excepted: they carry history).
+        if (resolvedResult === 'MEETING_BOOKED' && !input.fromImport) {
+            const problem = rdvDateProblem(input.callbackDate);
+            if (problem) throw new ValidationError(problem);
+        }
  const triggersOpportunity = statusDef?.triggersOpportunity ??
  (resolvedResult === 'MEETING_BOOKED' || resolvedResult === 'INTERESTED');
 
@@ -262,6 +281,7 @@ export class ActionService {
                     meetingAddress: input.meetingAddress,
                     meetingJoinUrl: input.meetingJoinUrl,
                     meetingPhone: input.meetingPhone,
+                    ...(input.cancellationReason ? { cancellationReason: input.cancellationReason } : {}),
                 },
                 include: {
                     contact: input.contactId ? {
@@ -302,83 +322,29 @@ export class ActionService {
             try { after(retire); } catch { await retire(); }
         }
 
-        // 4. Notify client portal (outside transaction)
-        if (actionRecord.result === 'MEETING_BOOKED' || actionRecord.result === 'INTERESTED') {
+        // 4. A new RDV goes to the SAS: the client hears of it only once it is validated
+        // (lib/meetings/lifecycle.ts, by the SAS or lib/meetings/auto-validate.ts).
+        if (actionRecord.result === 'MEETING_BOOKED') {
+            await recordMeetingChange({
+                actionId: actionRecord.id,
+                from: null,
+                to: 'BOOKED',
+                actor: { id: input.sdrId, role: 'SDR' },
+                reason: input.fromImport ? 'import' : null,
+                notify: false,
+            });
+        } else if (actionRecord.result === 'INTERESTED') {
             const campaign = await prisma.campaign.findUnique({
                 where: { id: actionRecord.campaignId },
-                select: { mission: { select: { clientId: true, name: true } } },
+                select: { mission: { select: { clientId: true } } },
             });
             const clientId = campaign?.mission?.clientId;
             if (clientId) {
-                if (actionRecord.result === 'MEETING_BOOKED') {
-                    await createClientPortalNotification(clientId, {
-                        title: 'Nouveau RDV réservé',
-                        message: 'Un nouveau rendez-vous a été réservé pour une de vos missions.',
-                        type: 'success',
-                        link: '/client/portal/meetings',
-                    });
-
-                    const contactData = (actionRecord as any).contact as {
-                        firstName?: string | null;
-                        lastName?: string | null;
-                        company?: { name?: string | null } | null;
-                    } | null | undefined;
-
-                    const anyRecord = actionRecord as any;
-                    // A freshly booked RDV is PENDING: no automatic mail to the
-                    // client yet. It goes out when the RDV is confirmed — from
-                    // /manager/rdv, or by the 24h auto-confirm — which is where
-                    // the send now lives.
-                    if (canEmailClientAboutMeeting(anyRecord.confirmationStatus)) {
-                        void sendNewRdvEmailNotification(clientId, {
-                            contactFirstName: contactData?.firstName,
-                            contactLastName: contactData?.lastName,
-                            companyName: contactData?.company?.name,
-                            missionName: campaign?.mission?.name,
-                            scheduledAt: anyRecord.callbackDate ?? undefined,
-                            meetingChannel: anyRecord.channel ?? "CALL",
-                            meetingType: anyRecord.meetingType ?? undefined,
-                            meetingJoinUrl: anyRecord.meetingJoinUrl ?? undefined,
-                            meetingAddress: anyRecord.meetingAddress ?? undefined,
-                            meetingPhone: anyRecord.meetingPhone ?? undefined,
-                            interlocuteurId: anyRecord.interlocuteurId ?? undefined,
-                        });
-                    } else {
-                        console.info(meetingEmailSkippedReason(actionRecord.id, anyRecord.confirmationStatus));
-                    }
-                } else {
-                    await createClientPortalNotification(clientId, {
-                        title: 'Nouvelle opportunité',
-                        message: 'Un nouveau contact qualifié est disponible sur votre tableau de bord.',
-                        type: 'info',
-                        link: '/client/portal',
-                    });
-                }
-            }
-        }
-
-        // 5. Auto-create reminder notification 24h before RDV for the SDR
-        if (actionRecord.result === 'MEETING_BOOKED' && (actionRecord as any).callbackDate) {
-            const rdvDate = new Date((actionRecord as any).callbackDate);
-            const reminderDate = new Date(rdvDate.getTime() - 24 * 60 * 60 * 1000);
-            const now = new Date();
-
-            if (reminderDate > now) {
-                const contactData = (actionRecord as any).contact as {
-                    firstName?: string | null;
-                    lastName?: string | null;
-                    company?: { name?: string | null } | null;
-                } | null | undefined;
-                const contactName = [contactData?.firstName, contactData?.lastName].filter(Boolean).join(' ') || 'le prospect';
-                const companyName = contactData?.company?.name;
-                const dateStr = rdvDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-
-                void createNotification({
-                    userId: input.sdrId,
-                    title: 'Confirmer le RDV',
-                    message: `Pensez à confirmer le RDV du ${dateStr} avec ${contactName}${companyName ? ` (${companyName})` : ''}`,
+                await createClientPortalNotification(clientId, {
+                    title: 'Nouvelle opportunité',
+                    message: 'Un nouveau contact qualifié est disponible sur votre tableau de bord.',
                     type: 'info',
-                    link: '/manager/rdv',
+                    link: '/client/portal',
                 });
             }
         }
