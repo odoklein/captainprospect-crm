@@ -13,6 +13,7 @@ import {
 import { z } from 'zod';
 import { getBrand } from "@/lib/brand/server";
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const noteImproveSchema = z.object({
     text: z.string().max(4000, 'Note trop longue').optional(),
@@ -23,7 +24,6 @@ const noteImproveSchema = z.object({
     transcription: z.string().max(10000, 'Transcription trop longue').optional().nullable(),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -75,7 +75,7 @@ DIRECTIVES STRICTES ET ABSOLUES :
     userContent += `\nConsigne : Fournis uniquement le résumé factuel et concis (max 500 caractères). Ne rien inventer.`;
 
     try {
-        const response = await fetch(MISTRAL_API_URL, {
+        const response = await chatCompletionsFetch("note-improve", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

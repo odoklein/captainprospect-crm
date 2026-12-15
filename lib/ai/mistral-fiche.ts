@@ -6,6 +6,7 @@
 
 import { getBrand } from "@/lib/brand/server";
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 export interface FicheData {
   contexte: string;
   besoinsProblemes: string;
@@ -18,7 +19,6 @@ export type GenerateFicheResult =
   | { ok: true; fiche: FicheData; usage?: unknown }
   | { ok: false; message: string; status: number };
 
-const MISTRAL_API_URL = "https://api.openai.com/v1/chat/completions";
 const MISTRAL_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
 
 function cleanJsonString(str: string): string {
@@ -93,7 +93,7 @@ Extrais les sections demandées. Si une section est absente, mets une chaîne vi
     }
 
     try {
-      response = await fetch(MISTRAL_API_URL, {
+      response = await chatCompletionsFetch("rdv-fiche-audio", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -12,12 +12,12 @@ import {
 } from '@/lib/api-utils';
 import { z } from 'zod';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const emailRecapSchema = z.object({
     emailBodyText: z.string().min(1, 'Corps de l\'email requis'),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -33,7 +33,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     const systemPrompt = `Tu es un assistant qui résume des emails. Pour le texte d'email fourni, rédige un résumé très court en français : 2 à 3 phrases maximum. Indique le sujet principal, la demande ou l'intention. Réponds UNIQUEMENT en texte brut, sans JSON ni formatage.`;
 
     try {
-        const response = await fetch(MISTRAL_API_URL, {
+        const response = await chatCompletionsFetch("email-recap", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

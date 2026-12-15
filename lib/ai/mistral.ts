@@ -1,3 +1,4 @@
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 /**
  * OpenAI client (module kept under its historical "mistral" name so callers stay unchanged) — chat completions with function calling.
  *
@@ -8,7 +9,6 @@
  *  · 429 / 5xx — retry with `Retry-After`-aware exponential backoff.
  */
 
-export const MISTRAL_API_URL = "https://api.openai.com/v1/chat/completions";
 
 /** Reasoning tier. Anything that has to choose between tools uses Large. */
 export const MISTRAL_LARGE_MODEL = "gpt-4.1-mini";
@@ -55,7 +55,7 @@ async function isTierRejection(response: Response): Promise<boolean> {
 }
 
 async function postOnce(apiKey: string, body: Record<string, unknown>): Promise<Response> {
-    return fetch(MISTRAL_API_URL, {
+    return chatCompletionsFetch("openai-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify(body),

@@ -116,7 +116,8 @@ export function providerFileCallFn(
             });
         }
         assertEligible(spec, options.dataClass);
-        const endpoint = endpointFor(spec.provider, options.env);
+        // Always OpenAI, also under the tailee pilot: tailee has no /responses (404, checked 2026-12-15).
+        const endpoint = endpointFor(spec.provider, { ...(options.env ?? process.env), AI_GATEWAY: undefined });
         const apiKey = options.apiKey ?? integrationKey(endpoint.keyName);
         if (!apiKey) throw notConfigured(endpoint);
         return callResponsesWithFile(request, { baseUrl: endpoint.baseUrl, apiKey, spec, env: options.env, fetchImpl: options.fetchImpl });

@@ -5,6 +5,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 // ============================================
 // TYPES
@@ -119,7 +120,7 @@ ${conversation.slice(0, 4000)}
 
 Respond only with valid JSON.`;
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await chatCompletionsFetch("comms", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -233,7 +234,6 @@ function generateExtractriveSummary(
 // MESSAGE SUGGESTIONS
 // ============================================
 
-const MISTRAL_API_URL = "https://api.openai.com/v1/chat/completions";
 const MISTRAL_MODEL = "gpt-4o-mini";
 
 /**
@@ -308,7 +308,7 @@ ${conversation.slice(0, 6000)}
 Réponds UNIQUEMENT avec un JSON valide, tableau d'objets avec "content" (texte de la suggestion) et "type" ("quick_reply", "follow_up" ou "clarification"):
 [{"content": "...", "type": "quick_reply"}, ...]`;
 
-    const response = await fetch(MISTRAL_API_URL, {
+    const response = await chatCompletionsFetch("comms", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -373,7 +373,7 @@ ${conversation}
 
 Respond only with valid JSON array.`;
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await chatCompletionsFetch("comms", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",

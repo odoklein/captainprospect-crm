@@ -12,6 +12,7 @@ import {
 } from '@/lib/api-utils';
 import { z } from 'zod';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const projectReportSchema = z.object({
     projectName: z.string().max(200),
@@ -33,7 +34,6 @@ const projectReportSchema = z.object({
     endDate: z.string().optional(),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -79,7 +79,7 @@ ${data.teamMembers?.length ? `Équipe :\n${data.teamMembers.map(m => `- ${m.name
 ${data.recentActivity?.length ? `Activité récente :\n${data.recentActivity.map(a => `- ${a}`).join('\n')}` : ''}`;
 
     try {
-        const response = await fetch(MISTRAL_API_URL, {
+        const response = await chatCompletionsFetch("project-report", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

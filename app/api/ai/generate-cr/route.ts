@@ -8,6 +8,7 @@ import {
 } from '@/lib/api-utils';
 import { z } from 'zod';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 // ============================================
 // POST /api/ai/generate-cr
@@ -21,7 +22,6 @@ const schema = z.object({
   prompt: z.string().min(10, 'Prompt requis'),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -69,7 +69,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return errorResponse('Aucune clé API IA configurée (GEMINI_API_KEY ou OPENAI_API_KEY)', 503);
   }
 
-  const response = await fetch(MISTRAL_API_URL, {
+  const response = await chatCompletionsFetch("generate-cr", {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -9,6 +9,7 @@ import {
 import { z } from 'zod';
 import { geminiGenerate } from '@/lib/ai/gemini';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 // ============================================
 // SCHEMAS
@@ -166,12 +167,11 @@ async function callGeminiScript(data: z.infer<typeof generateScriptSchema>) {
 // MISTRAL
 // ============================================
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 async function callMistralScript(data: z.infer<typeof generateScriptSchema>) {
     const apiKey = integrationKey("OPENAI_API_KEY")!;
-    const response = await fetch(MISTRAL_API_URL, {
+    const response = await chatCompletionsFetch("script", {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',

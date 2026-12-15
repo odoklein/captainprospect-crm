@@ -8,6 +8,7 @@ import {
 } from '@/lib/api-utils';
 import { z } from 'zod';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const organizePitchSchema = z.object({
     rawText: z.string().min(1, 'Texte à organiser requis'),
@@ -16,7 +17,6 @@ const organizePitchSchema = z.object({
     icp: z.string().optional(),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 /**
@@ -110,7 +110,7 @@ ${data.clientName ? `Nom du client : ${data.clientName}` : ''}
 ${data.icp ? `Cible (ICP) : ${data.icp}` : ''}
 ${data.channel ? `Canal : ${data.channel}` : ''}`;
 
-        const res = await fetch(MISTRAL_API_URL, {
+        const res = await chatCompletionsFetch("pitch-organize", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

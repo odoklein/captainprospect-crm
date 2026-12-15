@@ -5,6 +5,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 // ============================================
 // TYPES
@@ -471,7 +472,7 @@ ${email.body.substring(0, 1500)}`,
             throw new Error('OpenAI API key not configured');
         }
 
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        const response = await chatCompletionsFetch("email-analysis", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

@@ -6,8 +6,8 @@
 
 import type { ParsedPlaybook } from './types';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 const MAX_INPUT_CHARS = 120000; // ~30k tokens safety
 
@@ -84,7 +84,7 @@ export async function parsePlaybook(content: string): Promise<ParsedPlaybook> {
   const truncated = truncateContent(content);
   const userPrompt = `Extrais les données du playbook suivant:\n\n${truncated}`;
 
-  const response = await fetch(MISTRAL_API_URL, {
+  const response = await chatCompletionsFetch("playbook-parse", {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

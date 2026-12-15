@@ -11,8 +11,8 @@ import { Prisma } from "@prisma/client";
 import { requireRole, withErrorHandler, errorResponse, successResponse } from "@/lib/api-utils";
 import { z } from "zod";
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
-const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
 const OPENAI_MODEL = "gpt-4o";
 
 const analysisSchema = z.object({
@@ -267,7 +267,7 @@ Produis une synthèse IA complète : statuts, objections identifiées, causes de
     };
 
     try {
-        const res = await fetch(OPENAI_API_URL, {
+        const res = await chatCompletionsFetch("analytics-recap", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

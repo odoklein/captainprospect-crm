@@ -12,6 +12,7 @@ import {
 } from '@/lib/api-utils';
 import { z } from 'zod';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const taskEnhanceSchema = z.object({
     title: z.string().max(200),
@@ -19,7 +20,6 @@ const taskEnhanceSchema = z.object({
     projectContext: z.string().max(1000).optional(),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -55,7 +55,7 @@ Contraintes :
 - Répondre en français`;
 
     try {
-        const response = await fetch(MISTRAL_API_URL, {
+        const response = await chatCompletionsFetch("task-enhance", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

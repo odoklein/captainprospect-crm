@@ -12,6 +12,7 @@ import {
 } from '@/lib/api-utils';
 import { z } from 'zod';
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const emailDraftSchema = z.object({
     instruction: z.string().min(1, 'Instruction requise'),
@@ -32,7 +33,6 @@ const emailDraftSchema = z.object({
         .optional(),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = 'gpt-4.1-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -67,7 +67,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         : instruction;
 
     try {
-        const response = await fetch(MISTRAL_API_URL, {
+        const response = await chatCompletionsFetch("email-draft", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

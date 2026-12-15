@@ -14,8 +14,8 @@ import prisma from '@/lib/prisma';
 import { errorResponse, requireAuth, successResponse, validateRequest, withErrorHandler } from '@/lib/api-utils';
 import { integrationKey } from '@/lib/integrations/keys';
 import { htmlToText } from '@/lib/email/template-render';
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
-const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 const MODEL = 'gpt-4.1-mini';
 
 const schema = z.object({
@@ -97,7 +97,7 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
         .filter(Boolean)
         .join('\n\n');
 
-    const res = await fetch(OPENAI_URL, {
+    const res = await chatCompletionsFetch("email-adapt", {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({

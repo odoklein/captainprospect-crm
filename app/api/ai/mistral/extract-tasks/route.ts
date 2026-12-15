@@ -14,6 +14,7 @@ import {
 import { z } from 'zod';
 import { getBrand } from "@/lib/brand/server";
 import { integrationKey } from "@/lib/integrations/keys";
+import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
 const extractTasksSchema = z.object({
     content: z.string().min(10).max(50000),
@@ -21,7 +22,6 @@ const extractTasksSchema = z.object({
     sessionType: z.string().max(100).optional(),
 });
 
-const MISTRAL_API_URL = 'https://api.openai.com/v1/chat/completions';
 const MISTRAL_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
@@ -121,7 +121,7 @@ Contraintes :
     }
 
     try {
-        const response = await fetch(MISTRAL_API_URL, {
+        const response = await chatCompletionsFetch("extract-tasks", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
