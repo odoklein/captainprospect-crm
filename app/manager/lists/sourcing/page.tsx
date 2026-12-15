@@ -87,7 +87,19 @@ export default function SourcingPage() {
     const hasRun = Object.keys(s.runs).length > 0 || s.leads.length > 0;
     const showStart = s.hydrated && (!hasRun || editing);
     const budgetLeft = Math.max(0, ai.budget - ai.used);
-    const selectedLeads = useMemo(() => s.leads.filter((l) => selected.has(l.id)), [s.leads, selected]);
+    // The selection only ever holds companies the table shows: changing a
+    // filter drops the hidden ones, so "61 affichées" can't become "201 sélectionnées".
+    useEffect(() => {
+        setSelected((prev) => {
+            if (prev.size === 0) return prev;
+            const visible = new Set(f.rows.map((r) => r.id));
+            let dropped = false;
+            const next = new Set<string>();
+            prev.forEach((id) => (visible.has(id) ? next.add(id) : (dropped = true)));
+            return dropped ? next : prev;
+        });
+    }, [f.rows]);
+    const selectedLeads = useMemo(() => f.rows.filter((l) => selected.has(l.id)), [f.rows, selected]);
     const scope = selectedLeads.length ? selectedLeads : f.rows;
     const openLead = openId ? (s.leads.find((l) => l.id === openId) ?? null) : null;
     const multiSource = s.leads.filter((l) => l.sources.length > 1).length;
@@ -473,15 +485,20 @@ export default function SourcingPage() {
             )}
 
             {/* Selection bar */}
-            {selected.size > 0 && !showStart && (
+            {selectedLeads.length > 0 && !showStart && (
                 <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
                     <div className="pointer-events-auto flex w-full max-w-3xl items-center gap-2 rounded-card bg-inverse py-2.5 pl-5 pr-2.5 text-inverse-ink shadow-overlay animate-ds-enter">
                         <div className="min-w-0 flex-1">
                             <div className="text-sm font-semibold tabular-nums">
-                                {selected.size.toLocaleString("fr-FR")} société{selected.size > 1 ? "s" : ""} sélectionnée{selected.size > 1 ? "s" : ""}
+                                {selectedLeads.length.toLocaleString("fr-FR")} société{selectedLeads.length > 1 ? "s" : ""} sélectionnée{selectedLeads.length > 1 ? "s" : ""}
                             </div>
                             <div className="truncate text-xs text-inverse-ink-2 tabular-nums">
-                                {selectedLeads.filter((l) => l.phone).length} avec un numéro, {selectedLeads.filter((l) => ai.intel[l.id]?.fit?.grade === "A").length} en fit A
+                                {selectedLeads.filter((l) => l.phone).length} avec un numéro
+                                {(() => {
+                                    const known = selectedLeads.filter((l) => s.matches[l.id]).length;
+                                    return known ? `, ${known} déjà au CRM` : "";
+                                })()}
+                                , {selectedLeads.filter((l) => ai.intel[l.id]?.fit?.grade === "A").length} en fit A
                             </div>
                         </div>
                         <button
@@ -568,12 +585,10 @@ export default function SourcingPage() {
                 extrasFor={ai.extrasFor}
                 prepare={ai.prepareImport}
                 defaultMissionId={ai.missionId}
-                onImported={(_, ids) => {
-                    setSelected((prev) => {
-                        const next = new Set(prev);
-                        ids.forEach((id) => next.delete(id));
-                        return next;
-                    });
+                onImported={() => {
+                    // Imported ones are done and the skipped ones are already in the CRM:
+                    // nothing left in the selection is worth keeping.
+                    setSelected(new Set());
                     void s.refreshMatches();
                 }}
             />

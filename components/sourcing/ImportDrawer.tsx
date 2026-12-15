@@ -170,7 +170,14 @@ export function ImportDrawer({
             onClose={submitting ? () => {} : onClose}
             size="md"
             title={result ? (partialError ? "Import partiel" : "Import terminé") : "Ajouter à une liste"}
-            description={result ? result.listName : `${leads.length} société${leads.length > 1 ? "s" : ""} sélectionnée${leads.length > 1 ? "s" : ""}`}
+            description={
+                result
+                    ? result.listName
+                    : `${leads.length.toLocaleString("fr-FR")} sélectionnée${leads.length > 1 ? "s" : ""}` +
+                      (knownCount && skipKnown
+                          ? ` · ${knownCount.toLocaleString("fr-FR")} déjà au CRM · ${available.toLocaleString("fr-FR")} nouvelle${available > 1 ? "s" : ""}`
+                          : "")
+            }
             footer={
                 result ? (
                     <div className="flex w-full gap-2">
@@ -241,7 +248,9 @@ export function ImportDrawer({
                         label="Sociétés à importer"
                         hint={
                             available === 0
-                                ? "Aucune société à importer avec ce filtre."
+                                ? knownCount && skipKnown
+                                    ? "Toutes les sociétés sélectionnées sont déjà au CRM."
+                                    : "Aucune société à importer avec ce filtre."
                                 : `${importCount.toLocaleString("fr-FR")} sur ${available.toLocaleString("fr-FR")} seront ajoutées à la liste.`
                         }
                     >
@@ -310,8 +319,12 @@ export function ImportDrawer({
                             <Checkbox
                                 checked={skipKnown}
                                 onChange={(e) => setSkipKnown(e.target.checked)}
-                                label={`Ignorer les ${knownCount} sociétés déjà présentes dans le CRM`}
-                                description="Elles sont travaillées dans une autre liste : les réimporter crée des doublons d'appels."
+                                label={
+                                    knownCount > 1
+                                        ? `Ignorer les ${knownCount.toLocaleString("fr-FR")} sociétés déjà présentes dans le CRM`
+                                        : "Ignorer la société déjà présente dans le CRM"
+                                }
+                                description={`Sur ${leads.length.toLocaleString("fr-FR")} sélectionnées, ${knownCount.toLocaleString("fr-FR")} sont déjà travaillées dans une autre liste : les réimporter crée des doublons d'appels. Décochez pour les ajouter quand même.`}
                             />
                         </div>
                     )}
