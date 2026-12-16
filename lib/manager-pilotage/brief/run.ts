@@ -65,7 +65,14 @@ function briefMomentOf(briefDate: string): Date {
  * `briefDate` (manual only): rewrite that morning's brief instead of today's —
  * « Régénérer » on a day picked in Pilotage. Never a future day.
  */
-export async function startMorningBrief(input: { trigger: "cron" | "manual"; now?: Date; actorId?: string | null; briefDate?: string | null }): Promise<StartResult> {
+export async function startMorningBrief(input: {
+    trigger: "cron" | "manual";
+    now?: Date;
+    actorId?: string | null;
+    briefDate?: string | null;
+    /** Scripts only: resolve once the brief is written (the routes never wait). */
+    wait?: boolean;
+}): Promise<StartResult> {
     const real = input.now ?? new Date();
     let now = real;
     if (input.trigger === "manual" && input.briefDate) {
@@ -81,7 +88,10 @@ export async function startMorningBrief(input: { trigger: "cron" | "manual"; now
     const id = await takeLock(win, input.trigger, input.actorId ?? null, real);
     if (typeof id !== "string") return { started: false, reason: id.reason, briefDate: win.briefDate };
 
-    void runBrief(id, win).catch((error) => console.error("[pilotage.brief] run crashed", error));
+    // A past morning rewritten from the day picker is stored, not announced again.
+    const announce = win.briefDate === parisKey(real);
+    const done = runBrief(id, win, announce).catch((error) => console.error("[pilotage.brief] run crashed", error));
+    if (input.wait) await done;
     return { started: true, briefDate: win.briefDate };
 }
 
@@ -134,7 +144,7 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
 
 const EMPTY_FINAL: FinalTexts = { headline: "", decisions: [], missions: new Map(), sdrs: new Map() };
 
-async function runBrief(id: string, win: BriefWindow): Promise<void> {
+async function runBrief(id: string, win: BriefWindow, announce: boolean): Promise<void> {
     const started = Date.now();
     const beat = setInterval(() => {
         void prisma.managerMorningBrief.update({ where: { id }, data: { heartbeatAt: new Date() } }).catch(() => undefined);
@@ -285,7 +295,7 @@ async function runBrief(id: string, win: BriefWindow): Promise<void> {
             },
         });
         if (gw) reportOutcome(gw, status === "DONE");
-        if (status === "DONE") await deliver(id, sections, slack);
+        if (status === "DONE" && announce) await deliver(id, sections, slack);
     } catch (error) {
         console.error("[pilotage.brief] failed", error);
         if (gw) reportOutcome(gw, false);
