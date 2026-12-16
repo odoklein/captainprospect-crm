@@ -84,7 +84,9 @@ function openFeed(callId: string): Feed {
             if (!data.live && endedAt === null) endedAt = Date.now();
             const settled = !data.live && TERMINAL.has(data.summary.status);
             const expired = endedAt !== null && Date.now() - endedAt > 150_000;
-            if (!settled && !expired) schedule(data.live ? 1500 : 3000);
+            // Right after the hang-up the SDR is waiting for the summary: ask every second, then ease off.
+            const justEnded = endedAt !== null && Date.now() - endedAt < 20_000;
+            if (!settled && !expired) schedule(data.live ? 1500 : justEnded ? 1000 : 3000);
         } catch {
             schedule(4000);
         }

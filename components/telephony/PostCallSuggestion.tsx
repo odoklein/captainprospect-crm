@@ -46,6 +46,9 @@ export function useCallQualified(handler: (detail: CallQualifiedDetail) => void)
 type Target = { contactId: string | null; companyId: string | null; campaignId: string | null };
 type Loaded = { callId: string; suggestion: CallSuggestion; target: Target; proposals: FollowUpProposal[]; gaps: string[]; insight: CallInsight | null };
 
+/** The card mounts at the hang-up: ask every 800 ms while the result is on its way, then ease off. */
+const FAST_POLL_MS = 800;
+const FAST_POLL_FOR_MS = 20_000;
 const POLL_MS = 2500;
 const POLL_FOR_MS = 4 * 60_000;
 
@@ -92,7 +95,8 @@ export function PostCallSuggestion({ call, onDone, onEngage }: { call: Softphone
             } catch {
                 /* network blip: try again */
             }
-            if (!stop && Date.now() - started < POLL_FOR_MS) timer = setTimeout(tick, POLL_MS);
+            const waited = Date.now() - started;
+            if (!stop && waited < POLL_FOR_MS) timer = setTimeout(tick, waited < FAST_POLL_FOR_MS ? FAST_POLL_MS : POLL_MS);
         };
         void tick();
         return () => {

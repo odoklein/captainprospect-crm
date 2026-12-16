@@ -15,6 +15,7 @@
 import { prisma } from "@/lib/prisma";
 import { isFinalStatus } from "@/lib/telephony/status";
 import { summarizeCall } from "@/lib/telephony/summary";
+import { watchCdr } from "./cdr-watch";
 import { getKavkomConfig, kavkomClient } from "./config";
 import { applyKavkomEvent } from "./service";
 import { KAVKOM_PROVIDER, parseKavkomEvent } from "./webhook";
@@ -85,6 +86,30 @@ export async function syncKavkomCdr(opts: { minutes?: number; now?: Date } = {})
         }
     }
     return report;
+}
+
+const watching = new Map<string, Promise<void>>();
+
+/**
+ * Follows one call that just ended until its CDR is in the CRM (which starts the AI summary).
+ * The tab's report and « Raccrocher » both ask for it: the second joins the first. Never throws.
+ */
+export function watchKavkomCdr(callId: string): Promise<void> {
+    const running = watching.get(callId);
+    if (running) return running;
+    const run = watchCdr({
+        now: Date.now,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        read: async () => {
+            const call = await prisma.telephonyCall.findUnique({ where: { id: callId }, select: { childCallSid: true, answeredAt: true } });
+            return call ? { settled: Boolean(call.childCallSid), answered: Boolean(call.answeredAt) } : null;
+        },
+        sync: () => syncKavkomCdr({ minutes: 20 }),
+    })
+        .catch((e) => console.error("[kavkom] cdr watch", callId, e))
+        .finally(() => watching.delete(callId));
+    watching.set(callId, run);
+    return run;
 }
 
 const g = globalThis as typeof globalThis & { __kavkomCdrSync?: { last: number; running: Promise<unknown> | null } };

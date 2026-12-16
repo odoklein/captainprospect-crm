@@ -1,7 +1,7 @@
 import { NextRequest, after } from "next/server";
 import { z } from "zod";
 import { errorResponse, requireRole, successResponse, withErrorHandler } from "@/lib/api-utils";
-import { syncKavkomCdr } from "@/lib/kavkom/cdr-sync";
+import { watchKavkomCdr } from "@/lib/kavkom/cdr-sync";
 import { reportKavkomSipState } from "@/lib/kavkom/service";
 import { TELEPHONY_ROLES } from "@/lib/telephony/roles";
 import { TelephonyError, presentCall } from "@/lib/telephony/service";
@@ -17,8 +17,8 @@ const schema = z.discriminatedUnion("state", [
 
 /**
  * POST /api/telephony/calls/[id]/sip-state — the SDR's tab, which dialled the prospect through
- * Kavkom (in-CRM phone), says the call was answered, ended or refused. Kavkom's call log is read
- * a little later for the final outcome, duration and recording.
+ * Kavkom (in-CRM phone), says the call was answered, ended or refused. Kavkom's call log is then
+ * watched for the final outcome, duration and recording (lib/kavkom/cdr-watch).
  */
 export const POST = withErrorHandler(
     async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -29,12 +29,7 @@ export const POST = withErrorHandler(
         try {
             const call = await reportKavkomSipState(id, session.user.id, parsed.data);
             if (parsed.data.state !== "answered") {
-                after(async () => {
-                    for (const wait of [8_000, 30_000]) {
-                        await new Promise((r) => setTimeout(r, wait));
-                        await syncKavkomCdr({ minutes: 20 }).catch((e) => console.error("[kavkom] cdr sync after sip end", e));
-                    }
-                });
+                after(() => watchKavkomCdr(id));
             }
             return successResponse(presentCall(call));
         } catch (err) {
