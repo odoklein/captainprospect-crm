@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { isVaultConfigured, vaultReader, type VaultSearchItem } from "@/lib/call-vault-client";
 import { MAIN_BLOCKER_LABELS, PROSPECT_RETURN_LABELS } from "@/lib/sdr-daily-report/options";
 import { addCalls, emptyTally } from "../dictionary";
-import { eligible, MAX_CALLS, prioritise, renderTranscript, type ReadCall } from "./select";
+import { crmTranscriptText, eligible, MAX_CALLS, MIN_TALK_SEC, prioritise, renderTranscript, type ReadCall } from "./select";
 import type { BriefVaultGap, Figures } from "./types";
 import type { BriefWindow } from "./window";
 
@@ -159,9 +159,70 @@ export interface VaultRead {
     refs: Map<string, { contactId: string | null; companyId: string | null }>;
 }
 
+/** CRM transcripts below this many characters are not a conversation (voicemail, « allô ? »). */
+export const MIN_CRM_TRANSCRIPT_CHARS = 300;
+
+/**
+ * The calls this CRM recorded and transcribed itself (Kavkom, Twilio, Onoff + call enrichment):
+ * Action.callTranscription. On Suzalink this is the only source — the shared vault syncs with
+ * one CRM and has no Kavkom provider. Ids are « action:<id> »; recordings play through
+ * /api/actions/:id/recording.
+ */
+export async function readCrmTranscripts(win: BriefWindow, skipActionIds: Set<string>): Promise<{ eligible: number; read: ReadCall[]; refs: VaultRead["refs"] }> {
+    const rows = await prisma.action.findMany({
+        where: { channel: "CALL", createdAt: { gte: win.from, lt: win.to }, callTranscription: { not: null } },
+        select: { id: true, sdrId: true, result: true, duration: true, contactId: true, companyId: true, callTranscription: true, campaign: { select: { missionId: true } } },
+        orderBy: { createdAt: "asc" },
+        take: 2_000,
+    });
+    const calls = rows
+        .filter((r) => !skipActionIds.has(r.id) && r.campaign?.missionId && (r.callTranscription ?? "").length >= MIN_CRM_TRANSCRIPT_CHARS && (r.duration === null || r.duration >= MIN_TALK_SEC))
+        .map((r) => ({
+            id: `action:${r.id}`,
+            missionId: r.campaign!.missionId,
+            sdrUserId: r.sdrId,
+            // No duration on some rows: rank by transcript length instead.
+            durationSec: r.duration ?? Math.round((r.callTranscription ?? "").length / 15),
+            result: r.result as string,
+            actionId: r.id,
+            text: renderTranscript(null, crmTranscriptText(r.callTranscription ?? "")),
+            contactId: r.contactId,
+            companyId: r.companyId,
+        }));
+    const ordered = prioritise(calls.map((c) => ({ ...c, hasTranscript: true })));
+    return {
+        eligible: ordered.length,
+        read: ordered.slice(0, MAX_CALLS).map(({ contactId: _c, companyId: _co, hasTranscript: _h, ...c }) => c),
+        refs: new Map(ordered.map((c) => [c.id, { contactId: c.contactId, companyId: c.companyId }])),
+    };
+}
+
+/** Vault calls of this CRM's missions, then this CRM's own transcripts of the calls the vault does not hold. */
+export async function readCalls(win: BriefWindow): Promise<VaultRead> {
+    const vault = await readVault(win);
+    const covered = new Set(vault.read.map((c) => c.actionId).filter((v): v is string => !!v));
+    const crm = await readCrmTranscripts(win, covered);
+    const room = Math.max(0, MAX_CALLS - vault.read.length);
+    const read = prioritise([...vault.read.map((c) => ({ ...c, hasTranscript: true })), ...crm.read.slice(0, room).map((c) => ({ ...c, hasTranscript: true }))]).map(({ hasTranscript: _h, ...c }) => c);
+    return {
+        listed: vault.listed + crm.eligible,
+        eligible: vault.eligible + crm.eligible,
+        read,
+        skipped: vault.skipped + Math.max(0, crm.read.length - room) + (crm.eligible - crm.read.length),
+        refs: new Map([...vault.refs, ...crm.refs]),
+    };
+}
+
 export async function readVault(win: BriefWindow): Promise<VaultRead> {
     if (!isVaultConfigured()) return { listed: 0, eligible: 0, read: [], skipped: 0, refs: new Map() };
-    const listed = await listVaultCalls(win);
+    // The vault is shared by several agencies (one VAULT_API_URL, an operator key): keep only calls
+    // linked to a mission of THIS CRM, so a brief never reads another agency's conversations.
+    const all = await listVaultCalls(win);
+    const linked = [...new Set(all.map((c) => c.missionId).filter((v): v is string => !!v))];
+    const own = new Set(
+        linked.length ? (await prisma.mission.findMany({ where: { id: { in: linked } }, select: { id: true } })).map((m) => m.id) : [],
+    );
+    const listed = all.filter((c) => c.missionId && own.has(c.missionId));
     const ok = prioritise(eligible(listed));
     const chosen = ok.slice(0, MAX_CALLS);
     const details = await pool(chosen, FETCH_CONCURRENCY, (c) => vaultReader.getCall(c.id, {}).catch(() => null));
@@ -186,8 +247,9 @@ export async function vaultGaps(win: BriefWindow, sdrNames: Map<string, string>)
     if (!isVaultConfigured()) return [];
     try {
         const report = (await vaultReader.coverage(win.from.toISOString(), win.to.toISOString())) as { bySdr?: { sdrUserId: string; actions?: number; matched?: number; unmatched?: number }[] } | null;
+        // Shared vault: only this CRM's users (sdrNames holds every user who acted here that day).
         return (report?.bySdr ?? [])
-            .filter((r) => r.sdrUserId && (r.unmatched ?? 0) > 0)
+            .filter((r) => r.sdrUserId && sdrNames.has(r.sdrUserId) && (r.unmatched ?? 0) > 0)
             .map((r) => ({ sdrId: r.sdrUserId, sdr: sdrNames.get(r.sdrUserId) ?? "SDR", logged: r.actions ?? 0, inVault: r.matched ?? 0 }))
             .sort((a, b) => b.logged - b.inVault - (a.logged - a.inVault))
             .slice(0, 12);

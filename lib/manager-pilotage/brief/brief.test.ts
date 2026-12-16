@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { briefWindowFor, dayLabel, isBriefTime } from "./window";
-import { batchByMission, capByChars, eligible, prioritise, renderTranscript, type ReadCall } from "./select";
+import { batchByMission, capByChars, crmTranscriptText, eligible, prioritise, renderTranscript, type ReadCall } from "./select";
 import { fold, verifyQuote } from "./quotes";
 import { allowedNumbers, assemble, mergeReads, nameTokens, newCounter, parseFinal, parseMissionRead, scrub, slackText, withoutNames, type BatchContext } from "./compile";
 import type { Figures } from "./types";
@@ -216,4 +216,9 @@ test("name tokens and sentence removal", () => {
     const tokens = nameTokens(["Anaïs Martin", "Al B"]);
     assert.deepEqual(tokens.sort(), ["al b", "anais", "anais martin", "martin"].sort());
     assert.equal(withoutNames("Très bien. Bravo à anaïs ! Fin.", tokens), "Très bien. Fin.");
+});
+
+test("CRM transcripts: USER / EXTERNAL become SDR / PROSPECT lines", () => {
+    assert.equal(crmTranscriptText("EXTERNAL: Oui, allô. USER: Oui, bonjour. EXTERNAL:   Je vous écoute."), "PROSPECT : Oui, allô.\nSDR : Oui, bonjour.\nPROSPECT : Je vous écoute.");
+    assert.equal(crmTranscriptText("Conversation : Allô ? Oui, bonjour."), "Allô ? Oui, bonjour.");
 });

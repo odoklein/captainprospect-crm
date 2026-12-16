@@ -52,10 +52,12 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     return successResponse(payload);
 });
 
-/** POST /api/manager/pilotage/brief — (re)write this morning's brief now. */
+/** POST /api/manager/pilotage/brief { briefDate? } — (re)write this morning's brief, or that past morning's, now. */
 export const POST = withErrorHandler(async (request: NextRequest) => {
     const session = await requireRole(["MANAGER"], request);
-    const result = await startMorningBrief({ trigger: "manual", actorId: session.user.id });
+    const body = (await request.json().catch(() => null)) as { briefDate?: unknown } | null;
+    const briefDate = typeof body?.briefDate === "string" && DAY_RE.test(body.briefDate) ? body.briefDate : null;
+    const result = await startMorningBrief({ trigger: "manual", actorId: session.user.id, briefDate });
     if (!result.started) return errorResponse(`Brief non lancé : ${result.reason}.`, 409);
     return successResponse(result);
 });

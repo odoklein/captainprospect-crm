@@ -31,7 +31,9 @@ const STATUS: Record<BriefStatus, { label: string; tone: string }> = {
     FAILED: { label: "Échec", tone: "bg-danger-soft text-danger-ink" },
 };
 
-const recordingHref = (callId: string) => `/api/manager/pilotage/brief/recording/${encodeURIComponent(callId)}`;
+/** « action:<id> » = a call the CRM recorded itself; anything else is a call vault id. */
+const recordingHref = (callId: string) =>
+    callId.startsWith("action:") ? `/api/actions/${encodeURIComponent(callId.slice(7))}/recording` : `/api/manager/pilotage/brief/recording/${encodeURIComponent(callId)}`;
 
 export function MorningBrief() {
     const qc = useQueryClient();
@@ -42,8 +44,8 @@ export function MorningBrief() {
         refetchInterval: (q) => (q.state.data?.brief?.status === "RUNNING" ? 5_000 : 5 * 60_000),
     });
     const regen = useMutation({
-        mutationFn: async () => {
-            const res = await fetch("/api/manager/pilotage/brief", { method: "POST" });
+        mutationFn: async (briefDate: string | null) => {
+            const res = await fetch("/api/manager/pilotage/brief", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ briefDate }) });
             const json = await res.json();
             if (!json.success) throw new Error(json.error || "Brief non lancé");
             return json.data as { briefDate: string };
@@ -81,10 +83,10 @@ export function MorningBrief() {
                     )}
                     <button
                         type="button"
-                        onClick={() => regen.mutate()}
+                        onClick={() => regen.mutate(brief?.briefDate ?? null)}
                         disabled={regen.isPending || brief?.status === "RUNNING"}
                         className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-[12.5px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
-                        title="Réécrit le brief de ce matin à partir des appels de la veille"
+                        title="Réécrit le brief de ce jour à partir des appels de la journée lue"
                     >
                         <RefreshCw className={cn("h-3.5 w-3.5", (regen.isPending || brief?.status === "RUNNING") && "animate-spin motion-reduce:animate-none")} aria-hidden />
                         {brief ? "Régénérer" : "Écrire le brief maintenant"}
@@ -101,7 +103,7 @@ export function MorningBrief() {
                 <p className="mt-4 text-[13px] text-ink-3">{error instanceof Error ? error.message : "Erreur"}</p>
             ) : !brief ? (
                 <p className="mt-4 rounded-[14px] bg-surface-2 px-4 py-6 text-center text-[13.5px] text-ink-2">
-                    Aucun brief pour l’instant. Il s’écrit chaque jour ouvré à 8 h, à partir des conversations de la veille dans le coffre d’appels.
+                    Aucun brief pour l’instant. Il s’écrit chaque jour ouvré à 8 h, à partir des conversations transcrites de la veille (coffre d’appels et appels enregistrés par le CRM).
                 </p>
             ) : brief.status === "RUNNING" && !s ? (
                 <p className="mt-4 rounded-[14px] bg-info-soft px-4 py-6 text-center text-[13.5px] text-info-ink">

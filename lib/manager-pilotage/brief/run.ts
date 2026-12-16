@@ -19,10 +19,10 @@ import { createNotification } from "@/lib/notifications";
 import { getAssistantModelConfig } from "@/lib/ai/agent/models";
 import { runtimeAppUrl } from "@/lib/runtime-config/env";
 import { addDaysToKey, keyToUtcDate, utcDateToKey } from "@/lib/planning/board-shared";
-import { parisKey } from "../calendar";
-import { briefWindowFor, dayLabel, isBriefTime, type BriefWindow } from "./window";
+import { parisKey, parisMidnight } from "../calendar";
+import { BRIEF_MINUTE, briefWindowFor, dayLabel, isBriefTime, type BriefWindow } from "./window";
 import { batchByMission, capByChars, type ReadCall } from "./select";
-import { callCompanies, collectFeedback, collectFigures, emptyFigures, readVault, vaultGaps } from "./collect";
+import { callCompanies, collectFeedback, collectFigures, emptyFigures, readCalls, vaultGaps } from "./collect";
 import { allowedNumbers, assemble, mergeReads, newCounter, parseFinal, parseMissionRead, slackText, type FinalTexts } from "./compile";
 import { briefChatJson, briefGateway, emptyModelUsage, reportOutcome } from "./model";
 import { FINAL_SYSTEM, MISSION_SYSTEM, figuresLine, missionUser } from "./prompts";
@@ -56,15 +56,29 @@ async function holidays(now: Date): Promise<Set<string>> {
 
 export type StartResult = { started: true; briefDate: string } | { started: false; reason: string; briefDate?: string };
 
-export async function startMorningBrief(input: { trigger: "cron" | "manual"; now?: Date; actorId?: string | null }): Promise<StartResult> {
-    const now = input.now ?? new Date();
+/** 08:00 Paris on that day (the moment its brief is due). */
+function briefMomentOf(briefDate: string): Date {
+    return new Date(parisMidnight(briefDate).getTime() + BRIEF_MINUTE * 60_000);
+}
+
+/**
+ * `briefDate` (manual only): rewrite that morning's brief instead of today's —
+ * « Régénérer » on a day picked in Pilotage. Never a future day.
+ */
+export async function startMorningBrief(input: { trigger: "cron" | "manual"; now?: Date; actorId?: string | null; briefDate?: string | null }): Promise<StartResult> {
+    const real = input.now ?? new Date();
+    let now = real;
+    if (input.trigger === "manual" && input.briefDate) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(input.briefDate) || input.briefDate > parisKey(real)) return { started: false, reason: "jour invalide" };
+        if (input.briefDate < parisKey(real)) now = briefMomentOf(input.briefDate);
+    }
     if (input.trigger === "cron" && !(await briefEnabled())) return { started: false, reason: "désactivé (SystemConfig pilotage.brief.enabled)" };
     const hol = await holidays(now);
     if (input.trigger === "cron" && !isBriefTime(now, hol)) return { started: false, reason: "pas encore l’heure, ou jour non ouvré" };
     const win = briefWindowFor(now, hol);
     if (!win) return { started: false, reason: "pas de brief un jour non ouvré" };
 
-    const id = await takeLock(win, input.trigger, input.actorId ?? null, now);
+    const id = await takeLock(win, input.trigger, input.actorId ?? null, real);
     if (typeof id !== "string") return { started: false, reason: id.reason, briefDate: win.briefDate };
 
     void runBrief(id, win).catch((error) => console.error("[pilotage.brief] run crashed", error));
@@ -130,7 +144,7 @@ async function runBrief(id: string, win: BriefWindow): Promise<void> {
     const counter = newCounter();
     try {
         const figures = await collectFigures(win);
-        const vault = await readVault(win);
+        const vault = await readCalls(win);
         const { kept, skipped: overChars } = capByChars(vault.read);
         const [feedback, gaps, companies] = await Promise.all([
             collectFeedback(win.readDay, [...figures.sdrs].filter(([, f]) => f.calls > 0).map(([sdrId]) => sdrId), figures.sdrNames),

@@ -97,3 +97,14 @@ export function batchByMission(calls: ReadCall[], budget = BATCH_CHARS): Map<str
     }
     return out;
 }
+
+/** « USER: » / « EXTERNAL: » (Kavkom, call enrichment) → the vault's speaker lines. */
+export function crmTranscriptText(raw: string): string {
+    return raw
+        .replace(/\r/g, "")
+        .replace(/^\s*Conversation\s*:\s*/i, "")
+        .replace(/\s*\bUSER\s*:\s*/g, "\nSDR : ")
+        .replace(/\s*\bEXTERNAL\s*:\s*/g, "\nPROSPECT : ")
+        .replace(/[ \t]+/g, " ")
+        .trim();
+}
