@@ -23,8 +23,8 @@ import { parisKey, parisMidnight } from "../calendar";
 import { BRIEF_MINUTE, briefWindowFor, dayLabel, isBriefTime, type BriefWindow } from "./window";
 import { batchByMission, capByChars, type ReadCall } from "./select";
 import { callCompanies, collectFeedback, collectFigures, emptyFigures, readCalls, vaultGaps } from "./collect";
-import { allowedNumbers, assemble, mergeReads, newCounter, parseFinal, parseMissionRead, slackText, type FinalTexts } from "./compile";
-import { briefChatJson, briefGateway, emptyModelUsage, reportOutcome } from "./model";
+import { allowedNumbers, assemble, mergeReads, newCounter, parseFinal, parseMissionRead, slackText, unalias, type FinalTexts } from "./compile";
+import { briefChatJsonWithFallback, briefGateway, emptyModelUsage, reportOutcome } from "./model";
 import { FINAL_SYSTEM, MISSION_SYSTEM, figuresLine, missionUser } from "./prompts";
 import type { BriefSections, BriefStats, Figures, MissionRead } from "./types";
 
@@ -204,7 +204,7 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
                     company: companies.get(call.id) ?? null,
                 }));
                 try {
-                    const raw = await briefChatJson(
+                    const raw = await briefChatJsonWithFallback(
                         gw,
                         { model, tier: "standard", system: MISSION_SYSTEM, user: missionUser({ mission: { name: info?.name ?? "Mission", client: info?.client ?? null, pitch: info?.pitch ?? null }, calls, part: { index: job.index, of: job.of } }) },
                         usage,
@@ -242,14 +242,18 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
             const cfg = getAssistantModelConfig();
             const model = process.env.PILOTAGE_BRIEF_DEEP_MODEL?.trim() || cfg.deepModel;
             try {
-                const raw = await briefChatJson(gw, { model, tier: "deep", system: FINAL_SYSTEM, user: finalUser({ readLabel, team, missionsIn, sdrsIn, missionAlias, sdrAlias, feedback: feedback.lines }) }, usage);
+                const raw = await briefChatJsonWithFallback(gw, { model, tier: "deep", system: FINAL_SYSTEM, user: finalUser({ readLabel, team, missionsIn, sdrsIn, missionAlias, sdrAlias, feedback: feedback.lines }) }, usage);
                 final = parseFinal(raw, { missions: missionByAlias, sdrs: sdrByAlias, allowed }, counter);
             } catch (error) {
                 console.error("[pilotage.brief] write-up failed", error instanceof Error ? error.message : error);
             }
         }
 
-        const sections: BriefSections = assemble({
+        const aliasNames = new Map<string, string>([
+            ...sdrIds.map((s): [string, string] => [sdrAlias.get(s)!, figures.sdrNames.get(s) ?? "le SDR"]),
+            ...missionIds.map((m): [string, string] => [missionAlias.get(m)!, figures.missionInfo.get(m)?.name ?? "la mission"]),
+        ]);
+        const sections: BriefSections = unalias(assemble({
             readLabel,
             briefLabel,
             team,
@@ -260,7 +264,7 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
             feedback: { received: feedback.received, expected: feedback.expected, blockers: feedback.blockers },
             allowed,
             counter,
-        });
+        }), aliasNames);
         const stats: BriefStats = {
             listed: vault.listed,
             eligible: vault.eligible,
@@ -273,6 +277,7 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
             outputTokens: usage.outputTokens,
             costEurEstimate: Math.round(usage.costEur * 100) / 100,
             gateway: gw?.kind ?? "openai",
+            fallbacks: usage.fallbacks,
             durationMs: Date.now() - started,
         };
 

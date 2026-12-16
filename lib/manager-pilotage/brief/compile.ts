@@ -352,3 +352,25 @@ export function slackText(sections: BriefSections, sdrNames: string[], link: str
     if (link) lines.push("", `<${link}|Ouvrir le brief complet>`);
     return lines.join("\n");
 }
+
+// ── Aliases left in the text ─────────────────────────────────────────────
+
+const VERBATIM_KEYS = new Set(["quote", "quotes", "replay"]);
+
+/**
+ * The model sometimes writes « S1 » or « M2 » in its prose. Replaces S/M aliases by the name
+ * they stand for and call aliases (A3) by « un appel », in every string of the sections except
+ * the quotes (said on the call, kept verbatim).
+ */
+export function unalias<T>(value: T, names: Map<string, string>): T {
+    const fix = (t: string) =>
+        t.replace(/\b([SM]\d{1,3})\b/g, (m) => names.get(m) ?? m).replace(/\b(?:l['’]appel |l['’])?A\d{1,3}\b/g, "un appel");
+    const walk = (v: unknown, key: string | null): unknown => {
+        if (key && VERBATIM_KEYS.has(key)) return v;
+        if (typeof v === "string") return fix(v);
+        if (Array.isArray(v)) return v.map((x) => walk(x, null));
+        if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+        return v;
+    };
+    return walk(value, null) as T;
+}

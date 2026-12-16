@@ -2,8 +2,11 @@
 //   npx tsx scripts/morning-brief-run.ts [YYYY-MM-DD]   (default: today; a past day is not announced)
 import { prisma } from "@/lib/prisma";
 import { startMorningBrief } from "@/lib/manager-pilotage/brief/run";
+import { startIntegrationKeys } from "@/lib/integrations/store";
 
 async function main() {
+    // The keys saved in Paramètres → Intégrations, as the app and the worker load them at start.
+    await startIntegrationKeys();
     const briefDate = process.argv[2] ?? null;
     const started = Date.now();
     const res = await startMorningBrief({ trigger: "manual", briefDate, wait: true });

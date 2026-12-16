@@ -106,6 +106,8 @@ export interface BriefStats {
     /** At OpenAI list prices (lib/ai/usage.ts); tailee bills its own way. */
     costEurEstimate: number;
     gateway: "tailee" | "openai";
+    /** Model calls tailee failed and OpenAI direct answered. */
+    fallbacks?: number;
     durationMs: number;
 }
 

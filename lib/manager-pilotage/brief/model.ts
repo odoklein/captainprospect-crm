@@ -29,14 +29,22 @@ export function briefGateway(): Gateway | null {
     return null;
 }
 
+/** tailee names models « provider/id »; taileeModelId assumes OpenAI for a bare id. */
+export function taileeModel(model: string): string {
+    if (!model.includes("/") && /^deepseek-/i.test(model)) return `deepseek/${model}`;
+    return taileeModelId(model);
+}
+
 export interface ModelUsage {
     calls: number;
+    /** Calls that tailee failed and OpenAI answered. */
+    fallbacks: number;
     inputTokens: number;
     outputTokens: number;
     costEur: number;
 }
 
-export const emptyModelUsage = (): ModelUsage => ({ calls: 0, inputTokens: 0, outputTokens: 0, costEur: 0 });
+export const emptyModelUsage = (): ModelUsage => ({ calls: 0, fallbacks: 0, inputTokens: 0, outputTokens: 0, costEur: 0 });
 
 export class BriefModelError extends Error {}
 
@@ -51,7 +59,7 @@ export async function briefChatJson(
     const headers: Record<string, string> = { Authorization: `Bearer ${gw.key}`, "Content-Type": "application/json" };
     if (gw.runId) headers[TAILEE_RUN_HEADER] = gw.runId;
     const body = JSON.stringify({
-        model: gw.kind === "tailee" ? taileeModelId(input.model) : input.model,
+        model: gw.kind === "tailee" ? taileeModel(input.model) : input.model,
         messages: [
             { role: "system", content: input.system },
             { role: "user", content: input.user },
@@ -71,7 +79,8 @@ export async function briefChatJson(
             continue;
         }
         if (res.status === 429 || res.status >= 500) {
-            lastError = `${gw.kind} ${res.status}`;
+            const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+            lastError = `${gw.kind} ${res.status}${detail ? ` ${detail}` : ""}`;
             continue;
         }
         const json = (await res.json().catch(() => null)) as {
@@ -116,6 +125,27 @@ export async function briefChatJson(
         }
     }
     throw new BriefModelError(`Le modèle n’a pas répondu (${lastError}).`);
+}
+
+/**
+ * Tailee first; when it keeps failing on a call (5xx / 429 / network after the retries) and an
+ * OpenAI key exists, that one call goes to OpenAI direct, so a gateway incident does not cost
+ * the morning's brief. `usage.fallbacks` counts them.
+ */
+export async function briefChatJsonWithFallback(
+    gw: Gateway,
+    input: { model: string; system: string; user: string; tier: "standard" | "deep" },
+    usage: ModelUsage,
+): Promise<unknown> {
+    try {
+        return await briefChatJson(gw, input, usage);
+    } catch (error) {
+        const openai = gw.kind === "tailee" ? integrationKey("OPENAI_API_KEY")?.trim() : undefined;
+        if (!openai || !(error instanceof BriefModelError) || !/n’a pas répondu/.test(error.message)) throw error;
+        console.warn("[pilotage.brief] tailee failed, falling back to OpenAI:", error.message);
+        usage.fallbacks += 1;
+        return briefChatJson({ kind: "openai", url: `${OPENAI_DEFAULT_BASE_URL}/chat/completions`, key: openai, runId: null }, input, usage);
+    }
 }
 
 export function reportOutcome(gw: Gateway, ok: boolean): void {
