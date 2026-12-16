@@ -91,6 +91,13 @@ export const CRON_JOBS: CronJob[] = [
         run: async (r) => (await import("@/app/api/cron/agent-tick/route")).GET(r),
     },
     {
+        id: "morning-brief",
+        schedule: "*/15 6-9 * * 1-5",
+        description: "Pilotage : écrit le « Brief du matin » à partir de 8 h (heure de Paris), en lisant les transcriptions de la veille dans le coffre d'appels (tailee), puis le poste sur Slack.",
+        missedRun: "Pas de brief ce matin dans Pilotage ni sur Slack ; un manager peut le lancer avec « Régénérer ».",
+        run: async (r) => (await import("@/app/api/cron/morning-brief/route")).GET(r),
+    },
+    {
         id: "billing-month-end",
         schedule: "0 2 1 * *",
         description: "Génère les brouillons de facture du mois écoulé.",

@@ -4119,6 +4119,36 @@ model SdrDailyFeedback {
   @@index([submittedAt])
 }
 
+/// « Brief du matin » of the Salle de pilotage (lib/manager-pilotage/brief):
+/// one row per morning (Paris day the brief is for), written by the
+/// morning-brief cron or « Régénérer ». The row is also the day's lock:
+/// RUNNING with a fresh heartbeatAt = someone is writing it.
+model ManagerMorningBrief {
+  id            String    @id @default(cuid())
+  briefDate     String    @unique // Paris "YYYY-MM-DD" of the morning it is for
+  readDay       String // Paris "YYYY-MM-DD" of the working day read (Friday on Monday)
+  readFrom      DateTime // window read, [readFrom, readTo)
+  readTo        DateTime
+  status        String    @default("RUNNING") // RUNNING | DONE | EMPTY | FAILED
+  attempts      Int       @default(1)
+  trigger       String    @default("cron") // cron | manual
+  requestedById String?
+  heartbeatAt   DateTime  @default(now())
+  sections      Json? // lib/manager-pilotage/brief/types.ts BriefSections
+  slackText     String?   @db.Text // team-level text, no SDR names
+  stats         Json? // BriefStats: calls listed / read / skipped, quotes dropped, tokens
+  model         String?
+  taileeRunId   String?
+  slackPostedAt DateTime?
+  error         String?   @db.Text
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, heartbeatAt])
+}
+
 model SdrDailyFeedbackMission {
   id         String           @id @default(cuid())
   feedbackId String
