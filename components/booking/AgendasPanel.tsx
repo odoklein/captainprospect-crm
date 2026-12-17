@@ -20,7 +20,7 @@ import { Field, FormStatus, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON, Toggle } fr
 import { cn } from "@/lib/utils";
 import { clientDetailQueryKey } from "@/lib/query-keys";
 import { apiCall, errorMessage } from "@/lib/clients/api-call";
-import { CredentialsNotice } from "@/components/clients/CredentialsNotice";
+import { CredentialsNotice, type Credentials } from "@/components/clients/CredentialsNotice";
 import {
     DEFAULT_LINK_MINUTES, BOOKING_URL_ERROR, isEmbeddableBookingUrl, parseBookingUrl, type BookingLink,
 } from "@/lib/booking/links";
@@ -93,6 +93,7 @@ export function AgendasView({
 }) {
     /** "new", a commercial's id, or nothing: one form open at a time. */
     const [editing, setEditing] = useState<string | null>(initialEditing);
+    const [created, setCreated] = useState<Credentials | null>(null);
     const missing = data.commercials.filter((c) => c.isActive && !hasUsableLink(c)).length;
     const close = () => setEditing(null);
 
@@ -101,34 +102,38 @@ export function AgendasView({
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                     {/* The portal's settings page already titles this section. */}
-                    {mode === "manager" && <h3 className="text-base font-semibold tracking-tight text-ink">Commerciaux et agendas</h3>}
+                    {mode === "manager" && <h3 className="text-base font-semibold tracking-tight text-ink">Commerciaux</h3>}
                     <p className="mt-0.5 text-[13px] text-ink-3">
                         {data.commercials.length} commercia{data.commercials.length > 1 ? "ux" : "l"}
                         {missing > 0 && <span className="font-medium text-amber-700">, {missing} sans agenda</span>}
                     </p>
                 </div>
-                <button type="button" onClick={() => setEditing("new")} disabled={editing === "new"} className={SECONDARY_BUTTON}>
-                    <Plus className="h-4 w-4" aria-hidden /> Ajouter un commercial
+                <button type="button" onClick={() => { setCreated(null); setEditing("new"); }} disabled={editing === "new"} className={PRIMARY_BUTTON}>
+                    <Plus className="h-4 w-4" aria-hidden /> Nouveau commercial
                 </button>
             </div>
 
-            <CompanyLink clientId={clientId} mode={mode} url={data.companyUrl} onChanged={onChanged} />
+            {created && <CredentialsNotice title="Commercial créé avec son accès. Ce mot de passe ne sera plus affiché." credentials={created} onClose={() => setCreated(null)} />}
 
             {editing === "new" && (
-                <div className={CARD}>
-                    <CommercialForm clientId={clientId} mode={mode} onClose={close} onSaved={() => { close(); onChanged(); }} />
+                <div className={cn(CARD, "border-primary/40")}>
+                    <CommercialForm
+                        clientId={clientId}
+                        mode={mode}
+                        onClose={close}
+                        onSaved={(credentials) => { close(); if (credentials) setCreated(credentials); onChanged(); }}
+                    />
                 </div>
             )}
 
             {data.commercials.length === 0 && editing !== "new" && (
-                <div className="rounded-2xl border border-dashed border-line p-8 text-center">
-                    <p className="text-sm font-medium text-ink-2">Aucun commercial</p>
-                    <p className="mt-1 text-[13px] text-ink-3">
-                        {mode === "client"
-                            ? "Ajoutez les personnes de votre équipe qui reçoivent les rendez-vous."
-                            : "Ajoutez les personnes du client qui reçoivent les rendez-vous."}
-                    </p>
-                </div>
+                <button
+                    type="button"
+                    onClick={() => setEditing("new")}
+                    className="w-full rounded-2xl border border-dashed border-line p-6 text-center text-sm font-medium text-ink-3 hover:border-primary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    Aucun commercial. Ajouter le premier
+                </button>
             )}
 
             <ul className="space-y-3">
@@ -142,6 +147,8 @@ export function AgendasView({
                     </li>
                 ))}
             </ul>
+
+            <CompanyLink clientId={clientId} mode={mode} url={data.companyUrl} onChanged={onChanged} />
         </div>
     );
 }
@@ -194,7 +201,6 @@ function CompanyLink({
                 </span>
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-ink">{mode === "client" ? "Agenda de votre entreprise" : "Agenda de l’entreprise"}</p>
-                    <p className="text-[13px] text-ink-3">Proposé quand le rendez-vous ne vise pas un commercial en particulier.</p>
                 </div>
                 {draft === null && (
                     <button type="button" onClick={() => setDraft(url)} className={ICON_BUTTON} aria-label={url ? "Modifier le lien de l’entreprise" : "Ajouter le lien de l’entreprise"}>
@@ -209,7 +215,7 @@ function CompanyLink({
                 </div>
             ) : (
                 <form onSubmit={save} noValidate className="mt-3 space-y-3 pl-[52px]">
-                    <Field label="Adresse de l’agenda" hint="Calendly, Cal.com, Google Agenda, HubSpot, Microsoft Bookings. Laissez vide pour le retirer.">
+                    <Field label="Lien de l’agenda">
                         {(id) => (
                             <input
                                 id={id}
@@ -369,7 +375,7 @@ function CommercialRow({
                 <div className="mt-3 border-t border-line-subtle pt-2 pl-[52px]">
                     {commercial.portal ? (
                         <button type="button" onClick={() => setConfirm("revoke")} disabled={busy} className="rounded text-[13px] font-medium text-ink-3 hover:text-rose-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                            Révoquer l’accès au portail
+                            Retirer l’accès
                         </button>
                     ) : (
                         <button
@@ -377,10 +383,10 @@ function CommercialRow({
                             onClick={() => void openPortal()}
                             disabled={busy || !commercial.isActive || !email}
                             title={!email ? "Ajoutez d’abord un e-mail" : undefined}
-                            className="inline-flex items-center gap-1.5 rounded text-[13px] font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:text-ink-3 disabled:no-underline"
+                            className={cn(SECONDARY_BUTTON, "h-8 text-[13px]")}
                         >
                             {busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden /> : <KeyRound className="h-3.5 w-3.5" aria-hidden />}
-                            {email ? "Créer son accès au portail" : "Ajoutez un e-mail pour créer son accès"}
+                            {email ? "Donner l’accès au portail" : "E-mail requis pour l’accès"}
                         </button>
                     )}
                 </div>
@@ -388,7 +394,7 @@ function CommercialRow({
 
             {credentials && (
                 <div className="mt-3">
-                    <CredentialsNotice title="Accès créé. Le mot de passe est aussi gardé dans le coffre." credentials={credentials} onClose={() => setCredentials(null)} />
+                    <CredentialsNotice title="Accès créé. Mot de passe gardé dans le coffre." credentials={credentials} onClose={() => setCredentials(null)} />
                 </div>
             )}
 
@@ -397,7 +403,7 @@ function CommercialRow({
                 onClose={() => setConfirm(null)}
                 onConfirm={() => void run(async () => { await apiCall(base, "DELETE"); toast.success("Commercial supprimé", name); })}
                 title={`Supprimer ${name} ?`}
-                message={`Ses agendas sont retirés et ses listes ne lui sont plus attribuées.${commercial.portal ? " Son accès au portail est révoqué." : ""}`}
+                message={`Agendas et listes retirés.${commercial.portal ? " Accès portail retiré." : ""}`}
                 confirmText="Supprimer"
                 variant="danger"
                 isLoading={busy}
@@ -405,10 +411,10 @@ function CommercialRow({
             <ConfirmModal
                 isOpen={confirm === "revoke"}
                 onClose={() => setConfirm(null)}
-                onConfirm={() => void run(async () => { await apiCall(`${base}/activate-portal`, "DELETE"); toast.success("Accès révoqué", name); })}
-                title="Révoquer l’accès au portail ?"
-                message={`${name} ne pourra plus se connecter. Ses agendas et ses rendez-vous sont conservés.`}
-                confirmText="Révoquer"
+                onConfirm={() => void run(async () => { await apiCall(`${base}/activate-portal`, "DELETE"); toast.success("Accès retiré", name); })}
+                title={`Retirer l’accès de ${name} ?`}
+                message="Plus de connexion au portail. Agendas et RDV conservés."
+                confirmText="Retirer"
                 variant="danger"
                 isLoading={busy}
             />
@@ -431,9 +437,10 @@ function CommercialForm({
     mode: AgendasMode;
     commercial?: AgendaCommercial;
     onClose: () => void;
-    onSaved: () => void;
+    onSaved: (credentials?: Credentials) => void;
 }) {
     const toast = useToast();
+    const [portalAccess, setPortalAccess] = useState(true);
     const [firstName, setFirstName] = useState(commercial?.firstName ?? "");
     const [lastName, setLastName] = useState(commercial?.lastName ?? "");
     const [title, setTitle] = useState(commercial?.title ?? "");
@@ -476,9 +483,18 @@ function CommercialForm({
         setError(null);
         try {
             const base = `/api/clients/${clientId}/interlocuteurs`;
-            await apiCall(commercial ? `${base}/${commercial.id}` : base, commercial ? "PUT" : "POST", payload);
+            const saved = await apiCall<AgendaCommercial>(commercial ? `${base}/${commercial.id}` : base, commercial ? "PUT" : "POST", payload);
+            let credentials: Credentials | undefined;
+            if (!commercial && isManager && portalAccess && email.trim() && saved?.id) {
+                try {
+                    const access = await apiCall<{ user: { email: string }; generatedPassword?: string | null }>(`${base}/${saved.id}/activate-portal`, "POST");
+                    if (access.generatedPassword) credentials = { email: access.user.email, password: access.generatedPassword };
+                } catch (err) {
+                    toast.error("Commercial ajouté, accès non créé", errorMessage(err));
+                }
+            }
             toast.success(commercial ? "Enregistré" : "Commercial ajouté", `${payload.firstName} ${payload.lastName}`);
-            onSaved();
+            onSaved(credentials);
         } catch (err) {
             setError(errorMessage(err));
             setSaving(false);
@@ -506,13 +522,20 @@ function CommercialForm({
                         : undefined,
                 })}
                 {input("Téléphone", phone, setPhone, { type: "tel" })}
-                {input("Poste", title, setTitle)}
-                {isManager && input("Département", department, setDepartment)}
-                {isManager && input("Territoire", territory, setTerritory)}
             </div>
 
+            {!commercial && isManager && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-line-subtle p-3">
+                    <p className="text-[13px] font-semibold text-ink">
+                        Accès au portail
+                        {!email.trim() && <span className="ml-2 font-normal text-ink-3">e-mail requis</span>}
+                    </p>
+                    <Toggle checked={portalAccess && !!email.trim()} onChange={setPortalAccess} label="Accès au portail" />
+                </div>
+            )}
+
             <fieldset className="space-y-2">
-                <legend className="mb-1 text-[13px] font-semibold text-ink">Agendas</legend>
+                <legend className="mb-1 text-[13px] font-semibold text-ink">Agenda</legend>
                 {links.map((link, index) => {
                     const invalid = submitted && link.url.trim() !== "" && !parseBookingUrl(link.url);
                     return (
@@ -521,7 +544,7 @@ function CommercialForm({
                                 <input
                                     value={link.label}
                                     onChange={(e) => patchLink(index, { label: e.target.value })}
-                                    placeholder="Nom du créneau, ex. Découverte"
+                                    placeholder="Nom, ex. Découverte"
                                     aria-label={`Nom du lien ${index + 1}`}
                                     maxLength={80}
                                     className={cn(INPUT, "min-w-[160px] flex-1")}
@@ -558,30 +581,34 @@ function CommercialForm({
                 </button>
             </fieldset>
 
-            {isManager && (
-                <>
-                    <Field label="Notes internes" hint="Jamais visibles par le client.">
-                        {(id) => <textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={cn(INPUT, "h-auto py-2")} />}
-                    </Field>
-                    {commercial && (
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-line-subtle p-3">
-                            <div>
-                                <p className="text-[13px] font-semibold text-ink">Commercial actif</p>
-                                <p className="text-[13px] text-ink-3">
-                                    {isActive ? "Ses agendas sont proposés aux SDR." : `Ses agendas ne sont plus proposés${commercial.portal ? " et son accès au portail est suspendu" : ""}.`}
-                                </p>
-                            </div>
-                            <Toggle checked={isActive} onChange={setIsActive} label="Commercial actif" />
-                        </div>
+            <details className="group rounded-xl border border-line-subtle p-3" open={!!commercial && !!(title || department || territory || notes)}>
+                <summary className="cursor-pointer select-none text-[13px] font-semibold text-ink-2">Plus d’infos</summary>
+                <div className="mt-3 space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {input("Poste", title, setTitle)}
+                        {isManager && input("Département", department, setDepartment)}
+                        {isManager && input("Territoire", territory, setTerritory)}
+                    </div>
+                    {isManager && (
+                        <Field label="Notes internes (non visibles du client)">
+                            {(id) => <textarea id={id} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={cn(INPUT, "h-auto py-2")} />}
+                        </Field>
                     )}
-                </>
+                </div>
+            </details>
+
+            {isManager && commercial && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-line-subtle p-3">
+                    <p className="text-[13px] font-semibold text-ink">Actif</p>
+                    <Toggle checked={isActive} onChange={setIsActive} label="Commercial actif" />
+                </div>
             )}
 
             <FormStatus error={error} />
             <div className="flex flex-wrap gap-2">
                 <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
                     {saving && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}
-                    Enregistrer
+                    {commercial ? "Enregistrer" : "Créer le commercial"}
                 </button>
                 <button type="button" onClick={onClose} disabled={saving} className={SECONDARY_BUTTON}>Annuler</button>
             </div>

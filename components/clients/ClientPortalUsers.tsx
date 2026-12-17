@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Who can sign in to a client's portal, in the client drawer: create an access,
- * change it, reset its password, cut it. Commercial accounts are listed too,
- * but they are created and removed with the commercial ("Agendas" panel).
+ * Who can sign in to a client's portal, in the client drawer: create a client
+ * access, change it, reset its password, cut it. Commercial accounts are listed
+ * too, but they are created and removed with the commercial ("Commerciaux").
  */
 
 import { useState, type FormEvent } from "react";
@@ -61,10 +61,10 @@ export function ClientPortalUsers({
         <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[13px] text-ink-3">
-                    {users.length === 0 ? "Ce client n’a pas encore d’accès au portail." : `${users.length} compte${users.length > 1 ? "s" : ""}`}
+                    {users.length === 0 ? "Aucun compte" : `${users.length} compte${users.length > 1 ? "s" : ""}`}
                 </p>
-                <button type="button" onClick={() => { setCreated(null); setOpen("new"); }} disabled={open === "new"} className={SECONDARY_BUTTON}>
-                    <Plus className="h-4 w-4" aria-hidden /> Créer un accès
+                <button type="button" onClick={() => { setCreated(null); setOpen("new"); }} disabled={open === "new"} className={PRIMARY_BUTTON}>
+                    <Plus className="h-4 w-4" aria-hidden /> Nouvel accès client
                 </button>
             </div>
 
@@ -89,12 +89,12 @@ export function ClientPortalUsers({
                                 <div className="min-w-0 flex-1">
                                     <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink">
                                         <span className="truncate">{user.name || user.email}</span>
-                                        <span className={cn(CHIP, "bg-surface-2 text-ink-3")}>{user.role === "COMMERCIAL" ? "Commercial" : "Client"}</span>
+                                        <span className={cn(CHIP, user.role === "COMMERCIAL" ? "bg-sky-50 text-sky-700" : "bg-violet-50 text-violet-700")}>{user.role === "COMMERCIAL" ? "Commercial" : "Client"}</span>
                                         {!user.isActive && <span className={cn(CHIP, "bg-rose-50 text-rose-700")}>Désactivé</span>}
                                     </p>
                                     <p className="truncate text-[13px] text-ink-3">{user.email}</p>
                                 </div>
-                                <p className="text-[13px] text-ink-3">Dernière connexion : {dateTime(user.lastSignInAt || user.lastConnectedAt, "jamais")}</p>
+                                <p className="text-[13px] text-ink-3">Vu : {dateTime(user.lastSignInAt || user.lastConnectedAt, "jamais")}</p>
                                 <button type="button" onClick={() => setOpen(open === user.id ? null : user.id)} aria-expanded={open === user.id} className={SECONDARY_BUTTON}>
                                     {open === user.id ? "Fermer" : "Gérer"}
                                 </button>
@@ -139,14 +139,15 @@ function NewAccessForm({ clientId, onClose, onCreated }: { clientId: string; onC
     };
 
     return (
-        <form onSubmit={submit} noValidate aria-label="Nouvel accès" className="space-y-3 rounded-xl border border-line-subtle bg-surface-2 p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={submit} noValidate aria-label="Nouvel accès client" className="space-y-3 rounded-xl border border-primary/40 bg-surface-2 p-3">
+            <p className="text-sm font-semibold text-ink">Nouvel accès client</p>
+            <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Nom complet">{(id) => <input id={id} autoFocus value={name} onChange={(e) => setName(e.target.value)} className={INPUT} />}</Field>
                 <Field label="E-mail">{(id) => <input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} />}</Field>
+                <Field label="Mot de passe">
+                    {(id) => <input id={id} type="password" autoComplete="new-password" placeholder="Auto" value={password} onChange={(e) => setPassword(e.target.value)} className={INPUT} />}
+                </Field>
             </div>
-            <Field label="Mot de passe" hint="Laissez vide pour en générer un.">
-                {(id) => <input id={id} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={INPUT} />}
-            </Field>
             <FormStatus error={error} />
             <div className="flex flex-wrap gap-2">
                 <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
@@ -230,7 +231,7 @@ function ManageAccess({
 
             <form onSubmit={resetPassword} className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <Field label="Nouveau mot de passe" className="flex-1">
-                    {(id) => <input id={id} type="password" autoComplete="new-password" placeholder="Laisser vide pour en générer un" value={password} onChange={(e) => setPassword(e.target.value)} className={INPUT} />}
+                    {(id) => <input id={id} type="password" autoComplete="new-password" placeholder="Auto" value={password} onChange={(e) => setPassword(e.target.value)} className={INPUT} />}
                 </Field>
                 <button type="submit" disabled={busy !== null} className={SECONDARY_BUTTON}>{spinner("password")}Réinitialiser</button>
             </form>
@@ -270,7 +271,7 @@ function ManageAccess({
                 Compte créé le {dateTime(user.createdAt, "inconnu")}
                 {user.lastSignInIp && `, dernière adresse IP ${user.lastSignInIp}`}
                 {user.lastSignInCountry && ` (${user.lastSignInCountry})`}.
-                {isCommercial && " Pour retirer cet accès, utilisez « Commerciaux et agendas » plus haut."}
+                {isCommercial && " Retrait depuis la carte du commercial."}
             </p>
 
             <ConfirmModal
@@ -283,7 +284,7 @@ function ManageAccess({
                     onChanged();
                 })}
                 title={`Supprimer l’accès de ${label} ?`}
-                message="Cette personne ne pourra plus se connecter au portail."
+                message="Plus de connexion au portail."
                 confirmText="Supprimer"
                 variant="danger"
                 isLoading={busy === "delete"}

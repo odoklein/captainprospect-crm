@@ -1216,7 +1216,7 @@ export function ClientDrawer({
 
     const AccessTab = (
         <div className="space-y-5">
-            <SectionCard title="Utilisateurs portail client" icon={<ShieldCheck className="w-3.5 h-3.5" />}>
+            <SectionCard title="Accès au portail" icon={<ShieldCheck className="w-3.5 h-3.5" />}>
                 <ClientPortalUsers
                     key={client.id}
                     clientId={client.id}
