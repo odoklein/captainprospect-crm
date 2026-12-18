@@ -1,4 +1,4 @@
-import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
+import { chatCompletionsFetch, startChatRun, type ChatRun } from "@/lib/ai/providers/chat-fetch";
 /**
  * OpenAI client (module kept under its historical "mistral" name so callers stay unchanged) — chat completions with function calling.
  *
@@ -54,16 +54,16 @@ async function isTierRejection(response: Response): Promise<boolean> {
     }
 }
 
-async function postOnce(apiKey: string, body: Record<string, unknown>): Promise<Response> {
+async function postOnce(apiKey: string, body: Record<string, unknown>, run: ChatRun): Promise<Response> {
     return chatCompletionsFetch("openai-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify(body),
-    });
+    }, { run });
 }
 
-async function postWithRetry(apiKey: string, body: Record<string, unknown>): Promise<Response> {
-    let response = await postOnce(apiKey, body);
+async function postWithRetry(apiKey: string, body: Record<string, unknown>, run: ChatRun): Promise<Response> {
+    let response = await postOnce(apiKey, body, run);
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS - 1; attempt++) {
         if (response.ok || !RETRYABLE_STATUSES.has(response.status)) return response;
@@ -72,7 +72,7 @@ async function postWithRetry(apiKey: string, body: Record<string, unknown>): Pro
             `[openai] ${response.status} on "${body.model}" — retry ${attempt + 1} in ${Math.round(delay)}ms`,
         );
         await sleep(delay);
-        response = await postOnce(apiKey, body);
+        response = await postOnce(apiKey, body, run);
     }
     return response;
 }
@@ -87,20 +87,31 @@ async function mistralFetch(
     const models = candidates.length > 0 ? candidates : ["gpt-4o-mini"];
 
     let lastResponse: Response | null = null;
+    // One tailee run for the request, retries and fallback models included. No
+    // check here accepts the answer, so a success is never reported: only a
+    // final failure (connect.md, step 7).
+    const run = startChatRun("openai-chat");
 
-    for (const model of models) {
-        const response = await postWithRetry(apiKey, { ...payload, model });
-        if (response.ok) return response;
+    try {
+        for (const model of models) {
+            const response = await postWithRetry(apiKey, { ...payload, model }, run);
+            if (response.ok) return response;
 
-        if (response.status === 403 && (await isTierRejection(response))) {
-            tierBlockedModels.add(model);
-            console.warn(`[openai] "${model}" unavailable on this tier — degrading.`);
-            lastResponse = response;
-            continue;
+            if (response.status === 403 && (await isTierRejection(response))) {
+                tierBlockedModels.add(model);
+                console.warn(`[openai] "${model}" unavailable on this tier — degrading.`);
+                lastResponse = response;
+                continue;
+            }
+            run.report("failure");
+            return response;
         }
-        return response;
+    } catch (error) {
+        run.report("failure");
+        throw error;
     }
 
+    run.report("failure");
     return lastResponse as Response;
 }
 

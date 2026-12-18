@@ -6,7 +6,7 @@
 
 import { getBrand } from "@/lib/brand/server";
 import { integrationKey } from "@/lib/integrations/keys";
-import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
+import { chatCompletionsFetch, startChatRun, type ChatRun } from "@/lib/ai/providers/chat-fetch";
 export interface FicheData {
   contexte: string;
   besoinsProblemes: string;
@@ -56,6 +56,22 @@ function extractFieldText(val: unknown): string {
  */
 export async function generateFicheFromTranscription(
   transcription: string,
+): Promise<GenerateFicheResult> {
+  // One tailee run for the 3 attempts; "success" once the reply parsed into a fiche (connect.md, step 7).
+  const run = startChatRun("rdv-fiche-audio");
+  try {
+    const result = await generateFiche(transcription, run);
+    run.report(result.ok ? "success" : "failure");
+    return result;
+  } catch (error) {
+    run.report("failure");
+    throw error;
+  }
+}
+
+async function generateFiche(
+  transcription: string,
+  run: ChatRun,
 ): Promise<GenerateFicheResult> {
   const mistralApiKey = integrationKey("OPENAI_API_KEY");
   if (!mistralApiKey) {
@@ -110,7 +126,7 @@ Extrais les sections demandées. Si une section est absente, mets une chaîne vi
           max_tokens: 1200,
           response_format: { type: "json_object" },
         }),
-      });
+      }, { run });
 
       if (response.status !== 429 && response.status !== 503) {
         break;
