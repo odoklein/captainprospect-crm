@@ -5,7 +5,7 @@
  * Every limit has a floor and a ceiling so a typo in an env var cannot turn the
  * deadline off (0) or into an hour.
  *
- *   OPENAI_ASSISTANT_MODEL              standard model                         (gpt-4.1-mini)
+ *   OPENAI_ASSISTANT_MODEL              standard model                         (gpt-6.1-sol)
  *   ASSISTANT_REASONING_EFFORT          its reasoning effort                   (none)
  *   OPENAI_ASSISTANT_DEEP_MODEL         "réflexion approfondie" model          (gpt-5.2)
  *   ASSISTANT_DEEP_REASONING_EFFORT     its reasoning effort                   (high)
@@ -22,10 +22,14 @@
  *   ASSISTANT_ACTION_TTL_HOURS          how long a confirmation card stays executable (24 h)
  *
  * On Chat Completions, GPT-5.4+ only accept function tools with reasoning
- * effort "none"; GPT-5.2 accepts tools with any effort. Defaults (2026-12-18,
- * cost first): gpt-4.1-mini for standard turns (was gpt-5.5, 25x the price),
- * gpt-4o-mini as fallback, and 5.2 reasoning hard for deep turns, opted into
- * per message.
+ * effort "none"; GPT-5.2 accepts tools with any effort. Defaults (2026-12-18):
+ * gpt-6.1-sol for standard turns, as tailee suggested (was gpt-5.5, then
+ * gpt-4.1-mini), gpt-4o-mini as fallback, and 5.2 reasoning hard for deep
+ * turns, opted into per message. gpt-6.1-sol is not in the catalog
+ * (lib/ai/providers/catalog.ts): it runs with gpt-4o-mini's parameters and is
+ * priced like it until its price is known. On 2026-12-18 tailee refused its
+ * calls that carry tools (« This model does not accept a reasoning setting »);
+ * those turns end on the fallback.
  */
 
 /**
@@ -47,7 +51,7 @@ export const DEPTH_LIMITS: Record<AssistantDepth, { iterations: number; toolCall
     deep: { iterations: 40, toolCalls: 80, maxTokens: 48_000 },
 };
 
-export const DEFAULT_STANDARD_MODEL = "gpt-4.1-mini";
+export const DEFAULT_STANDARD_MODEL = "gpt-6.1-sol";
 export const DEFAULT_DEEP_MODEL = "gpt-5.2";
 export const DEFAULT_FALLBACK_MODEL = "gpt-4o-mini";
 
