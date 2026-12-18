@@ -15,7 +15,7 @@ import { OPENAI_CHAT_QUIRKS, readChatStream } from "@/lib/ai/providers/openai-ch
 import type { ChatCallResponse, ToolCall } from "@/lib/ai/providers/types";
 import { neutralizeUntrusted } from "@/lib/ai/tools/redact";
 import { installFixtureTools, fixtureContext, type FixtureWorld } from "./evals/fixtures";
-import { runAgentTurn, type ChatFn, type ChatRequest } from "./runtime";
+import { runAgentTurn, taileeOutcomeFor, type ChatFn, type ChatRequest } from "./runtime";
 import { planTurn, type AssistantModelConfig } from "./models";
 import { createMemoryEvidenceStore } from "./evidence/store";
 import { withRetry, backoffDelay } from "./retry";
@@ -530,4 +530,13 @@ test("tailee off: no run id is sent", async () => {
     const { chat, requests } = scripted([() => reply("Bonjour.")]);
     await run(chat);
     assert.equal(requests[0].runId, undefined);
+});
+
+test("tailee outcome: a confirmation card is a success, an unverified answer a failure", () => {
+    assert.equal(taileeOutcomeFor("complete"), "success");
+    assert.equal(taileeOutcomeFor("action_proposed"), "success");
+    assert.equal(taileeOutcomeFor("partial"), "failure");
+    assert.equal(taileeOutcomeFor("timeout"), "failure");
+    assert.equal(taileeOutcomeFor("failed"), "failure");
+    assert.equal(taileeOutcomeFor("cancelled"), null);
 });

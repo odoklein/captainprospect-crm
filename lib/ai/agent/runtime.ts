@@ -241,8 +241,9 @@ export function toAssistantError(error: unknown): AssistantErrorPayload {
  * One assistant turn. Under the tailee pilot (AI_GATEWAY=tailee) the turn is
  * one tailee run: every model call carries the same run id, and the outcome
  * is reported once the turn ends. "complete" = the answer passed the claim
- * verifier (success); a failed, timed-out or still-unverified answer is a
- * failure; a cancelled turn reports nothing. The report never delays the turn.
+ * verifier, and "action_proposed" = a confirmation card (both success); a
+ * failed, timed-out or still-unverified answer is a failure; a cancelled turn
+ * reports nothing. The report never delays the turn.
  */
 export async function runAgentTurn(input: AgentTurnInput, deps: RuntimeDeps): Promise<AgentTurnResult> {
     const taileeRunId = isTaileeActive() ? newTaileeRunId("assistant") : undefined;
@@ -255,7 +256,8 @@ export async function runAgentTurn(input: AgentTurnInput, deps: RuntimeDeps): Pr
 }
 
 export function taileeOutcomeFor(status: TurnStatus): "success" | "failure" | null {
-    if (status === "complete") return "success";
+    // A confirmation card is a finished turn: the user is asked to approve an action.
+    if (status === "complete" || status === "action_proposed") return "success";
     if (status === "cancelled") return null;
     return "failure";
 }
