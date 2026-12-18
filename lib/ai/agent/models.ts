@@ -5,12 +5,12 @@
  * Every limit has a floor and a ceiling so a typo in an env var cannot turn the
  * deadline off (0) or into an hour.
  *
- *   OPENAI_ASSISTANT_MODEL              standard model                         (gpt-5.5)
+ *   OPENAI_ASSISTANT_MODEL              standard model                         (gpt-4.1-mini)
  *   ASSISTANT_REASONING_EFFORT          its reasoning effort                   (none)
  *   OPENAI_ASSISTANT_DEEP_MODEL         "réflexion approfondie" model          (gpt-5.2)
  *   ASSISTANT_DEEP_REASONING_EFFORT     its reasoning effort                   (high)
  *   OPENAI_ASSISTANT_FALLBACK_MODEL     used once the chosen model has failed transiently;
- *                                       "none" disables it                     (gpt-4.1)
+ *                                       "none" disables it                     (gpt-4o-mini)
  *   ASSISTANT_TEMPERATURE               sampling temperature, sent only to models that take it (0.7)
  *   ASSISTANT_PROVIDER_TIMEOUT_MS       time to first byte of one provider call      (45 s)
  *   ASSISTANT_STREAM_IDLE_TIMEOUT_MS    max silence inside a streamed response       (30 s)
@@ -22,8 +22,10 @@
  *   ASSISTANT_ACTION_TTL_HOURS          how long a confirmation card stays executable (24 h)
  *
  * On Chat Completions, GPT-5.4+ only accept function tools with reasoning
- * effort "none"; GPT-5.2 accepts tools with any effort. Hence the defaults:
- * the newest model, fast, for standard turns, and 5.2 reasoning hard for deep.
+ * effort "none"; GPT-5.2 accepts tools with any effort. Defaults (2026-12-18,
+ * cost first): gpt-4.1-mini for standard turns (was gpt-5.5, 25x the price),
+ * gpt-4o-mini as fallback, and 5.2 reasoning hard for deep turns, opted into
+ * per message.
  */
 
 /**
@@ -45,9 +47,9 @@ export const DEPTH_LIMITS: Record<AssistantDepth, { iterations: number; toolCall
     deep: { iterations: 40, toolCalls: 80, maxTokens: 48_000 },
 };
 
-export const DEFAULT_STANDARD_MODEL = "gpt-5.5";
+export const DEFAULT_STANDARD_MODEL = "gpt-4.1-mini";
 export const DEFAULT_DEEP_MODEL = "gpt-5.2";
-export const DEFAULT_FALLBACK_MODEL = "gpt-4.1";
+export const DEFAULT_FALLBACK_MODEL = "gpt-4o-mini";
 
 export interface AssistantModelConfig {
     primary: string;

@@ -7,8 +7,7 @@
 //   brief      startMorningBrief on past working days with no row, newest first, until N are written (DONE)
 //   companion  the improved-script call on active campaigns with call notes; the campaign is not updated
 //   fiche      the « fiche RDV » call on recent call transcriptions; nothing is saved
-// Cheap models for the test, over the instance's own settings. The brief, script-companion and fiche
-// already default to these in the app; the assistant does not (gpt-5.5).
+// Cheap models, over the instance's own settings: the app's defaults since 2026-12-18.
 // TAILEE_RUNS_MODELS=app keeps the app's models. All are read per call, after this runs.
 if (process.env.TAILEE_RUNS_MODELS !== "app") {
     process.env.OPENAI_ASSISTANT_MODEL = "gpt-4.1-mini";
