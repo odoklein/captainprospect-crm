@@ -1,0 +1,22 @@
+# Dev image: dependencies, Prisma client and a copy of the source.
+# `docker compose watch` then syncs each edit into the running container.
+# Build context = repo root, so the root .dockerignore applies.
+FROM node:20-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV NODE_ENV=development
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Cached until the lock file changes.
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --ignore-scripts --no-audit --no-fund --fetch-retries=5
+
+# Cached until the schema changes.
+COPY prisma/schema.prisma ./prisma/schema.prisma
+RUN npx prisma generate
+
+COPY . .
+CMD ["npm", "run", "dev"]
