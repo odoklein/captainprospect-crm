@@ -37,7 +37,14 @@ ENV GIT_SHA=$GIT_SHA
 COPY prisma ./prisma
 # npm ci ran with --ignore-scripts, so the Prisma engines were never fetched:
 # fetch them now, at build time, so the migrate container needs no download.
-RUN npx prisma generate && npx prisma version
+# That download is the one network call of this stage: a single failed fetch
+# (2026-12-18, build of 25fa711b) failed the whole deployment, the same commit
+# built fine minutes later. Four tries, 15 s apart, then fail for real.
+ENV PRISMA_HIDE_UPDATE_MESSAGE=1
+RUN for i in 1 2 3 4; do \
+        npx prisma generate && npx prisma version && exit 0; \
+        echo "prisma generate failed (try $i of 4), retrying in 15 s"; sleep 15; \
+    done; exit 1
 CMD ["npx", "tsx", "prisma/migrate-instance.ts"]
 
 # Captain Agent worker: `docker build --target agent-worker -t crm-agent .`, one
@@ -50,7 +57,11 @@ ARG GIT_SHA=dev
 ENV GIT_SHA=$GIT_SHA
 ENV NODE_ENV=production
 COPY . .
-RUN npx prisma generate
+# Same engine download as `migrate`, same retries.
+RUN for i in 1 2 3 4; do \
+        npx prisma generate && exit 0; \
+        echo "prisma generate failed (try $i of 4), retrying in 15 s"; sleep 15; \
+    done; exit 1
 CMD ["npx", "tsx", "worker/agent.ts"]
 
 FROM node:20-slim AS build
