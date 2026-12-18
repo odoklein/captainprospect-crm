@@ -7,8 +7,18 @@
 //   brief      startMorningBrief on past working days with no row, newest first, until N are written (DONE)
 //   companion  the improved-script call on active campaigns with call notes; the campaign is not updated
 //   fiche      the « fiche RDV » call on recent call transcriptions; nothing is saved
-process.env.ASSISTANT_TURN_DEADLINE_MS ??= "600000";
-process.env.ASSISTANT_DEEP_TURN_DEADLINE_MS ??= "600000";
+// Cheap models for the test, over the instance's own settings (the app keeps gpt-5.5 / gpt-4o).
+// TAILEE_RUNS_MODELS=app keeps the app's models. All are read per call, after this runs.
+if (process.env.TAILEE_RUNS_MODELS !== "app") {
+    process.env.OPENAI_ASSISTANT_MODEL = "gpt-4.1-mini";
+    process.env.OPENAI_ASSISTANT_FALLBACK_MODEL = "gpt-4o-mini";
+    process.env.PILOTAGE_BRIEF_MODEL = "gpt-4.1-mini";
+    process.env.PILOTAGE_BRIEF_DEEP_MODEL = "gpt-4.1-mini"; // the brief's final step, gpt-5.2 in the app
+    process.env.SCRIPT_COMPANION_MODEL = "gpt-4o-mini";
+    process.env.OPENAI_MODEL = "gpt-4o-mini"; // rdv-fiche-audio
+}
+process.env.ASSISTANT_TURN_DEADLINE_MS = "600000";
+process.env.ASSISTANT_DEEP_TURN_DEADLINE_MS = "600000";
 
 import { prisma } from "@/lib/prisma";
 import { startIntegrationKeys } from "@/lib/integrations/store";

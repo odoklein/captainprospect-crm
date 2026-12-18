@@ -19,7 +19,8 @@ export type GenerateFicheResult =
   | { ok: true; fiche: FicheData; usage?: unknown }
   | { ok: false; message: string; status: number };
 
-const MISTRAL_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+/** Read per call, so a script can set OPENAI_MODEL before the first fiche. */
+const ficheModel = () => process.env.OPENAI_MODEL || "gpt-4o-mini";
 
 function cleanJsonString(str: string): string {
   let cleaned = str.trim();
@@ -100,7 +101,7 @@ Extrais les sections demandées. Si une section est absente, mets une chaîne vi
           Authorization: `Bearer ${mistralApiKey}`,
         },
         body: JSON.stringify({
-          model: MISTRAL_MODEL,
+          model: ficheModel(),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },

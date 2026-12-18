@@ -8,7 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { integrationKey } from "@/lib/integrations/keys";
 import { chatCompletionsFetch } from "@/lib/ai/providers/chat-fetch";
 
-const OPENAI_MODEL = "gpt-4o";
+/** SCRIPT_COMPANION_MODEL overrides the model, read per call (scripts/tailee-runs.ts sets a cheaper one). */
+const companionModel = () => process.env.SCRIPT_COMPANION_MODEL?.trim() || "gpt-4o";
 
 export function parseScriptContent(script: string | null): string {
     if (!script) return "";
@@ -80,7 +81,7 @@ Instructions:
             Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-            model: OPENAI_MODEL,
+            model: companionModel(),
             messages: [
                 { role: "system", content: "Tu améliores des scripts SDR B2B à partir de feedback terrain." },
                 { role: "user", content: prompt },
