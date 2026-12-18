@@ -12,6 +12,7 @@ import { LaunchWarmupScreen, type PortalLaunchMission } from "@/components/porta
 import { DailyReportButton } from "@/components/client/DailyReportButton";
 import { ClientHomeSkeleton, ClientHomeView } from "@/components/accueil/ClientHomeView";
 import type { ClientLetter } from "@/lib/client-portal/letter";
+import { GrillePendingCallout } from "@/components/grille/ClientGrilles";
 
 /** Confirmed RDV are the live part: refreshed this often while the tab is visible. */
 const LIVE_REFRESH_MS = 90_000;
@@ -49,7 +50,13 @@ export default function ClientPortal() {
     if (isPending || launch.isPending) return <ClientHomeSkeleton />;
 
     if (launchMissions.length > 0) {
-        return <LaunchWarmupScreen missions={launchMissions} userName={userName || "Client"} />;
+        return (
+            <>
+                {/* The grille is accepted during the launch phase, before the first call. */}
+                <GrillePendingCallout frameClassName="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-8" />
+                <LaunchWarmupScreen missions={launchMissions} userName={userName || "Client"} />
+            </>
+        );
     }
 
     if (!letter) {
@@ -67,6 +74,7 @@ export default function ClientPortal() {
         return (
             <div className="mx-auto w-full max-w-[1200px] space-y-4">
                 <PageHeader title={userName ? `Bonjour ${userName}` : "Accueil"} actions={<DailyReportButton />} className="mb-0" />
+                <GrillePendingCallout />
                 <EmptyState
                     icon={Rocket}
                     title="Préparons votre campagne"
@@ -77,5 +85,10 @@ export default function ClientPortal() {
         );
     }
 
-    return <ClientHomeView letter={letter} userName={userName} actions={<DailyReportButton />} />;
+    return (
+        <>
+            <GrillePendingCallout frameClassName="mx-auto mb-4 w-full max-w-[1200px]" />
+            <ClientHomeView letter={letter} userName={userName} actions={<DailyReportButton />} />
+        </>
+    );
 }

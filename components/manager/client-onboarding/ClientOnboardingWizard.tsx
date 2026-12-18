@@ -13,6 +13,7 @@ import { FOCUS_RING } from "@/components/ui/recipes";
 import { parisDayOf } from "@/lib/onboarding/checklist-template";
 import type { Playbook } from "@/lib/playbook/leexi-types";
 import { cn } from "@/lib/utils";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 import {
     buildCreatePayload,
     clientStepErrors,
@@ -154,6 +155,7 @@ export interface ClientOnboardingModalProps {
 
 export function ClientOnboardingModal({ isOpen, onClose, onSuccess, onOpenClient, initialRecapText, initialLeexiCallId }: ClientOnboardingModalProps) {
     const { error: toastError } = useToast();
+    const staffing = useFeatureEnabled("staffing");
     const today = useMemo(() => parisDayOf(new Date()), []);
     const [state, setState] = useState<WizardState>(() => freshState(today));
     const { mode, stepIndex, maxVisited, form, recapText, loadedCall, playbook, aiValues, extractedFrom } = state;
@@ -292,7 +294,10 @@ export function ClientOnboardingModal({ isOpen, onClose, onSuccess, onOpenClient
         setSubmitting(true);
         setSubmitError(null);
         try {
-            const payload = buildCreatePayload(form, playbook, {
+            // Without staffing, days per month are not asked: 0 sends none, so the mission gets no
+            // totalContractDays and the stored playbook no working_days_per_month (even if the AI read one).
+            const sent = staffing ? form : { ...form, missionWorkingDays: 0 };
+            const payload = buildCreatePayload(sent, playbook, {
                 mode: mode ?? "manual",
                 recapText: extractedFrom ?? recapText,
                 leexiCall: mode === "leexi" && loadedCall

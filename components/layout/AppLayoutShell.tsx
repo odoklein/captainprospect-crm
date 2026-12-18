@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
@@ -16,6 +16,8 @@ import { SectionTabs } from "./SectionTabs";
 import { ClientSupportTopbarButton } from "@/components/support/ClientSupportTopbarButton";
 import { TopbarButton } from "./Topbar";
 import { NavSection, getNavByRole } from "@/lib/navigation/config";
+import { filterNavByFeatures } from "@/lib/navigation/features";
+import { useLicenseFeatures } from "@/lib/runtime-config/license";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { TodayTasksMenu } from "@/components/layout/TodayTasksMenu";
 import { TutorialLauncher } from "@/components/tutorials/TutorialLauncher";
@@ -85,6 +87,7 @@ function InnerLayout({
     phone,
 }: AppLayoutShellProps) {
     const brand = useBrand();
+    const licenseFeatures = useLicenseFeatures();
     const { data: session, status } = useSession();
     const mounted = useMounted();
     const router = useRouter();
@@ -93,6 +96,11 @@ function InnerLayout({
 
     const userRole = session?.user?.role as UserRole | undefined;
     const isSdrArea = userRole === "SDR" && pathname.startsWith("/sdr");
+    // Memoised: the sidebar and the tabs key their own memos on this array.
+    const featureNavigation = useMemo(
+        () => filterNavByFeatures(customNavigation || (userRole ? getNavByRole(userRole) : []), licenseFeatures),
+        [customNavigation, userRole, licenseFeatures],
+    );
     // SDR, booker and BD work in their own shell: a 64 px rail, no shared top bar.
     const sdrShell =
         !!userRole && (["SDR", "BUSINESS_DEVELOPER", "BOOKER"] as string[]).includes(userRole) && pathname.startsWith("/sdr");
@@ -225,8 +233,9 @@ function InnerLayout({
         );
     }
 
-    const navigation =
-        customNavigation || (userRole ? getNavByRole(userRole) : []);
+    // Entries a switched-off license feature closes are left out of the sidebar, the top-bar
+    // tabs and the search alike (the middleware redirects those pages anyway).
+    const navigation = featureNavigation;
 
     const showSdrTabs = sdrShell && sdrShowsSectionTabs(pathname);
     const sdrChildren = sdrShell ? (

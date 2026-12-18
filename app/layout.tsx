@@ -10,6 +10,7 @@ import { brandFontVariables } from "@/brand/fonts";
 import { BrandStyle } from "@/components/brand/BrandStyle";
 import { RuntimeConfigScript } from "@/components/runtime/RuntimeConfigScript";
 import { getPublicRuntimeConfig } from "@/lib/runtime-config/server";
+import { LicenseFeaturesProvider } from "@/lib/runtime-config/license";
 import { getInitialSession } from "@/lib/initial-session";
 import { getLicense } from "@/lib/license/server";
 import { isSuspended } from "@/lib/license/resolve";
@@ -50,7 +51,9 @@ export default async function RootLayout({
 }>) {
   await connection();
   const [brand, license, session] = await Promise.all([getBrand(), getLicense(), getInitialSession()]);
-  const runtimeConfig = getPublicRuntimeConfig(brand.appUrl);
+  // The license features go to the browser twice: in the runtime config (any client module) and
+  // through a provider, so menus filtered by them render the same on the server and the client.
+  const runtimeConfig = getPublicRuntimeConfig(brand.appUrl, license.features);
   return (
     <html lang={brand.locale.lang} className={brandFontVariables} suppressHydrationWarning>
       <head>
@@ -59,7 +62,9 @@ export default async function RootLayout({
       </head>
       <body className="antialiased bg-canvas text-ink" suppressHydrationWarning>
         <BrandProvider brand={brand}>
-          <Providers session={session}>{children}</Providers>
+          <LicenseFeaturesProvider features={runtimeConfig.licenseFeatures}>
+            <Providers session={session}>{children}</Providers>
+          </LicenseFeaturesProvider>
         </BrandProvider>
         {isSuspended(license) && <SuspendedBanner reason={license.suspendedReason} />}
         {process.env.VERCEL === "1" && <Analytics />}

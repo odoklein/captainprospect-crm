@@ -13,7 +13,15 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { brand as defaultBrand } from "./index";
-import { brandIcsProdIdOf, brandSenderOf, brandTitleOf, brandUrlOf } from "./resolve";
+import {
+    brandIcsProdIdOf,
+    brandRoleLabelOf,
+    brandRoleLabelPluralOf,
+    brandSenderOf,
+    brandTitleOf,
+    brandUrlOf,
+    withBrandRoleLabels,
+} from "./resolve";
 import type { Brand } from "./types";
 
 const BrandContext = createContext<Brand>(defaultBrand);
@@ -36,6 +44,26 @@ export function useBrandHelpers() {
             sender: (address?: string) => brandSenderOf(b, address ?? b.email.notificationsAddress),
             icsProdId: (kind = "RDV") => brandIcsProdIdOf(b, kind),
             title: (page?: string) => brandTitleOf(b, page),
+        }),
+        [b],
+    );
+}
+
+/**
+ * Role names as this instance says them (BrandSettings.roleLabels). Each call passes the
+ * label the screen showed before, which is what a stock instance keeps:
+ *   const roles = useRoleLabels();
+ *   roles.label("MANAGER", "Manager")      "Chef de mission" where the instance renames it
+ *   roles.plural("MANAGER", "Managers")
+ *   roles.map(ROLE_LABELS)                  the screen's own map with the renamed roles laid over
+ */
+export function useRoleLabels() {
+    const b = useBrand();
+    return useMemo(
+        () => ({
+            label: (role: string, fallback: string) => brandRoleLabelOf(b, role, fallback),
+            plural: (role: string, fallback: string) => brandRoleLabelPluralOf(b, role, fallback),
+            map: <T extends Record<string, string>>(labels: T) => withBrandRoleLabels(b, labels),
         }),
         [b],
     );

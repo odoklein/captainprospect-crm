@@ -38,6 +38,7 @@ import {
 import { ExclusionImportDialog } from "@/components/exclusions/ExclusionImportDialog";
 import { ExclusionImportHistory } from "@/components/exclusions/ExclusionImportHistory";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/brand/client";
 
 interface ExclusionRow {
     id: string;
@@ -222,6 +223,8 @@ export default function ManagerExclusionsPage() {
 // ============================================
 
 function ExclusionCard({ row, onLift }: { row: ExclusionRow; onLift: () => void }) {
+    // « Manager » as a source is the role: it follows the instance's name for it.
+    const sourceLabels = useRoleLabels().map(EXCLUSION_SOURCE_LABELS);
     const isLifted = !!row.liftedAt;
     const isExpired = !isLifted && !!row.expiresAt && new Date(row.expiresAt) <= new Date();
     const isActive = !isLifted && !isExpired;
@@ -250,7 +253,7 @@ function ExclusionCard({ row, onLift }: { row: ExclusionRow; onLift: () => void 
                             {EXCLUSION_SCOPE_LABELS[row.scope]}
                             {row.scopeName ? ` · ${row.scopeName}` : ""}
                         </Badge>
-                        <Badge variant="outline">{EXCLUSION_SOURCE_LABELS[row.source]}</Badge>
+                        <Badge variant="outline">{sourceLabels[row.source]}</Badge>
                     </div>
 
                     <p className="mt-2 text-sm text-slate-700 break-words">{row.reason}</p>

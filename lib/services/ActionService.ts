@@ -9,6 +9,7 @@ import { createClientPortalNotification, sendNewRdvEmailNotification, createNoti
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from '@/lib/meetings/clientEmailGate';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
 import { retireAbsenceIfCapped } from '@/lib/meetings/absentAttempts';
+import { signedGrilleRequired } from '@/lib/grille/enforce';
 import { after } from 'next/server';
 import type { EffectiveStatusDefinition } from './StatusConfigService';
 
@@ -284,7 +285,9 @@ export class ActionService {
             const clientId = campaign?.mission?.clientId;
             if (clientId) {
                 if (actionRecord.result === 'MEETING_BOOKED') {
-                    await createClientPortalNotification(clientId, {
+                    // Proof instance: the client hears of a meeting only once the sas
+                    // validated it (lib/sas/notify.ts), not at booking.
+                    if (!(await signedGrilleRequired())) await createClientPortalNotification(clientId, {
                         title: 'Nouveau RDV réservé',
                         message: 'Un nouveau rendez-vous a été réservé pour une de vos missions.',
                         type: 'success',

@@ -185,7 +185,13 @@ export function stockSignals(rows: MissionStock[]): Signal[] {
 
 // ── T11 Under-used closer ─────────────────────────────────────────────────
 
-export function closerSignals(points: CloserPoint[], quota: number, median: number | null): Signal[] {
+/**
+ * `staffing`: the license feature. The signal's answer is to plan the closer for more days,
+ * judged against the daily quota: without staffing there is no planning and no quota to
+ * put an independent on, so the signal is not raised.
+ */
+export function closerSignals(points: CloserPoint[], quota: number, median: number | null, staffing = true): Signal[] {
+    if (!staffing) return [];
     return points
         .filter((p) => p.underUsed)
         .map((p) => ({

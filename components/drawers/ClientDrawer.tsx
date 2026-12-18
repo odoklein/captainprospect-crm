@@ -83,6 +83,8 @@ import {
     Loader2,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/brand/client";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 
 // Full session management (create, edit, tasks, e-mail summary, projects).
 // Loaded when the Suivi tab is opened on it: it is large.
@@ -485,6 +487,10 @@ export function ClientDrawer({
 }: ClientDrawerProps) {
     const queryClient = useQueryClient();
     const { success, error: showError } = useToast();
+    // Without staffing nobody plans days on a mission: no days per week or per month here,
+    // and no frequency editor (its API, /api/mission-plans, answers 403).
+    const staffing = useFeatureEnabled("staffing");
+    const roles = useRoleLabels();
 
     const start = resolveTab(initialTab);
     const startTab: TabId = start.tab;
@@ -719,9 +725,9 @@ export function ClientDrawer({
     const statusInfo = CLIENT_STATUS_CONFIG[clientStatus];
 
     const activeMissionsCount = missions.filter((m) => m.status === "ACTIVE").length;
-    const activeMissionPlans = missions.flatMap((mission) =>
-        (mission.missionPlans ?? []).map((plan) => ({ mission, plan })),
-    );
+    const activeMissionPlans = staffing
+        ? missions.flatMap((mission) => (mission.missionPlans ?? []).map((plan) => ({ mission, plan })))
+        : [];
     const onlyActivePlan = activeMissionPlans.length === 1 ? activeMissionPlans[0] : null;
 
     const savePlanFrequency = async (plan: MissionPlanLite, nextFrequency: number) => {
@@ -1008,7 +1014,8 @@ export function ClientDrawer({
                 title={`Production · ${formatMonth(production?.month)}`}
                 icon={<CalendarDays className="w-3.5 h-3.5" />}
             >
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className={cn("grid gap-3", staffing ? "grid-cols-2 lg:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")}>
+                    {staffing && (<>
                     <div className="rounded-xl border border-slate-200 bg-white p-4">
                         <p className="text-xs text-slate-500">Jours prévus / mois</p>
                         <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
@@ -1038,6 +1045,7 @@ export function ClientDrawer({
                         )}
                         <p className="mt-1 text-xs text-slate-400">Fréquence des missions actives</p>
                     </div>
+                    </>)}
                     <div className="rounded-xl border border-slate-200 bg-white p-4">
                         <p className="text-xs text-slate-500">Jours avec appels</p>
                         <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
@@ -1055,7 +1063,8 @@ export function ClientDrawer({
                     </span>
                     <span className="text-slate-300">·</span>
                     <span className="tabular-nums">
-                        {production?.totalWorkedCallDays ?? 0} jour{(production?.totalWorkedCallDays ?? 0) > 1 ? "s" : ""} travaillés depuis le lancement
+                        {production?.totalWorkedCallDays ?? 0} jour{(production?.totalWorkedCallDays ?? 0) > 1 ? "s" : ""}{" "}
+                        {staffing ? "travaillés" : "avec appels"} depuis le lancement
                     </span>
                 </div>
                 {activeMissionPlans.length > 1 && (
@@ -1340,7 +1349,7 @@ export function ClientDrawer({
                 date: u.createdAt,
                 type: "access",
                 title: `Accès accordé · ${u.name || u.email}`,
-                description: `Rôle : ${ROLE_TONE[u.role]?.label ?? u.role}`,
+                description: `Rôle : ${roles.label(u.role, ROLE_TONE[u.role]?.label ?? u.role)}`,
                 tone: "amber",
             });
         });
@@ -1619,7 +1628,7 @@ export function ClientDrawer({
 
                         {/* Vitals: pace of the month and the next deadline */}
                         <div className="flex flex-wrap items-start gap-x-10 gap-y-4 border-b border-slate-100 bg-white px-6 py-4">
-                            <Vital
+                            {staffing && <Vital
                                 label="Jours travaillés · mois"
                                 hint={
                                     <div
@@ -1636,7 +1645,7 @@ export function ClientDrawer({
                             >
                                 {detailLoading ? "—" : workedDays}
                                 <span className="font-normal text-slate-400"> / {detailLoading ? "—" : plannedDays ?? "—"}</span>
-                            </Vital>
+                            </Vital>}
                             <Vital label="RDV · mois">{detailLoading ? "—" : production?.totalMeetings ?? 0}</Vital>
                             <Vital label="Appels · mois">{detailLoading ? "—" : production?.totalCalls ?? 0}</Vital>
                             <Vital

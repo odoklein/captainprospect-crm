@@ -13,6 +13,7 @@ import { Button, ButtonLink, Callout, EmptyState, PageHeader, Select, Skeleton }
 import { BriefCard, isDraft, MissionCard, type CampaignMission } from "@/components/client/campaign/CampaignCards";
 import { CampaignFiles } from "@/components/client/campaign/CampaignFiles";
 import { CampaignPlaybook } from "@/components/client/campaign/CampaignPlaybook";
+import { GrilleLinkButton } from "@/components/grille/ClientGrilles";
 
 const ORDER = ["ACTIVE", "DRAFT", "PAUSED", "COMPLETED", "ARCHIVED"];
 
@@ -66,6 +67,7 @@ function Campaign() {
                 actions={mission && (
                     <>
                         {missions.length > 1 && <Select className="w-60" value={mission.id} onChange={setPickedId} options={missions.map((m) => ({ value: m.id, label: m.name }))} />}
+                        <GrilleLinkButton missionId={mission.id} />
                         <ButtonLink href="/client/missions/new" variant="secondary" size="sm" leftIcon={<Plus className="size-4" aria-hidden />}>Nouvelle campagne</ButtonLink>
                     </>
                 )}

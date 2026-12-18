@@ -24,7 +24,7 @@ export type WorkspaceLocation = {
 };
 
 /** Mission panels the workspace knows. `general` is the brief, `lancement` scrolls to the launch checklist. */
-export const MISSION_TABS = ["general", "lancement", "audience", "strategies", "strategy", "emails", "equipe", "feedback", "reglages"] as const;
+export const MISSION_TABS = ["general", "lancement", "audience", "strategies", "strategy", "emails", "equipe", "feedback", "grille", "reglages"] as const;
 export type MissionTab = (typeof MISSION_TABS)[number];
 
 /** Client views. `missions` is the client home. */

@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof ApiError) {
       return NextResponse.json(errorBody(err.code, err.message), {
         status: err.status,
-        headers: { "WWW-Authenticate": 'Bearer realm="captain-prospect-mcp"', ...err.headers },
+        headers: { "WWW-Authenticate": 'Bearer realm="mcp"', ...err.headers },
       });
     }
     console.error("[mcp] auth failure", err instanceof Error ? err.message : err);

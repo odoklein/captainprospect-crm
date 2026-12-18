@@ -1,7 +1,7 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 import { getEdgeLicenseState, isWriteMethod } from "@/lib/license/edge-state";
-import { blockingFeature } from "@/lib/license/gates";
+import { blockedPageRedirect, blockingFeature, isGatedPage } from "@/lib/license/gates";
 
 export default withAuth(
     async function middleware(req) {
@@ -34,6 +34,14 @@ export default withAuth(
                     { status: 403 },
                 );
             }
+        }
+
+        // 0b. A page whose feature is off (e.g. planning on an instance without staffing). The
+        // license is only read for the few gated paths, so other pages pay nothing.
+        if (!path.startsWith("/api/") && !serverAction && isGatedPage(path)) {
+            const license = await getEdgeLicenseState(req.nextUrl.origin);
+            const home = blockedPageRedirect(path, license.features);
+            if (home) return NextResponse.redirect(new URL(home, req.url));
         }
 
         // 1. Autoriser l'accès si une API Key est présente

@@ -9,6 +9,8 @@ import {
     Pencil, RefreshCw, RotateCcw, Shield, Trash2,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/brand/client";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 import { useToast } from "@/components/ui";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -928,6 +930,7 @@ function SecuriteTab({ userId }: { userId: string }) {
 
 function AccesTab({ user, onUserUpdate }: { user: UserDetail; onUserUpdate: (u: Partial<UserDetail>) => void }) {
     const { success, error: showError } = useToast();
+    const roles = useRoleLabels();
 
     const [allPerms, setAllPerms]       = useState<Permission[]>([]);
     const [userPerms, setUserPerms]     = useState<Set<string>>(new Set());
@@ -1086,7 +1089,7 @@ function AccesTab({ user, onUserUpdate }: { user: UserDetail; onUserUpdate: (u: 
                                     <option value="SDR">SDR</option>
                                     <option value="BOOKER">Booker</option>
                                     <option value="BUSINESS_DEVELOPER">Business Dev</option>
-                                    <option value="MANAGER">Manager</option>
+                                    <option value="MANAGER">{roles.label("MANAGER", "Manager")}</option>
                                     <option value="DEVELOPER">Développeur</option>
                                     <option value="CLIENT">Client</option>
                                     <option value="COMMERCIAL">Commercial</option>
@@ -1598,6 +1601,10 @@ export default function UtilisateurDetailPage() {
 
     useEffect(() => { fetchUser(); }, [fetchUser]);
 
+    // Without staffing there is no planning to show (its API answers 403): no « Planning » tab.
+    const staffing = useFeatureEnabled("staffing");
+    const roles = useRoleLabels();
+
     const backLink = <HubBackLink href="/manager/utilisateurs">Utilisateurs & accès</HubBackLink>;
 
     if (loading && !user) return <DetailSkeleton />;
@@ -1618,6 +1625,7 @@ export default function UtilisateurDetailPage() {
 
     const tabs = TABS
         .filter((tab) => tab.id !== "rendezvous" || ["SDR", "BOOKER", "BUSINESS_DEVELOPER"].includes(user.role))
+        .filter((tab) => tab.id !== "planning" || staffing)
         .map((tab) => ({ value: tab.id, label: tab.label }));
     const current = tabs.find((t) => t.value === activeTab);
 
@@ -1634,7 +1642,7 @@ export default function UtilisateurDetailPage() {
                     beside={<PresenceStatus user={user} />}
                     finding={
                         <>
-                            {ROLE_LABELS[user.role] ?? user.role}
+                            {roles.label(user.role, ROLE_LABELS[user.role] ?? user.role)}
                             {user.client && ` · ${user.client.name}`}
                             {" · "}
                             <span className="break-all">{user.email}</span>
@@ -1662,7 +1670,7 @@ export default function UtilisateurDetailPage() {
             <div role="tabpanel" aria-label={current?.label}>
                 {activeTab === "apercu" && <ApercuTab user={user} stats={stats} />}
                 {activeTab === "activite" && <ActiviteTab userId={userId} />}
-                {activeTab === "planning" && <PlanningTab userId={userId} />}
+                {activeTab === "planning" && staffing && <PlanningTab userId={userId} />}
                 {activeTab === "rendezvous" && <RendezVousTab userId={userId} userName={user.name} />}
                 {activeTab === "historique" && <HistoriqueTab userId={userId} />}
                 {activeTab === "rapport" && <RapportTab userId={userId} userName={user.name} />}

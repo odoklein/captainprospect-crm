@@ -204,7 +204,7 @@ export function meetingIcs(m: ClientMeeting, brand: Brand, now = new Date()): st
     const start = new Date(m.callbackDate as string);
     const place = m.meetingType === "VISIO" ? m.meetingJoinUrl : m.meetingType === "PHYSIQUE" ? m.meetingAddress : m.meetingPhone;
     return [
-        "BEGIN:VCALENDAR", "VERSION:2.0", brandIcsProdId("RDV", brand), "BEGIN:VEVENT",
+        "BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:${brandIcsProdId("RDV", brand)}`, "BEGIN:VEVENT",
         `UID:${m.id}@rdv`, `DTSTAMP:${icsDate(now)}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(new Date(start.getTime() + 30 * 60_000))}`,
         `SUMMARY:${icsText(`RDV ${personLabel(m)} (${companyLabel(m)})`)}`,
         ...(place ? [`LOCATION:${icsText(place)}`] : []),

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatScheduledDate, getAvatarColor, getInitials, getRdvStatus } from "../../_lib/formatters";
 import { StatusBadge } from "../StatusBadge";
 import { MeetingFeedbackPanel } from "../MeetingFeedbackPanel";
+import { SdrSasOutcome } from "@/components/sas/SdrSasOutcome";
 import { DetailTab, MEETING_CATEGORY_LABELS, MEETING_TYPE_LABELS } from "./DetailTab";
 import { HistoryTab } from "./HistoryTab";
 import type { DetailDrawerTab, Meeting } from "../../_types";
@@ -101,6 +102,9 @@ export function DetailDrawer({ meeting, drawer, isSaving, isCancelling, onClose,
                 {/* The client's verdict and, above all, its comment: at the top of the
                     fiche, before the tabs, so it is read without hunting for it. */}
                 {meeting.meetingFeedback && <MeetingFeedbackPanel feedback={meeting.meetingFeedback} />}
+
+                {/* The sas decision (proof instances): issue, reason, excerpt, advice, second listening. */}
+                <SdrSasOutcome actionId={meeting.id} pending={meeting.confirmationStatus === "PENDING" && meeting.result !== "MEETING_CANCELLED"} />
 
                 <div role="tablist" aria-label="Sections de la fiche" className="flex gap-1 border-b border-line">
                     {TABS.map(({ key, label, Icon }, index) => {

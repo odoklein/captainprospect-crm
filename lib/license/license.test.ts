@@ -88,6 +88,42 @@ test("feature gates: aiAssistant blocks its API, whiteLabel only blocks edits", 
     assert.equal(blockingFeature("/api/manager/assistant/chat", "POST", { aiAssistant: true }), null);
 });
 
+test("feature gates: staffing off closes planning, payroll and absences, reads included", async () => {
+    const { blockingFeature } = await import("./gates");
+    const off = { staffing: false };
+    for (const path of [
+        "/api/hr/profiles",
+        "/api/planning",
+        "/api/planning/me",
+        "/api/schedule-blocks/abc",
+        "/api/sdr-absences",
+        "/api/sdr-allocations",
+        "/api/sdr-capacity",
+        "/api/mission-plans/p1/generate",
+        "/api/mission-month-plans",
+    ]) {
+        assert.equal(blockingFeature(path, "GET", off), "staffing", path);
+        assert.equal(blockingFeature(path, "POST", off), "staffing", path);
+    }
+    assert.equal(blockingFeature("/api/missions/m1", "GET", off), null, "missions stay open");
+    assert.equal(blockingFeature("/api/sdr/stats", "GET", off), null, "/api/sdr is not /api/sdr-absences");
+    assert.equal(blockingFeature("/api/planning", "GET", {}), null, "missing key = enabled");
+});
+
+test("page gates: staffing off sends planning pages to the role's home", async () => {
+    const { blockedPageRedirect, isGatedPage } = await import("./gates");
+    const off = { staffing: false };
+    assert.equal(blockedPageRedirect("/manager/planning", off), "/manager/dashboard");
+    assert.equal(blockedPageRedirect("/manager/planning/board", off), "/manager/dashboard");
+    assert.equal(blockedPageRedirect("/manager/rh/u1", off), "/manager/dashboard");
+    assert.equal(blockedPageRedirect("/sdr/calendar", off), "/sdr/action");
+    assert.equal(blockedPageRedirect("/sdr/planning", off), "/sdr/action");
+    assert.equal(blockedPageRedirect("/manager/rdv", off), null);
+    assert.equal(blockedPageRedirect("/manager/planning", {}), null, "missing key = enabled");
+    assert.equal(isGatedPage("/manager/planning-other"), false, "prefix match is per path segment");
+    assert.equal(isGatedPage("/sdr/calendar"), true);
+});
+
 test("peek reads the process cache and defaults to enabled when cold", async () => {
     const { peekFeature } = await import("./peek");
     const g = globalThis as unknown as { __licenseCache?: unknown };

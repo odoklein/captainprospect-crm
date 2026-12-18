@@ -13,6 +13,7 @@ import {
     DEFAULT_OPENREPLAY_INGEST,
     DEFAULT_SOCKET_PATH,
     DEFAULT_SOCKET_URL,
+    type LicenseFeatureMap,
     type PublicRuntimeConfig,
 } from "./types";
 
@@ -20,7 +21,11 @@ function flag(...names: string[]): boolean {
     return runtimeEnv(...names) === "true";
 }
 
-export function getPublicRuntimeConfig(appUrl?: string): PublicRuntimeConfig {
+/**
+ * `licenseFeatures`: the license's features (getLicense().features). The root layout passes them;
+ * a caller that does not leaves the map empty, which reads as "every feature on".
+ */
+export function getPublicRuntimeConfig(appUrl?: string, licenseFeatures: LicenseFeatureMap = {}): PublicRuntimeConfig {
     return {
         appUrl: (appUrl || runtimeAppUrl() || brandConfig.web.appUrl).replace(/\/+$/, ""),
         socket: {
@@ -36,5 +41,6 @@ export function getPublicRuntimeConfig(appUrl?: string): PublicRuntimeConfig {
             qonto: flag("QONTO_ENABLED", "NEXT_PUBLIC_QONTO_ENABLED"),
             pappers: flag("PAPPERS_ENABLED", "NEXT_PUBLIC_PAPPERS_ENABLED"),
         },
+        licenseFeatures: { ...licenseFeatures },
     };
 }

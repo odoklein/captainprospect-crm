@@ -206,7 +206,7 @@ export function generateICS(meeting: {
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    brandIcsProdId("RDV", brand),
+    `PRODID:${brandIcsProdId("RDV", brand)}`,
     "BEGIN:VEVENT",
     `DTSTART:${fmtDate(start)}`,
     `DTEND:${fmtDate(end)}`,

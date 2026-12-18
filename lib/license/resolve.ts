@@ -19,8 +19,15 @@ export type LicenseStatus = (typeof LICENSE_STATUSES)[number];
  *   aiAssistant  the manager assistant, /api/manager/assistant/* (middleware, lib/license/gates)
  *   whiteLabel   editing the brand, writes to /api/manager/brand (middleware, lib/license/gates)
  *   agent        Captain Agent (background worker, /api/manager/agent/*, worker/agent.ts)
+ *   staffing     planning, absences, day allocations and payroll: an agency that staffs
+ *                employees by the day (/api/hr, /api/planning, … in lib/license/gates). An
+ *                instance whose callers are independents paid per result switches it off, so
+ *                nobody can set their hours, track their presence or pay them by the day.
+ *   unsignedMissions  a mission may run without an accepted grille (lib/grille). Off on an
+ *                instance that sells proof: no mission activated and no call made before the
+ *                client has accepted a grille (« pas de mission sans grille signée »).
  */
-export const LICENSE_FEATURES = ["callVault", "aiAssistant", "whiteLabel", "agent"] as const;
+export const LICENSE_FEATURES = ["callVault", "aiAssistant", "whiteLabel", "agent", "staffing", "unsignedMissions"] as const;
 export type LicenseFeature = (typeof LICENSE_FEATURES)[number];
 
 export type LicenseValues = {
@@ -38,7 +45,7 @@ export const DEFAULT_LICENSE: LicenseValues = {
     status: "ACTIVE",
     plan: null,
     seatLimit: null,
-    features: { callVault: true, aiAssistant: true, whiteLabel: true, agent: true },
+    features: { callVault: true, aiAssistant: true, whiteLabel: true, agent: true, staffing: true, unsignedMissions: true },
     aiMonthlyQuota: null,
     suspendedReason: null,
     updatedAt: null,

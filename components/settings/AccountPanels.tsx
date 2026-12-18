@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/brand/client";
 import { myProfileQueryKey } from "@/lib/query-keys";
 import {
     BADGE, EmptyBlock, FOCUS as FOCUS_RING_CLASS, ProgressBar, Shimmer, StatusPill, relativeTime, type AccueilTone,
@@ -68,6 +69,7 @@ export function useProfile() {
 /** Light profile card: the photo (click or drop to change it), name and role. The e-mail lives in the form below. */
 export function ProfileHero() {
     const { data: profile, isLoading } = useProfile();
+    const roles = useRoleLabels();
     const { data: avatar } = useMyAvatar();
     const { remove } = useAvatarMutations();
     const toast = useToast();
@@ -137,7 +139,7 @@ export function ProfileHero() {
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-3">
                     <span className="inline-flex items-center gap-1 h-6 px-2 rounded-lg bg-surface-2 text-ink-2">
                         <ShieldCheck className="w-3.5 h-3.5" aria-hidden />
-                        {ROLE_LABEL[profile.role] ?? profile.role}
+                        {roles.label(profile.role, ROLE_LABEL[profile.role] ?? profile.role)}
                     </span>
                     {profile.clientName && (
                         <span className="inline-flex items-center gap-1 h-6 px-2 rounded-lg bg-surface-2 text-ink-2">

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole, successResponse, validateRequest, withErrorHandler } from "@/lib/api-utils";
 import { BULK_ACTIONS_MAX } from "@/lib/actions/bulk-limit";
 import { createActionSchema, recordAction } from "@/lib/actions/record-action";
+import { stampGrilleSafely } from "@/lib/sas/service";
 
 // ============================================
 // POST /api/actions/bulk — record several actions in one request (bulk disqualify).
@@ -25,8 +26,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     for (let i = 0; i < actions.length; i += PARALLEL) {
         const results = await Promise.allSettled(actions.slice(i, i + PARALLEL).map((data) => recordAction(actor, data)));
         for (const r of results) {
-            if (r.status === "fulfilled" && r.value.ok) recorded++;
-            else {
+            if (r.status === "fulfilled" && r.value.ok) {
+                recorded++;
+                if (r.value.action?.result === "MEETING_BOOKED" && !r.value.action?.rebookedAbsent) await stampGrilleSafely(r.value.action.id);
+            } else {
                 failed++;
                 if (r.status === "rejected") console.error("Bulk action failed:", r.reason);
             }

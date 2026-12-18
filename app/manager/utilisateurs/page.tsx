@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, Copy, KeyRound, LayoutGrid, List, Plus } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/brand/client";
 import { useToast } from "@/components/ui";
 import { Modal, ModalFooter } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -124,10 +125,11 @@ const plural = (n: number, one: string, many: string) => `${count(n)} ${n > 1 ? 
 // ============================================
 
 function RolePill({ user }: { user: User }) {
+    const roles = useRoleLabels();
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
             <span className="inline-flex h-[22px] shrink-0 items-center rounded-full border border-line bg-surface-2 px-2 text-xs font-medium text-ink-2">
-                {ROLE_LABELS[user.role] ?? user.role}
+                {roles.label(user.role, ROLE_LABELS[user.role] ?? user.role)}
             </span>
             {user.role === "CLIENT" && user.client?.name && <span className="truncate text-xs text-ink-3">{user.client.name}</span>}
         </span>
@@ -256,6 +258,7 @@ function UserFormFields({
     clients: { id: string; name: string }[];
     onChange: (patch: Partial<FormData>) => void;
 }) {
+    const roles = useRoleLabels();
     const field = (error?: string) => cn(FIELD_BASE, CONTROL_HEIGHT.md, "px-3", error && FIELD_ERROR);
     const label = "mb-1.5 block text-[13px] font-medium text-ink-2";
     const optional = <span className="font-normal text-ink-3"> (optionnel)</span>;
@@ -280,7 +283,7 @@ function UserFormFields({
                         <option value="SDR">SDR</option>
                         <option value="BOOKER">Booker</option>
                         <option value="BUSINESS_DEVELOPER">Business Dev</option>
-                        <option value="MANAGER">Manager</option>
+                        <option value="MANAGER">{roles.label("MANAGER", "Manager")}</option>
                         <option value="DEVELOPER">Développeur</option>
                         <option value="CLIENT">Client</option>
                         <option value="COMMERCIAL">Commercial</option>
@@ -380,6 +383,7 @@ function CreatedAccount({ name, email, password }: { name: string; email: string
 
 export default function UtilisateursPage() {
     const { success, error: showError } = useToast();
+    const roles = useRoleLabels();
 
     const [users, setUsers] = useState<User[]>([]);
     const [loaded, setLoaded] = useState(false);
@@ -508,9 +512,9 @@ export default function UtilisateursPage() {
         const present = ROLES.filter((r) => users.some((u) => u.role === r));
         return [
             { value: "ALL", label: "Tous", count: scoped.length },
-            ...present.map((r) => ({ value: r, label: ROLE_TABS[r] ?? r, count: byRole.get(r) ?? 0 })),
+            ...present.map((r) => ({ value: r, label: roles.plural(r, ROLE_TABS[r] ?? r), count: byRole.get(r) ?? 0 })),
         ];
-    }, [users, matchSearch, matchStatus]);
+    }, [users, matchSearch, matchStatus, roles]);
 
     const statusCounts = useMemo(() => {
         const scoped = users.filter((u) => matchSearch(u) && matchRole(u) && (!onlineOnly || isOnline(u)));

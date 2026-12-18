@@ -42,6 +42,7 @@ import {
   MessageSquareText,
 } from "@/components/icons";
 import type { UserRole } from "@prisma/client";
+import type { LicenseFeature } from "@/lib/license/resolve";
 import { AiMark } from "@/components/ui/AiMark";
 
 // ============================================
@@ -66,6 +67,11 @@ export interface NavItem {
   tabsOnly?: boolean;
   /** One line on what the page is for — tab and sidebar tooltips. */
   description?: string;
+  /**
+   * Label to show instead when a license feature is off (lib/navigation/features): « RH »
+   * says employees, so without staffing the hub that is left reads « Équipe ».
+   */
+  labelWithout?: Partial<Record<LicenseFeature, string>>;
   openInNewTab?: boolean; // Open in new tab (e.g. email inbox)
 }
 
@@ -158,6 +164,7 @@ export const MANAGER_NAV: NavSection[] = [
         href: "/manager/planning",
         icon: Users,
         label: "RH",
+        labelWithout: { staffing: "Équipe" },
         children: [
           { href: "/manager/planning", icon: Calendar, label: "Planning", permission: "pages.planning", description: "Qui travaille sur quelle mission, chaque jour" },
           { href: "/manager/utilisateurs", icon: Users, label: "Utilisateurs & accès", permission: "pages.sdrs", description: "Comptes, rôles et permissions" },

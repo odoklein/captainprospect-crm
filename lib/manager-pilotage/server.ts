@@ -12,6 +12,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getPaceConfig } from "@/lib/sdr-pace/config";
+import { hasFeature } from "@/lib/license/server";
 import { computeBulkHealthSummaries } from "@/lib/services/ListHealthService";
 import { EMPTY_REACH, listStock } from "@/lib/lists/stock";
 import { fetchListReach } from "@/lib/lists/stock-sql";
@@ -404,7 +405,7 @@ export async function loadPilotage(nowDate: Date = new Date()): Promise<Pilotage
                 benchmark,
             ),
             ...stockSignals(stock),
-            ...closerSignals(closers.points, quota, closers.median),
+            ...closerSignals(closers.points, quota, closers.median, await hasFeature("staffing")),
             noTargetSignal(untargeted),
         ].filter((s): s is Signal => s !== null),
     );

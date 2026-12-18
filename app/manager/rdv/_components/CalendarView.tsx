@@ -6,6 +6,7 @@ import { WeekView } from "./WeekView";
 import { buildCalendarMeetings, buildCalendarDays } from "../_lib/calendar-utils";
 import { contactName, meetingStatus, statusColor, meetingTypeIcon } from "../_lib/formatters";
 import { ChevronLeft, ChevronRight, Check, X, Mail, Phone, Linkedin } from "@/components/icons";
+import { useSasMode } from "@/components/sas/hooks";
 
 interface CalendarViewProps {
   meetings: Meeting[];
@@ -25,6 +26,8 @@ export function CalendarView({ meetings, openPanel, updateMeeting, updateLocalMe
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [calendarView, setCalendarView] = useState<"month" | "week">("month");
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  // Proof instance: confirming or turning down a pending meeting happens at the sas.
+  const sasRequired = useSasMode();
 
   const calendarMeetings = useMemo(() => buildCalendarMeetings(meetings), [meetings]);
   const calendarDays = useMemo(() => buildCalendarDays(calendarDate), [calendarDate]);
@@ -130,7 +133,7 @@ export function CalendarView({ meetings, openPanel, updateMeeting, updateLocalMe
                             {meetingTypeIcon(m.meetingType)}
                           </div>
                           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} onClick={(e) => e.stopPropagation()}>
-                            {m.confirmationStatus !== "CONFIRMED" && (
+                            {!sasRequired && m.confirmationStatus !== "CONFIRMED" && (
                               <button
                                 type="button"
                                 className="rdv-btn"
@@ -146,7 +149,7 @@ export function CalendarView({ meetings, openPanel, updateMeeting, updateLocalMe
                                 <Check size={10} /> Confirmer
                               </button>
                             )}
-                            {m.confirmationStatus !== "CANCELLED" && (
+                            {!sasRequired && m.confirmationStatus !== "CANCELLED" && (
                               <button
                                 type="button"
                                 className="rdv-btn"

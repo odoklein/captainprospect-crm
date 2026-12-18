@@ -13,7 +13,12 @@ import { defaultBrandSettings, isHexColor, mergeBrandSettings } from "./resolve"
 import { BRAND_ROW_ID, invalidateBrand } from "./server";
 import {
     BRAND_EDITABLE_FIELDS,
+    ROLE_LABEL_ROLES,
+    cleanRoleLabels,
     isFontPreset,
+    isRoleLabelRole,
+    roleLabelProblem,
+    type RoleLabels,
     type BrandEditableField,
     type BrandSettingsInput,
     type BrandSettingsValues,
@@ -114,6 +119,35 @@ export function validateBrandInput(
                 else value[field] = domains;
                 break;
             }
+            case "roleLabels": {
+                // The whole map: known roles only, short single-line strings. An empty string
+                // (or a missing role) means "the stock label", so it is left out of the map.
+                if (!isPlainObject(v)) {
+                    errors[field] = "Objet attendu (ex. { \"MANAGER\": \"Chef de mission\" })";
+                    break;
+                }
+                const labels: RoleLabels = {};
+                const problems: string[] = [];
+                for (const [role, label] of Object.entries(v)) {
+                    if (!isRoleLabelRole(role)) {
+                        problems.push(`${role} : rôle inconnu (${ROLE_LABEL_ROLES.join(", ")})`);
+                        continue;
+                    }
+                    if (label === null) continue;
+                    if (typeof label !== "string") {
+                        problems.push(`${role} : texte attendu`);
+                        continue;
+                    }
+                    const s = label.trim();
+                    if (!s) continue;
+                    const problem = roleLabelProblem(s);
+                    if (problem) problems.push(`${role} : ${problem}`);
+                    else labels[role] = s;
+                }
+                if (problems.length) errors[field] = problems.join(" · ");
+                else value[field] = labels;
+                break;
+            }
             case "neutralTint": {
                 if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 1) errors[field] = "Nombre entre 0 et 1";
                 else value[field] = v;
@@ -203,7 +237,7 @@ export const BRAND_TABLE_MISSING_MESSAGE =
 export async function readBrandSettings(): Promise<BrandSettingsValues> {
     const row = await prisma.brandSettings.findUnique({ where: { id: BRAND_ROW_ID } });
     if (!row) return mergeBrandSettings(null);
-    return mergeBrandSettings({ ...row, updatedAt: row.updatedAt.toISOString() });
+    return mergeBrandSettings({ ...row, roleLabels: cleanRoleLabels(row.roleLabels), updatedAt: row.updatedAt.toISOString() });
 }
 
 /** Cache-buster for logo URLs (base36 timestamp). */

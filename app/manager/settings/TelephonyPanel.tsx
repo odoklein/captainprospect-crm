@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, ExternalLink, Loader2, Minus, Phone, PhoneCall, PhoneIncoming, RefreshCw, Users } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { useRoleLabels } from "@/lib/brand/client";
 import { Shimmer, StatusPill } from "@/components/accueil/AccueilUI";
 import { Notice, SECONDARY_BUTTON, SettingsCard } from "@/components/settings/SettingsUI";
 import { formatPhone } from "@/components/incoming-calls/useIncomingCalls";
@@ -41,6 +42,7 @@ export const TELEPHONY_LINES_ANCHOR = "lignes";
 
 export function TelephonyPanel() {
     const { success, error: showError } = useToast();
+    const roles = useRoleLabels();
     const [data, setData] = useState<Payload | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -140,7 +142,7 @@ export function TelephonyPanel() {
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-sm font-medium text-ink">{u.name}</span>
                                         <span className="block truncate text-xs text-zinc-500">
-                                            {ROLE_LABEL[u.role] ?? u.role} · {u.email}
+                                            {roles.label(u.role, ROLE_LABEL[u.role] ?? u.role)} · {u.email}
                                         </span>
                                     </span>
                                     {u.number ? <StatusPill tone="emerald">Twilio</StatusPill> : <StatusPill tone="slate">Allo</StatusPill>}

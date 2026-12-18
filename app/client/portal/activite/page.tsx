@@ -4,6 +4,7 @@
 // Same shape as « Rendez-vous »: one row of filters, then the list.
 
 import { useDeferredValue, useMemo, useState } from "react";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarCheck, CalendarDays, ChevronDown, Mail, Phone, PhoneCall, Search } from "@/components/icons";
 import { Button, EmptyState, Input, PageHeader, SegmentedControl, Select, Skeleton, StatCard } from "@/components/ui";
@@ -50,6 +51,7 @@ function dayTitle(key: string): string {
 }
 
 export default function ClientPortalCallsPage() {
+    const staffing = useFeatureEnabled("staffing");
     const [period, setPeriod] = useState<Period>("30");
     const [result, setResult] = useState(ANY);
     const [typed, setTyped] = useState("");
@@ -126,7 +128,7 @@ export default function ClientPortalCallsPage() {
                     <div className="grid gap-3 sm:grid-cols-3">
                         <StatCard density="compact" label="Appels" value={visible.length.toLocaleString("fr-FR")} icon={PhoneCall} />
                         <StatCard density="compact" label="Rendez-vous obtenus" value={visible.filter((c) => c.result === "MEETING_BOOKED").length.toLocaleString("fr-FR")} icon={CalendarCheck} />
-                        <StatCard density="compact" label="Jours travaillés" value={days.length.toLocaleString("fr-FR")} icon={CalendarDays} />
+                        <StatCard density="compact" label={staffing ? "Jours travaillés" : "Jours avec appels"} value={days.length.toLocaleString("fr-FR")} icon={CalendarDays} />
                     </div>
 
                     {perDay.length > 0 && <CallsPerDay days={perDay} stale={calls.isPlaceholderData} />}

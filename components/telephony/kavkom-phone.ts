@@ -108,7 +108,8 @@ export class KavkomPhone {
             authorizationUsername: this.login.extension,
             authorizationPassword: this.login.password,
             displayName: this.login.displayName,
-            userAgentString: "Suzalink CRM",
+            // Sent to the phone provider on every SIP request: neutral, never the engine's name.
+            userAgentString: "WebRTC client",
             logBuiltinEnabled: false,
             reconnectionAttempts: 20,
             reconnectionDelay: 4,

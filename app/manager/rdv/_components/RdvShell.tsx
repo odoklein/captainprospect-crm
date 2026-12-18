@@ -22,6 +22,7 @@ import { RdvModals, type RdvModalType } from "./RdvModals";
 import { DeleteRdvConfirmDialog } from "./modals/DeleteRdvConfirmDialog";
 import { OutcomeOverview } from "./OutcomeOverview";
 import { periodLabel } from "./PeriodPicker";
+import { SasQueue } from "@/components/sas/SasQueue";
 import type { DatePreset } from "../_types";
 import "./rdv-shell.css";
 
@@ -160,6 +161,9 @@ export function RdvShell() {
         onSetDatePreset={filters.setDatePreset}
         onSetConfirmationFilter={filters.setConfirmationFilter}
       />
+
+      {/* Proof instances only: the sas queue (renders nothing elsewhere). */}
+      <SasQueue onDecided={() => fetchMeetings()} />
 
       <OutcomeOverview
         overview={overview}

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { signedGrilleRequired } from '@/lib/grille/enforce';
 import { prisma } from '@/lib/prisma';
 import {
     successResponse,
@@ -306,6 +307,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         let createdMissionId: string | undefined;
 
         if (createMission) {
+            // A new mission has no grille yet: where one must be signed first, it starts as a draft
+            // and the chef de mission activates it once the client has accepted the grille.
+            const grilleRequired = await signedGrilleRequired();
             const durationMonths = missionDurationMonths || 3;
             const startDate = targetLaunchDate ? new Date(targetLaunchDate) : new Date();
             const channels = missionChannels?.length ? missionChannels : [missionChannel || 'CALL'];
@@ -319,7 +323,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
                     channels,
                     startDate,
                     endDate: addMonths(startDate, durationMonths),
-                    isActive: true,
+                    isActive: !grilleRequired,
+                    ...(grilleRequired ? { status: 'DRAFT' as const } : {}),
                     totalContractDays: missionWorkingDays ? missionWorkingDays * durationMonths : undefined,
                     playbook: playbookJson,
                     defaultInterlocuteurId: interlocuteurIds[0],

@@ -7,6 +7,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { cn } from "@/lib/utils";
 import { BriefText, briefUpdatedLabel, missionBriefKey, type MissionBriefPayload } from "@/components/missions/brief/BriefText";
+import { GrilleInForce } from "@/components/grille/GrilleInForce";
 
 // ============================================
 // SDR side of the mission brief (written by the manager on the mission page).
@@ -163,6 +164,8 @@ export function BriefSheet({
                     <p className="mt-1 max-w-[36ch] text-[14px] text-ink-3 text-pretty">Votre manager ne l&apos;a pas encore écrit pour cette mission.</p>
                 </div>
             )}
+            {/* The grille version in force, read-only; nothing when none was accepted. */}
+            <GrilleInForce missionId={brief?.missionId ?? null} className="mt-8 max-w-[65ch] border-t border-line-subtle pt-6" />
         </Drawer>
     );
 }

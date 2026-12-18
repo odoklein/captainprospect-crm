@@ -125,7 +125,7 @@ export type OutcomeFilter = "POSITIVE" | "NEUTRAL" | "NEGATIVE" | "NO_SHOW" | "N
 export type ConfirmationFilter = "all" | "PENDING" | "CONFIRMED" | "CANCELLED";
 /** Absences: "open" = signalés absents et non traités · "standby" = mis de côté. */
 export type NoShowFilter = "all" | "open" | "standby" | "outofscope";
-export type PanelTab = "detail" | "fiche" | "feedback" | "audio" | "history";
+export type PanelTab = "detail" | "fiche" | "feedback" | "audio" | "history" | "sas";
 export type SortField = "createdAt" | "callbackDate" | "duration" | "contactName" | "companyName" | "sdrName";
 export type SortDir = "asc" | "desc";
 export type ChannelFilter = "CALL" | "EMAIL" | "LINKEDIN";

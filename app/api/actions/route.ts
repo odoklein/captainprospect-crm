@@ -11,6 +11,7 @@ import {
 import { actionService } from '@/lib/services/ActionService';
 import { liveTableAnswer } from '@/lib/actions/live-table';
 import { createActionSchema, recordAction } from '@/lib/actions/record-action';
+import { stampGrilleSafely } from '@/lib/sas/service';
 
 // ============================================
 // GET /api/actions - List actions
@@ -80,7 +81,11 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
  const session = await requireRole(['SDR', 'MANAGER', 'BUSINESS_DEVELOPER', 'BOOKER'], request);
  const data = await validateRequest(request, createActionSchema);
  const result = await recordAction({ id: session.user.id, role: session.user.role }, data);
- if (result.ok) return successResponse(result.action, 201);
+ if (result.ok) {
+  // A booked meeting records the grille version it will be judged on at the sas.
+  if (result.action?.result === 'MEETING_BOOKED' && !result.action?.rebookedAbsent) await stampGrilleSafely(result.action.id);
+  return successResponse(result.action, 201);
+ }
  // A refusal by the anti-doublon rules carries the company's state, so the pane can show why.
  if (result.ownership) return NextResponse.json({ success: false, error: result.error, ownership: result.ownership }, { status: result.status ?? 409 });
  return errorResponse(result.error, result.status ?? 400);

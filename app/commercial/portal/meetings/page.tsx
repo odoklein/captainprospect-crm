@@ -565,7 +565,7 @@ function genICS(m: Meeting, brand: Brand) {
   const f  = (d: Date)   => `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
   const end = new Date(dt.getTime()+30*60000);
   const companyName = m.contact?.company?.name ?? m.company?.name ?? "Client";
-  const txt = ["BEGIN:VCALENDAR","VERSION:2.0",brandIcsProdId("RDV", brand),
+  const txt = ["BEGIN:VCALENDAR","VERSION:2.0",`PRODID:${brandIcsProdId("RDV", brand)}`,
     "BEGIN:VEVENT",`DTSTART:${f(dt)}`,`DTEND:${f(end)}`,
     `SUMMARY:RDV - ${name} (${companyName})`,
     `DESCRIPTION:${(m.note||"").replace(/\n/g,"\\n").slice(0,200)}`,

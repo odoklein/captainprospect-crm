@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/Field";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { addMonths } from "@/lib/onboarding/client-create";
 import { cn } from "@/lib/utils";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 import { CHANNEL_LABELS, isAiValue, missingItems, type Channel, type MissingItem, type OnboardingForm, type SourceMode } from "./form";
 import { NumberField, Section, TextField } from "./ui";
 
@@ -27,6 +28,8 @@ function fmtDay(day: string): string {
 
 export function LaunchStep({ form, set, ai, today, mode, onJump }: StepProps) {
     const isAi = (f: keyof OnboardingForm) => isAiValue(form, ai, f);
+    // Days an SDR works per month is staffing: without it the field is not asked (and not sent).
+    const staffing = useFeatureEnabled("staffing");
     const start = form.targetLaunchDate || today;
     const end = addMonths(new Date(`${start}T12:00:00Z`), form.missionDurationMonths || 3).toISOString().slice(0, 10);
     const past = !!form.targetLaunchDate && form.targetLaunchDate < today;
@@ -91,13 +94,15 @@ export function LaunchStep({ form, set, ai, today, mode, onJump }: StepProps) {
                                 ))}
                             </div>
                         </Field>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div className={cn("grid grid-cols-1 gap-4", staffing ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
                             <NumberField label="Durée (mois)" value={form.missionDurationMonths} onChange={(v) => set("missionDurationMonths", v)} min={1} max={36} ai={isAi("missionDurationMonths")} />
-                            <NumberField label="Jours SDR / mois" value={form.missionWorkingDays} onChange={(v) => set("missionWorkingDays", v)} min={0} max={23} ai={isAi("missionWorkingDays")} />
+                            {staffing && (
+                                <NumberField label="Jours SDR / mois" value={form.missionWorkingDays} onChange={(v) => set("missionWorkingDays", v)} min={0} max={23} ai={isAi("missionWorkingDays")} />
+                            )}
                             <NumberField label="Objectif RDV / mois" value={form.missionRdvTarget} onChange={(v) => set("missionRdvTarget", v)} min={0} max={500} ai={isAi("missionRdvTarget")} />
                         </div>
                         <p className="text-xs text-ink-3">
-                            {form.missionWorkingDays > 0
+                            {staffing && form.missionWorkingDays > 0
                                 ? `${form.missionWorkingDays * (form.missionDurationMonths || 3)} jours SDR au contrat · `
                                 : ""}
                             fin prévue le {fmtDay(end)}

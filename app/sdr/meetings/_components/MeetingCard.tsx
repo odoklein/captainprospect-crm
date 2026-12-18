@@ -30,6 +30,7 @@ import {
 } from "../_lib/formatters";
 import { ABSENCE_STATE_LABELS } from "../_lib/absence";
 import { StatusBadge } from "./StatusBadge";
+import { SdrSasChip, useSdrSasOutcome } from "@/components/sas/SdrSasOutcome";
 import type { Meeting } from "../_types";
 
 interface MeetingCardProps {
@@ -58,6 +59,8 @@ function contactName(m: Meeting): string {
 export function MeetingCard({ meeting, onOpen, onReschedule, onCancel, onContextMenu }: MeetingCardProps) {
     const d = getMeetingDisplayDate(meeting);
     const status = getRdvStatus(meeting);
+    // Proof instance: the sas decides, not the client; its chip replaces the confirmation ones.
+    const { sasRequired } = useSdrSasOutcome(meeting.id);
     const feedback = meeting.meetingFeedback;
     const openNoShow = isOpenNoShow(meeting);
     const toCallBack = isAbsentToCallBack(meeting);
@@ -140,13 +143,14 @@ export function MeetingCard({ meeting, onOpen, onReschedule, onCancel, onContext
                 <div className="flex flex-1 flex-col gap-2 p-3 sm:p-3.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge status={status} />
-                        {meeting.confirmationStatus === "CONFIRMED" && !cancelled && (
+                        <SdrSasChip actionId={meeting.id} pending={meeting.confirmationStatus === "PENDING" && !cancelled} />
+                        {!sasRequired && meeting.confirmationStatus === "CONFIRMED" && !cancelled && (
                             <span className={cn(CHIP, "border-info-line bg-info-soft text-info-ink")}>
                                 <Check className="size-3" absoluteStrokeWidth aria-hidden />
                                 Confirmé par le client
                             </span>
                         )}
-                        {meeting.confirmationStatus === "PENDING" && !cancelled && status === "upcoming" && (
+                        {!sasRequired && meeting.confirmationStatus === "PENDING" && !cancelled && status === "upcoming" && (
                             <span className={cn(CHIP, "border-warning-line bg-warning-soft text-warning-ink")}>
                                 <Circle className="size-2 fill-current" absoluteStrokeWidth aria-hidden />
                                 Confirmation client en attente

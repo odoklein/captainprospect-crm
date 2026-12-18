@@ -9,6 +9,7 @@
 // ============================================
 
 import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { runtimeAppUrl, runtimeEnv } from "@/lib/runtime-config/env";
 
 const PIXEL_PATH = "/api/email/tracking/open";
 const CLICK_PATH = "/api/email/tracking/click";
@@ -17,12 +18,13 @@ function secret(): string {
     return process.env.EMAIL_TRACKING_SECRET || process.env.NEXTAUTH_SECRET || "cp-email-tracking";
 }
 
+// Read at request time (lib/runtime-config/env): a literal process.env.NEXT_PUBLIC_APP_URL is
+// inlined at build, so every instance's tracked links would point at the build machine's domain.
 export function trackingBaseUrl(trackingDomain?: string | null): string {
     return (
         trackingDomain ||
-        process.env.EMAIL_TRACKING_DOMAIN ||
-        process.env.NEXT_PUBLIC_APP_URL ||
-        process.env.NEXTAUTH_URL ||
+        runtimeEnv("EMAIL_TRACKING_DOMAIN") ||
+        runtimeAppUrl() ||
         "http://localhost:3000"
     ).replace(/\/+$/, "");
 }

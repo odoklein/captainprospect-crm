@@ -26,6 +26,8 @@ import { urgentTaskCount, useMyTasksFeed } from "@/components/sdr/MyTasksButton"
 import type { MyStats } from "@/lib/sdr-stats/types";
 import { singleKeyShortcutsOn, useSingleKeyShortcuts } from "@/lib/sdr/shortcuts";
 import { cn } from "@/lib/utils";
+import { isHrefOpen } from "@/lib/navigation/features";
+import { useLicenseFeatures } from "@/lib/runtime-config/license";
 import { useCallbacksDue, useMyStats, useQuickAccess } from "./data";
 
 const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
@@ -283,6 +285,7 @@ let arrived = false;
 
 export function QuickAccess() {
     const router = useRouter();
+    const features = useLicenseFeatures();
     const { data: quick } = useQuickAccess();
     const { data: tasksFeed } = useMyTasksFeed();
     const [firstTime] = useState(() => !arrived);
@@ -315,7 +318,8 @@ export function QuickAccess() {
         { href: "/sdr/tasks", label: "Tâches", icon: ListTodo, count: urgentTaskCount(tasksFeed), countLabel: "pour aujourd'hui ou en retard" },
         { href: "/sdr/calendar", label: "Calendrier", icon: CalendarDays },
         { href: "/sdr/history", label: "Historique", icon: History },
-    ];
+    // The calendar is the planning seen by the SDR: it goes with staffing (lib/license/gates).
+    ].filter((d) => isHrefOpen(d.href, features));
 
     return (
         <nav aria-label="Accès rapide" className="@container">
@@ -331,7 +335,7 @@ export function QuickAccess() {
                 ))}
             </ul>
             {/* 4 px inset around 12 px links: 16 px panel radius. */}
-            <ul className="mt-2.5 grid grid-cols-4 gap-1 rounded-panel bg-surface-3/60 p-1">
+            <ul className={cn("mt-2.5 grid gap-1 rounded-panel bg-surface-3/60 p-1", doors.length === 3 ? "grid-cols-3" : "grid-cols-4")}>
                 {doors.map((d) => (
                     <li key={d.href} className="min-w-0">
                         <DoorLink door={d} />

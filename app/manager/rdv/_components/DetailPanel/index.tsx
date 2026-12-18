@@ -39,6 +39,7 @@ import {
   ExternalLink,
   CalendarClock,
   XCircle,
+  Headphones,
 } from "@/components/icons";
 import { downloadICS, proximityLabel } from "../../_lib/formatters";
 import { useBrand } from "@/lib/brand/client";
@@ -52,6 +53,8 @@ import type { UseDetailPanelReturn } from "../../_hooks/useDetailPanel";
 import type { UseFicheRdvReturn } from "../../_hooks/useFicheRdv";
 import type { UseFeedbackReturn } from "../../_hooks/useFeedback";
 import { contactName } from "../../_lib/formatters";
+import { SasReviewPanel } from "@/components/sas/SasReviewPanel";
+import { useSasMode } from "@/components/sas/hooks";
 
 interface DetailPanelProps {
   panelState: UseDetailPanelReturn;
@@ -73,6 +76,9 @@ const TABS: { key: PanelTab; label: string; Icon: typeof FileText }[] = [
   { key: "history", label: "Historique", Icon: History },
 ];
 
+/** Proof instances: the sas tab, where a meeting is confirmed or turned down. */
+const SAS_TAB = { key: "sas" as const, label: "Sas", Icon: Headphones };
+
 export function DetailPanel({
   panelState,
   ficheState,
@@ -85,6 +91,8 @@ export function DetailPanel({
   meetings = [],
 }: DetailPanelProps) {
   const brand = useBrand();
+  // Proof instance: no manual confirmation, no auto-confirmation; the sas decides.
+  const sasRequired = useSasMode();
   const { selectedMeeting, setSelectedMeeting, panelOpen, panelTab, setPanelTab, closePanel } = panelState;
 
   if (!selectedMeeting) return null;
@@ -319,7 +327,19 @@ export function DetailPanel({
             </div>
           )}
 
-          {isPending && !isReplaced && (
+          {sasRequired && isPending && !isReplaced && (
+            <div className="rdv-banner" data-tone="pending" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <div className="rdv-banner-title">
+                <Clock size={15} />
+                <span>En attente du sas</span>
+              </div>
+              <button type="button" className="rdv-btn rdv-btn-confirm rdv-btn-sm" onClick={() => setPanelTab("sas")}>
+                <Headphones size={12} /> Écouter et décider
+              </button>
+            </div>
+          )}
+
+          {!sasRequired && isPending && !isReplaced && (
             <div className="rdv-banner" data-tone="pending" style={{ padding: "12px 14px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
                 <div className="rdv-banner-title" style={{ letterSpacing: "0.04em", textTransform: "uppercase", fontSize: 11 }}>
@@ -389,13 +409,19 @@ export function DetailPanel({
                 <XCircle size={14} />
                 {isReplaced ? "Rendez-vous replacé" : "Rendez-vous annulé"}
               </span>
-              <button
-                onClick={handleConfirm}
-                className="rdv-btn rdv-btn-ghost rdv-btn-sm"
-                style={{ color: "var(--greenInk)" }}
-              >
-                <Check size={11} /> Re-confirmer
-              </button>
+              {sasRequired ? (
+                <button type="button" className="rdv-btn rdv-btn-ghost rdv-btn-sm" onClick={() => setPanelTab("sas")}>
+                  <Headphones size={11} /> Voir le sas
+                </button>
+              ) : (
+                <button
+                  onClick={handleConfirm}
+                  className="rdv-btn rdv-btn-ghost rdv-btn-sm"
+                  style={{ color: "var(--greenInk)" }}
+                >
+                  <Check size={11} /> Re-confirmer
+                </button>
+              )}
             </div>
           )}
 
@@ -453,7 +479,7 @@ export function DetailPanel({
 
           {/* Segmented Tabs */}
           <div className="rdv-tabs rdv-scrollbar" role="tablist">
-            {TABS.map(({ key, label, Icon }) => {
+            {(sasRequired ? [...TABS, SAS_TAB] : TABS).map(({ key, label, Icon }) => {
               const hasIndicator =
                 (key === "fiche" && hasFiche) ||
                 (key === "feedback" && hasFeedback) ||
@@ -527,6 +553,18 @@ export function DetailPanel({
           )}
           {panelTab === "history" && (
             <HistoryTab meeting={selectedMeeting} />
+          )}
+          {panelTab === "sas" && sasRequired && (
+            <SasReviewPanel
+              key={selectedMeeting.id}
+              actionId={selectedMeeting.id}
+              onDecided={(status) => {
+                const confirmationStatus = status as Meeting["confirmationStatus"];
+                const confirmedAt = confirmationStatus === "CONFIRMED" ? new Date().toISOString() : null;
+                updateLocalMeeting(selectedMeeting.id, { confirmationStatus, confirmedAt });
+                setSelectedMeeting({ ...selectedMeeting, confirmationStatus, confirmedAt });
+              }}
+            />
           )}
         </div>
       </div>

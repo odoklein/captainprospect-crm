@@ -12,6 +12,10 @@ import {
 import { z } from 'zod';
 import type { MissionStatusValue } from '@/lib/constants/missionStatus';
 import { portalVisibleMissionWhere } from '@/lib/portal-visibility';
+import { signedGrilleRequired } from '@/lib/grille/enforce';
+
+const MISSION_NEEDS_GRILLE =
+    "Créez la mission en brouillon : elle pourra être activée une fois sa grille acceptée par le client.";
 
 // ============================================
 // SCHEMAS
@@ -155,6 +159,12 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
     if (!client) {
         return errorResponse('Client introuvable', 404);
+    }
+
+    // « Pas de mission sans grille signée »: a new mission has no grille yet, so on an
+    // instance that requires one it starts as a draft (lib/grille/enforce).
+    if (data.status === 'ACTIVE' && (await signedGrilleRequired())) {
+        return errorResponse(MISSION_NEEDS_GRILLE, 400);
     }
 
     const mission = await prisma.mission.create({

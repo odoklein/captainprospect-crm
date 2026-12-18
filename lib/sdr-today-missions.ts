@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import { prisma } from '@/lib/prisma';
 import { userHasPermission } from '@/lib/api-utils';
 import { SDR_VISIBLE_MISSION_STATUSES } from '@/lib/constants/missionStatus';
+import { hasFeature } from '@/lib/license/server';
 
 /**
  * Permission that frees an SDR from the planning: they may switch between every
@@ -63,6 +64,19 @@ export async function getTodaySdrMissionIds(sdrId: string): Promise<string[]> {
  * about the planning itself (daily brief, daily feedback).
  */
 export async function getSdrMissionScope(sdrId: string, role = 'SDR'): Promise<string[]> {
+    // Without staffing (license feature off) there is no planning to scope by: an SDR works
+    // the running missions they hold a place on (SDRAssignment), chosen by them, not scheduled.
+    if (!(await hasFeature('staffing'))) {
+        const held = await prisma.mission.findMany({
+            where: {
+                status: { in: SDR_VISIBLE_MISSION_STATUSES },
+                ...missionRunningTodayWhere(),
+                sdrAssignments: { some: { sdrId } },
+            },
+            select: { id: true },
+        });
+        return held.map((m) => m.id);
+    }
     const [planned, free] = await Promise.all([
         getTodaySdrMissionIds(sdrId),
         userHasPermission(SDR_ALL_MISSIONS_PERMISSION, sdrId, role),

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createMeetingReminderNotification } from "@/lib/notifications";
+import { signedGrilleRequired } from "@/lib/grille/enforce";
 
 export async function GET(request: NextRequest) {
     const authHeader = request.headers.get("authorization");
@@ -13,10 +14,13 @@ export async function GET(request: NextRequest) {
         const now = new Date();
         const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
+        // Proof instance: a meeting the sas has not validated does not exist for the client yet.
+        const sasRequired = await signedGrilleRequired();
         const upcomingMeetings = await prisma.action.findMany({
             where: {
                 result: "MEETING_BOOKED",
                 callbackDate: { gte: now, lte: in24h },
+                ...(sasRequired ? { confirmationStatus: "CONFIRMED" as const } : {}),
             },
             include: {
                 contact: {

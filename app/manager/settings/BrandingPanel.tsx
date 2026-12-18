@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-    AlertTriangle, Building2, Globe, ImageIcon, Languages, Loader2, Palette, RotateCcw, Trash2, Type, Upload,
+    AlertTriangle, Building2, Globe, ImageIcon, Languages, Loader2, Palette, RotateCcw, Trash2, Type, Upload, Users,
 } from "@/components/icons";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -25,8 +25,8 @@ import { resolveBrand, type Brand } from "@/lib/brand";
 import { SHADES, contrast, type Ramp } from "@/lib/brand/color";
 import { isHexColor } from "@/lib/brand/resolve";
 import {
-    BRAND_ASSET_COLUMNS, BRAND_ASSET_LABELS, BRAND_ASSET_SLOTS, BRAND_EDITABLE_FIELDS, FONT_PRESETS,
-    type BrandAssetSlot, type BrandEditableField, type BrandSettingsValues, type FontPresetId,
+    BRAND_ASSET_COLUMNS, BRAND_ASSET_LABELS, BRAND_ASSET_SLOTS, BRAND_EDITABLE_FIELDS, FONT_PRESETS, ROLE_LABEL_MAX_LENGTH,
+    type BrandAssetSlot, type BrandEditableField, type BrandSettingsValues, type FontPresetId, type RoleLabelRole, type RoleLabels,
 } from "@/lib/brand/types";
 
 type Form = Omit<Pick<BrandSettingsValues, BrandEditableField>, "emailDomains"> & { emailDomains: string };
@@ -149,6 +149,15 @@ export function BrandingPanel() {
         });
     };
 
+    // An emptied label leaves the map, so clearing it reads as "back to the stock label".
+    const setRoleLabel = (role: RoleLabelRole, value: string) => {
+        if (!form) return;
+        const next: RoleLabels = { ...form.roleLabels };
+        if (value) next[role] = value;
+        else delete next[role];
+        set("roleLabels", next);
+    };
+
     const save = async () => {
         if (!form) return;
         setSaving(true);
@@ -261,6 +270,34 @@ export function BrandingPanel() {
                     {text("description", "Activité (pour l'IA)", { className: "sm:col-span-2", hint: "Comment les prompts IA décrivent l'agence" })}
                     {text("companyName", "Raison sociale", { hint: "Factures, mentions légales" })}
                     {text("companyShortName", "Nom court", { hint: "Libellé des listes enrichies par l'agence" })}
+                </div>
+            </SettingsCard>
+
+            <SettingsCard icon={Users} title="Rôles" subtitle="Le nom donné aux rôles dans l'application">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Field
+                        label="Rôle « Manager »"
+                        hint={
+                            errors.roleLabels ? (
+                                <span className="text-rose-600 font-medium">{errors.roleLabels}</span>
+                            ) : (
+                                `Vide : « Manager ». ${ROLE_LABEL_MAX_LENGTH} caractères maximum.`
+                            )
+                        }
+                    >
+                        {(id) => (
+                            <input
+                                id={id}
+                                type="text"
+                                value={form.roleLabels.MANAGER ?? ""}
+                                placeholder="Manager"
+                                maxLength={ROLE_LABEL_MAX_LENGTH}
+                                onChange={(e) => setRoleLabel("MANAGER", e.target.value)}
+                                aria-invalid={!!errors.roleLabels || undefined}
+                                className={cn(INPUT, errors.roleLabels && "border-rose-300")}
+                            />
+                        )}
+                    </Field>
                 </div>
             </SettingsCard>
 

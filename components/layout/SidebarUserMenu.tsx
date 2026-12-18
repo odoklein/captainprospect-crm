@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui";
 import { UserAvatar, useMyAvatar } from "@/components/settings/Avatar";
 import { ROLE_LABEL } from "@/components/settings/roles";
+import { useRoleLabels } from "@/lib/brand/client";
 import type { UserAiUsageSummary } from "@/lib/ai/usage";
 import { useSoftphone } from "@/components/telephony/softphone-context";
 import { LineRing, lineCaption, useLineHold } from "@/components/telephony/LineRing";
@@ -57,6 +58,7 @@ export function SidebarUserMenu({
     placement?: "top" | "right";
 }) {
     const { data: session } = useSession();
+    const roles = useRoleLabels();
     const { data: avatar } = useMyAvatar();
     const { success: toastSuccess, error: toastError } = useToast();
     const [open, setOpen] = useState(false);
@@ -109,7 +111,7 @@ export function SidebarUserMenu({
 
     const name = session?.user?.name ?? "";
     const email = session?.user?.email ?? "";
-    const roleLabel = role ? ROLE_LABEL[role] ?? role : "Utilisateur";
+    const roleLabel = role ? roles.label(role, ROLE_LABEL[role] ?? role) : "Utilisateur";
     const settings = role ? SETTINGS[role] : undefined;
     const href = (section: string) =>
         !settings ? "/"

@@ -3,6 +3,16 @@
 import type { Meeting } from "../../_types";
 import { outcomeLabel, confirmationLabel } from "../../_lib/formatters";
 import type { ConfirmationFilter } from "../../_types";
+import { useSasMeetingReview, useSasMode } from "@/components/sas/hooks";
+import { sasHistoryEntries, type SasHistoryTone } from "@/components/sas/history";
+
+const SAS_TONE_COLOR: Record<SasHistoryTone, string> = {
+  success: "var(--green)",
+  warning: "var(--amber)",
+  danger: "var(--red)",
+  info: "var(--blue)",
+  neutral: "var(--ink3)",
+};
 
 interface HistoryTabProps {
   meeting: Meeting;
@@ -44,7 +54,13 @@ function HistoryEntry({
 }
 
 export function HistoryTab({ meeting }: HistoryTabProps) {
+  // Proof instances: every sas decision (each « à compléter » kept), completions, appeal, follow-up.
+  const sasRequired = useSasMode();
+  const { data: sas } = useSasMeetingReview(sasRequired ? meeting.id : null);
   const entries: { time: string; actor: string; description: string; color: string }[] = [];
+  if (sas) {
+    for (const e of sasHistoryEntries(sas)) entries.push({ time: e.time, actor: e.actor, description: e.description, color: SAS_TONE_COLOR[e.tone] });
+  }
 
   entries.push({
     time: meeting.createdAt,
@@ -62,7 +78,7 @@ export function HistoryTab({ meeting }: HistoryTabProps) {
     });
   }
 
-  if (meeting.confirmationStatus === "CONFIRMED" && meeting.confirmedAt) {
+  if (!sasRequired && meeting.confirmationStatus === "CONFIRMED" && meeting.confirmedAt) {
     entries.push({
       time: meeting.confirmedAt,
       actor: meeting.confirmedById ? "Manager" : "Auto (24h)",
@@ -71,7 +87,7 @@ export function HistoryTab({ meeting }: HistoryTabProps) {
     });
   }
 
-  if (meeting.confirmationStatus === "CANCELLED" && meeting.confirmationUpdatedAt) {
+  if (!sasRequired && meeting.confirmationStatus === "CANCELLED" && meeting.confirmationUpdatedAt) {
     entries.push({
       time: meeting.confirmationUpdatedAt,
       actor: "Manager",

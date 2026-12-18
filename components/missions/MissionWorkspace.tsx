@@ -4,6 +4,7 @@ import { BoardDatePicker } from "@/components/ui/BoardDatePicker";
 import { DateInput } from "@/components/ui/DateInput";
 import { useEffect, useRef, useState } from "react";
 import { Modal, ModalFooter, ConfirmModal, ContextMenu, useContextMenu, useToast, Tabs, SegmentedControl } from "@/components/ui";
+import { GrilleManagerPanel } from "@/components/grille/GrilleManagerPanel";
 import {
     ArrowLeft,
     Target,
@@ -36,6 +37,7 @@ import {
     Clock3,
     EyeOff,
     ShieldCheck,
+    ClipboardCheck,
     MoreHorizontal,
     Maximize2,
     Minimize2,
@@ -2181,6 +2183,7 @@ export function MissionWorkspace({
                         { id: "strategies", label: "Stratégie & scripts", icon: <Target className="w-4 h-4" /> },
                         { id: "equipe", label: "Équipe & campagnes", icon: <UserCog className="w-4 h-4" /> },
                         { id: "feedback", label: "Avis SDR", icon: <MessageSquare className="w-4 h-4" /> },
+                        { id: "grille", label: "Grille", icon: <ClipboardCheck className="w-4 h-4" /> },
                         { id: "reglages", label: "Réglages", icon: <ShieldCheck className="w-4 h-4" /> },
                     ]}
                 />
@@ -3458,6 +3461,12 @@ export function MissionWorkspace({
                                 </div>
                             )}
                         </div>
+                    </div>
+                )}
+
+                {activeTab === "grille" && (
+                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
+                        <GrilleManagerPanel missionId={mission.id} />
                     </div>
                 )}
 

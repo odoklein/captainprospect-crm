@@ -12,11 +12,13 @@ import {
     BRAND_ASSET_COLUMNS,
     BRAND_ASSET_DEFAULTS,
     BRAND_ASSET_SLOTS,
+    cleanRoleLabels,
     isFontPreset,
     type Brand,
     type BrandAssetSlot,
     type BrandPalette,
     type BrandSettingsValues,
+    type RoleLabelRole,
 } from "./types";
 
 /** The settings an empty BrandSettings table stands for. */
@@ -52,6 +54,7 @@ export function defaultBrandSettings(): BrandSettingsValues {
         logoFullWidth: c.logos.fullWidth,
         logoFullHeight: c.logos.fullHeight,
         logoVersion: null,
+        roleLabels: {},
         updatedAt: null,
         updatedBy: null,
     };
@@ -114,6 +117,7 @@ export function mergeBrandSettings(row?: Partial<BrandSettingsValues> | null): B
         logoFullWidth: positiveInt(row.logoFullWidth, d.logoFullWidth),
         logoFullHeight: positiveInt(row.logoFullHeight, d.logoFullHeight),
         logoVersion: key(row.logoVersion),
+        roleLabels: cleanRoleLabels(row.roleLabels),
         updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : null,
         updatedBy: typeof row.updatedBy === "string" ? row.updatedBy : null,
     };
@@ -198,6 +202,7 @@ export function resolveBrand(row?: Partial<BrandSettingsValues> | null): Brand {
         assistantName: `${s.name} AI`,
         agentName: `${s.name} Agent`,
         slug: slugOf(s.name),
+        roleLabels: { ...s.roleLabels },
         version: s.logoVersion || s.updatedAt || "0",
     };
 }
@@ -214,7 +219,7 @@ export function brandSenderOf(b: Brand, address: string = b.email.notificationsA
     return `${b.email.senderName} <${address}>`;
 }
 
-/** `-//Suzalink CRM//RDV//FR` — iCalendar PRODID. */
+/** `-//Suzalink CRM//RDV//FR` — the iCalendar PRODID value; the caller writes `PRODID:` before it. */
 export function brandIcsProdIdOf(b: Brand, kind = "RDV"): string {
     return `-//${b.productName}//${kind}//${b.locale.lang.toUpperCase()}`;
 }
@@ -222,4 +227,32 @@ export function brandIcsProdIdOf(b: Brand, kind = "RDV"): string {
 /** `<page> | Suzalink` — consistent document titles. */
 export function brandTitleOf(b: Brand, page?: string): string {
     return page ? `${page} | ${b.name}` : b.productName;
+}
+
+/**
+ * What this instance calls a role: its own label when it renames the role
+ * (BrandSettings.roleLabels), else `fallback`, the label the screen showed before.
+ * brandRoleLabelOf(b, "MANAGER", "Manager") → "Chef de mission" on an instance that says so.
+ */
+export function brandRoleLabelOf(b: Pick<Brand, "roleLabels">, role: string, fallback: string): string {
+    return b.roleLabels?.[role as RoleLabelRole] ?? fallback;
+}
+
+/**
+ * Plural of brandRoleLabelOf. A renamed role takes the plural on its first word, the
+ * French rule for compound titles ("Chef de mission" → "Chefs de mission").
+ */
+export function brandRoleLabelPluralOf(b: Pick<Brand, "roleLabels">, role: string, fallback: string): string {
+    const own = b.roleLabels?.[role as RoleLabelRole];
+    if (!own) return fallback;
+    return own.replace(/^\S+/, (w) => (/[sxz]$/i.test(w) ? w : `${w}s`));
+}
+
+/** A role → label map with this instance's renamed roles laid over the screen's own labels. */
+export function withBrandRoleLabels<T extends Record<string, string>>(b: Pick<Brand, "roleLabels">, labels: T): T {
+    const own = b.roleLabels ?? {};
+    if (!Object.keys(own).length) return labels;
+    const out: Record<string, string> = { ...labels };
+    for (const [role, label] of Object.entries(own)) if (role in labels && label) out[role] = label;
+    return out as T;
 }

@@ -3,6 +3,7 @@
 import type { Meeting } from "../_types";
 import { downloadCSV } from "../_lib/csv-export";
 import { Check, Download, Trash2, X, XCircle } from "@/components/icons";
+import { useSasMode } from "@/components/sas/hooks";
 
 interface RdvBulkActionsProps {
   selectedMeetings: Meeting[];
@@ -23,6 +24,8 @@ export function RdvBulkActions({
   onDeleteRequest,
   onClearSelection,
 }: RdvBulkActionsProps) {
+  // Proof instance: every meeting is decided one by one at the sas.
+  const sasRequired = useSasMode();
   if (selectedMeetings.length === 0) return null;
 
   return (
@@ -31,17 +34,21 @@ export function RdvBulkActions({
         <span className="rdv-count">{selectedMeetings.length}</span>
         {selectedMeetings.length === 1 ? "RDV sélectionné" : "RDV sélectionnés"}
       </span>
-      <button type="button" className="rdv-btn rdv-btn-confirm" onClick={onConfirm} disabled={confirming}>
-        <Check size={13} aria-hidden /> {confirming ? "Confirmation…" : "Confirmer"}
-      </button>
-      <button
-        type="button"
-        className="rdv-btn rdv-selection-secondary"
-        onClick={onCancelMeetings}
-        disabled={cancelling}
-      >
-        <XCircle size={13} aria-hidden /> {cancelling ? "Annulation…" : "Annuler"}
-      </button>
+      {!sasRequired && (
+        <>
+          <button type="button" className="rdv-btn rdv-btn-confirm" onClick={onConfirm} disabled={confirming}>
+            <Check size={13} aria-hidden /> {confirming ? "Confirmation…" : "Confirmer"}
+          </button>
+          <button
+            type="button"
+            className="rdv-btn rdv-selection-secondary"
+            onClick={onCancelMeetings}
+            disabled={cancelling}
+          >
+            <XCircle size={13} aria-hidden /> {cancelling ? "Annulation…" : "Annuler"}
+          </button>
+        </>
+      )}
       <button
         type="button"
         className="rdv-btn rdv-selection-secondary"

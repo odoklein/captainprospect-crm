@@ -615,6 +615,13 @@ model User {
   clientPagesCreated ClientPage[] @relation("ClientPageCreatedBy")
   clientPagesUpdated ClientPage[] @relation("ClientPageUpdatedBy")
 
+  // Grille versions written or accepted by this user (lib/grille)
+  grillesCreated  Grille[]    @relation("GrilleCreatedBy")
+  grillesAccepted Grille[]    @relation("GrilleAcceptedBy")
+  sasReviews      SasReview[] @relation("SasReviewer")
+  sasFollowUps    SasReview[] @relation("SasFollowUpBy")
+  sasAppeals      SasAppeal[] @relation("SasAppealRequestedBy")
+
   @@index([isActive])
 }
 
@@ -1062,6 +1069,9 @@ model Mission {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Grille: the written definition of a good meeting, versioned and accepted by the client (lib/grille)
+  grilles Grille[]
+
   // Workspace pages linked to this mission
   pages ClientPage[]
 
@@ -1351,6 +1361,12 @@ model Action {
   callSummary           String?                   @db.Text
   callTranscription     String?                   @db.Text
   callRecordingUrl      String?
+  // Allô SDR proof chain (lib/sas): the grille version this meeting is judged on
+  // (lib/grille versionInForce at the call date), the sas reviews and the appeal.
+  grilleId              String?
+  grille                Grille?                   @relation(fields: [grilleId], references: [id], onDelete: SetNull)
+  sasReviews            SasReview[]
+  sasAppeal             SasAppeal?
   callEnrichmentAt      DateTime?
   callEnrichmentError   String?
 
@@ -4191,6 +4207,9 @@ model BrandSettings {
   logoFullHeight     Int     @default(758)
   logoVersion        String? // bumped on every upload; the ?v= cache-buster
 
+  /// Display names of roles on this instance, e.g. { "MANAGER": "Chef de mission" }. A missing role keeps its stock label.
+  roleLabels Json @default("{}")
+
   updatedAt DateTime @updatedAt
   updatedBy String? // user id, or "instance-api"
 }
@@ -6405,4 +6424,167 @@ model ScheduledEmail {
   @@index([sentById, status])
   @@index([contactId])
   @@index([companyId])
+}
+
+// ============================================
+// GRILLE — the written definition of a good meeting for a mission
+// ============================================
+// One row per version. A version is written as DRAFT by a chef de mission,
+// PROPOSED to the client, then ACCEPTED by a user of the mission's client; the
+// version it replaces becomes SUPERSEDED. A meeting is judged on the version
+// in force on the day of the call (lib/grille/rules.ts versionInForce). An
+// accepted version is never edited: a change is a new version.
+// Partial unique indexes (migration 20261214100000_grille): at most one open
+// version (DRAFT or PROPOSED) and one ACCEPTED version per mission.
+
+enum GrilleStatus {
+  DRAFT
+  PROPOSED
+  ACCEPTED
+  SUPERSEDED
+}
+
+enum GrilleCriterionKind {
+  MANDATORY // checked by listening to the call; one missing = not validated, « hors cible »
+  WISHED // enriches the meeting sheet, never decides validation
+  EXCLUSION // existing customers, competitors, companies in insolvency…
+}
+
+model Grille {
+  id        String       @id @default(cuid())
+  missionId String
+  mission   Mission      @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  version   Int
+  status    GrilleStatus @default(DRAFT)
+
+  /// Target: { sectors: string[], companySizes: string[], zones: string[], functions: string[], notes?: string }
+  target     Json    @default("{}")
+  /// What changed from the previous version, shown to the client when it is proposed.
+  changeNote String? @db.Text
+
+  createdById String?
+  createdBy   User?   @relation("GrilleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  proposedAt DateTime?
+
+  acceptedAt     DateTime?
+  acceptedById   String?
+  acceptedBy     User?     @relation("GrilleAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  /// Name of the person who accepted, kept as it was that day.
+  acceptedByName String?
+
+  /// The client asked for changes instead of accepting; the version is back to DRAFT.
+  changesRequestedAt      DateTime?
+  changesRequestedComment String?   @db.Text
+
+  supersededAt DateTime?
+
+  criteria   GrilleCriterion[]
+  /// Meetings judged on this version.
+  actions    Action[]
+  sasReviews SasReview[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([missionId, version])
+  @@index([missionId, status])
+}
+
+model GrilleCriterion {
+  id       String              @id @default(cuid())
+  grilleId String
+  grille   Grille              @relation(fields: [grilleId], references: [id], onDelete: Cascade)
+  kind     GrilleCriterionKind
+  position Int
+  label    String
+  /// How the chef de mission checks it when listening to the call.
+  guidance String?             @db.Text
+
+  @@index([grilleId, kind, position])
+}
+
+// ============================================
+// SAS — a person listens to each booked meeting before it reaches the client
+// ============================================
+// One SasReview per listening: round 1 by a chef de mission, round 2 (the
+// second listening the SDR may ask for within 5 working days) by someone else,
+// and final. Each review judges every mandatory criterion of the grille version
+// on the meeting (Action.grilleId). Action.confirmationStatus stays the field
+// the rest of the app reads: VALIDATED → CONFIRMED; final NOT_VALIDATED →
+// CANCELLED with cancellationReason "sas_not_validated"; TO_COMPLETE → PENDING.
+
+enum SasVerdict {
+  VALIDATED // every mandatory criterion met, recording notice present
+  TO_COMPLETE // one point can be confirmed by a short call back; the SDR has one working day
+  NOT_VALIDATED // a mandatory criterion is not met, or the recording is missing
+}
+
+/// What the chef de mission did with the prospect of a final « non validé ».
+enum SasFollowUp {
+  COURTEOUS_MESSAGE // a short message to the prospect, in the client's name: the meeting will not take place
+  HAND_OVER // passed to the client as a contact to follow, not billed
+}
+
+/// Closed list, so reasons can be counted.
+enum SasReason {
+  DECISION_MAKER // décideur non conforme
+  OFF_TARGET_COMPANY // entreprise hors cible
+  NO_NEED // besoin non exprimé
+  CONSENT_UNCERTAIN // accord du prospect incertain
+  NO_RECORDING_NOTICE // annonce d'enregistrement absente
+  DUPLICATE // doublon
+  NO_RECORDING // enregistrement manquant
+}
+
+model SasReview {
+  id         String     @id @default(cuid())
+  actionId   String
+  action     Action     @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  /// The grille version judged against, as it was on the call date.
+  grilleId   String?
+  grille     Grille?    @relation(fields: [grilleId], references: [id], onDelete: SetNull)
+  round      Int        @default(1) // 1 = first listening, 2 = second listening (final)
+  /// Within a round: 1, then 2, 3… each time an « à compléter » comes back to the sas.
+  attempt    Int        @default(1)
+  verdict    SasVerdict
+  reason     SasReason? // required unless VALIDATED
+  /// Per mandatory criterion, a snapshot: [{ criterionId, label, check: "MET"|"MISSING"|"CONTRADICTED", note?, atSecond? }]
+  criteria   Json       @default("[]")
+  excerpt    String?    @db.Text // what was said, quoted from the transcript
+  excerptAt  Int? // second in the recording
+  advice     String?    @db.Text // for the SDR: how to do it next time
+  reviewerId String
+  reviewer   User       @relation("SasReviewer", fields: [reviewerId], references: [id])
+  createdAt  DateTime   @default(now())
+
+  /// « À compléter »: the SDR says the missing point is now confirmed.
+  completedAt    DateTime?
+  completionNote String?   @db.Text
+
+  /// Final « non validé »: what was done with the prospect, by whom, and the message if one was sent.
+  followUp        SasFollowUp?
+  followUpAt      DateTime?
+  followUpById    String?
+  followUpBy      User?        @relation("SasFollowUpBy", fields: [followUpById], references: [id], onDelete: SetNull)
+  followUpMessage String?      @db.Text
+
+  @@unique([actionId, round, attempt])
+  @@index([reviewerId, createdAt])
+  @@index([verdict, createdAt])
+}
+
+/// The SDR asks for a second listening of a « non validé ».
+model SasAppeal {
+  id            String    @id @default(cuid())
+  actionId      String    @unique
+  action        Action    @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  requestedById String
+  requestedBy   User      @relation("SasAppealRequestedBy", fields: [requestedById], references: [id])
+  comment       String?   @db.Text
+  requestedAt   DateTime  @default(now())
+  /// Set when the round-2 review is written.
+  decidedAt     DateTime?
+
+  @@index([decidedAt, requestedAt])
 }

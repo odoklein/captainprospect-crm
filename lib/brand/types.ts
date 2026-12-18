@@ -73,6 +73,43 @@ export const BRAND_ASSET_LABELS: Record<BrandAssetSlot, string> = {
     appleTouchIcon: "Icône iOS",
 };
 
+// ── Role labels ─────────────────────────────────────────────────────────────
+// What a role is called on this instance, e.g. { MANAGER: "Chef de mission" }. Only the
+// roles the instance renames are stored; a role without an entry keeps the label each
+// screen already shows, so an empty map (the column default) looks exactly as before.
+
+/** The UserRole values (prisma/schema.prisma), listed here so this file stays client-safe. */
+export const ROLE_LABEL_ROLES = ["MANAGER", "SDR", "BOOKER", "BUSINESS_DEVELOPER", "DEVELOPER", "CLIENT", "COMMERCIAL"] as const;
+export type RoleLabelRole = (typeof ROLE_LABEL_ROLES)[number];
+export type RoleLabels = Partial<Record<RoleLabelRole, string>>;
+
+/** A label sits in badges, filters and menus: short. */
+export const ROLE_LABEL_MAX_LENGTH = 40;
+
+export function isRoleLabelRole(v: unknown): v is RoleLabelRole {
+    return typeof v === "string" && (ROLE_LABEL_ROLES as readonly string[]).includes(v);
+}
+
+/** Why a label is refused, or null when it can be stored. Expects a trimmed, non-empty string. */
+export function roleLabelProblem(label: string): string | null {
+    if (label.length > ROLE_LABEL_MAX_LENGTH) return `${ROLE_LABEL_MAX_LENGTH} caractères maximum`;
+    if (/[\u0000-\u001f<>]/.test(label)) return "Caractères interdits (< > ou retour à la ligne)";
+    return null;
+}
+
+/** Stored value → clean map: known roles, trimmed valid strings; anything else is dropped. */
+export function cleanRoleLabels(v: unknown): RoleLabels {
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+    const out: RoleLabels = {};
+    for (const role of ROLE_LABEL_ROLES) {
+        const raw = (v as Record<string, unknown>)[role];
+        if (typeof raw !== "string") continue;
+        const label = raw.trim();
+        if (label && !roleLabelProblem(label)) out[role] = label;
+    }
+    return out;
+}
+
 // ── Stored settings ─────────────────────────────────────────────────────────
 
 /**
@@ -109,6 +146,8 @@ export type BrandSettingsValues = {
     logoFullWidth: number;
     logoFullHeight: number;
     logoVersion: string | null;
+    /** Roles this instance renames (see ROLE_LABEL_ROLES); {} = stock labels. */
+    roleLabels: RoleLabels;
     /** ISO string. */
     updatedAt: string | null;
     updatedBy: string | null;
@@ -136,6 +175,8 @@ export const BRAND_EDITABLE_FIELDS = [
     "accentColor",
     "neutralTint",
     "fontPreset",
+    // Written whole: a PUT with roleLabels replaces the map ({} goes back to the stock labels).
+    "roleLabels",
 ] as const;
 
 export type BrandEditableField = (typeof BRAND_EDITABLE_FIELDS)[number];
@@ -187,6 +228,8 @@ export type Brand = {
     agentName: string;
     /** `name` as a lowercase slug ("suzalink"), for identifiers people copy (MCP server name). */
     slug: string;
+    /** Roles this instance renames; read with brandRoleLabelOf / useRoleLabel. {} = stock labels. */
+    roleLabels: RoleLabels;
     /** Changes whenever the settings change (cache-buster for icons). */
     version: string;
 };

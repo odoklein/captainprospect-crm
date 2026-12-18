@@ -25,6 +25,7 @@ import { Copy, Linkedin, RefreshCw, Check, X, Mic, ChevronUp, ChevronDown } from
 import type { SortField, SortDir } from "../_types";
 import { BUCKET_META, bucketSwatch, meetingBucket } from "../_lib/buckets";
 import { ORIGIN_META, originOfRecording } from "./DetailPanel/audio/call-model";
+import { useSasMode } from "@/components/sas/hooks";
 
 interface MeetingListProps {
   meetings: Meeting[];
@@ -63,6 +64,8 @@ const MeetingRow = memo(function MeetingRow({
   const rdvDate = formatDateShort(meeting.callbackDate);
   const proximity = proximityLabel(meeting.callbackDate);
   const isPending = meeting.confirmationStatus === "PENDING";
+  // Proof instance: a pending meeting is decided at the sas, not from the row.
+  const sasRequired = useSasMode();
   const bucket = meetingBucket(meeting);
   const isUpcoming = bucket === "upcoming_confirmed" || bucket === "upcoming_pending";
   const [audioPopupOpen, setAudioPopupOpen] = useState(false);
@@ -314,7 +317,7 @@ const MeetingRow = memo(function MeetingRow({
       {/* Quick inline action buttons on hover */}
       <div style={{ width: 84, display: "flex", justifyContent: "flex-end" }}>
         <div className="rdv-row-actions" style={{ display: "flex", gap: 4 }}>
-          {isPending && (
+          {isPending && !sasRequired && (
             <>
               <button
                 onClick={handleInlineConfirm}

@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { createClientPortalNotification, sendNewRdvEmailNotification } from "@/lib/notifications";
 import { filterRdvList } from "@/lib/utils/meetingFilters";
 import { buildRdvOverview } from "@/lib/rdv/overview";
+import { signedGrilleRequired } from "@/lib/grille/enforce";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
   await requireRole(["MANAGER"], request);
@@ -41,17 +42,23 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
   const now = new Date();
 
-  // SAS RDV: auto-confirm booked meetings after 24h without confirmation
+  // SAS RDV: auto-confirm booked meetings after 24h without confirmation.
+  // Never on a proof instance (signed grille required): there a person listens to
+  // every meeting (lib/sas) and no automaton confirms one. Never either for a
+  // meeting already in the sas (an « à compléter » is waiting for the SDR).
+  const autoConfirm = !(await signedGrilleRequired());
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const toAutoConfirm = await prisma.action.findMany({
     where: {
       result: "MEETING_BOOKED",
       confirmationStatus: "PENDING",
       createdAt: { lt: cutoff },
+      sasReviews: { none: {} },
     },
     select: {
       id: true,
       callbackDate: true,
+      channel: true,
       interlocuteurId: true,
       meetingType: true,
       meetingJoinUrl: true,
@@ -61,7 +68,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       company: { select: { name: true } },
       campaign: { select: { mission: { select: { id: true, name: true, clientId: true } } } },
     },
-    take: 500,
+    take: autoConfirm ? 500 : 0,
   });
 
   if (toAutoConfirm.length > 0) {

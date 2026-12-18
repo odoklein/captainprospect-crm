@@ -15,6 +15,7 @@ import { autoEnrichAction } from '@/lib/call-enrichment/auto-enrichment';
 import { rebookAbsentRdvInPlace } from '@/lib/meetings/absentRebook';
 import { linkCallToAction } from '@/lib/telephony/service';
 import { fillRdvFicheIfEmpty } from '@/lib/call-enrichment/rdv-fiche';
+import { stampGrilleSafely } from '@/lib/sas/service';
 
 // ============================================
 // SCHEMAS
@@ -367,6 +368,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         });
 
         await syncOwnershipAfterAction({ id: session.user.id, role: session.user.role }, { id: action.id, contactId: contact.id, companyId: contact.company.id, result: 'MEETING_BOOKED', callbackDate: scheduledAt ?? null });
+        // The grille version this meeting will be judged on at the sas (version in force today).
+        await stampGrilleSafely(action.id);
 
         const callLinked = await attachCallToRdv({
             actionId: action.id,
@@ -479,6 +482,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     });
 
     await syncOwnershipAfterAction({ id: session.user.id, role: session.user.role }, { id: action.id, contactId: null, companyId: company.id, result: 'MEETING_BOOKED', callbackDate: scheduledAt ?? null });
+    await stampGrilleSafely(action.id);
 
     const callLinked = await attachCallToRdv({
         actionId: action.id,

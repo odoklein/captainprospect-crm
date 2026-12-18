@@ -23,6 +23,7 @@ const FALLBACK: PublicRuntimeConfig = {
     socket: { url: DEFAULT_SOCKET_URL, path: DEFAULT_SOCKET_PATH },
     openreplay: { enabled: true, projectKey: null, ingestPoint: DEFAULT_OPENREPLAY_INGEST },
     features: { qonto: false, pappers: false },
+    licenseFeatures: {},
 };
 
 export function getRuntimeConfig(): PublicRuntimeConfig {

@@ -26,6 +26,7 @@ import Link from "next/link";
 import { AgencyInviteButton } from "@/components/onboarding/AgencyInviteButton";
 import { useOpenedOnce } from "@/lib/use-opened-once";
 import { CLIENTS_QUERY_KEY } from "@/lib/query-keys";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 
 // Downloaded when first opened: they are larger than the page itself.
 const ClientDrawer = dynamic(() => import("@/components/drawers/ClientDrawer").then((m) => ({ default: m.ClientDrawer })), { ssr: false });
@@ -210,6 +211,7 @@ async function fetchClientsApi(): Promise<Client[]> {
 
 function ClientsPageInner() {
     const queryClient = useQueryClient();
+    const staffing = useFeatureEnabled("staffing");
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -626,16 +628,21 @@ function ClientsPageInner() {
 
                                     {/* Mission — hero */}
                                     <div className="space-y-1.5">
-                                        <div className="flex items-baseline justify-between">
-                                            <span className="text-xs text-slate-500">Jours travaillés · ce mois</span>
-                                            <span className="text-sm font-semibold text-slate-900 tabular-nums">
-                                                {worked}
-                                                <span className="font-normal text-slate-400"> / {planned ?? "—"}</span>
-                                            </span>
-                                        </div>
-                                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                                            <div className="h-full rounded-full bg-primary-500" style={{ width: `${progressPct}%` }} />
-                                        </div>
+                                        {/* Days worked against days planned: staffing only. */}
+                                        {staffing && (
+                                            <>
+                                                <div className="flex items-baseline justify-between">
+                                                    <span className="text-xs text-slate-500">Jours travaillés · ce mois</span>
+                                                    <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                                                        {worked}
+                                                        <span className="font-normal text-slate-400"> / {planned ?? "—"}</span>
+                                                    </span>
+                                                </div>
+                                                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                                    <div className="h-full rounded-full bg-primary-500" style={{ width: `${progressPct}%` }} />
+                                                </div>
+                                            </>
+                                        )}
                                         {/* Mission end — color only when it matters */}
                                         {mission ? (
                                             <p

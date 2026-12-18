@@ -19,6 +19,8 @@ import {
 } from "@/lib/notifications";
 import { canEmailClientAboutMeeting, meetingEmailSkippedReason } from "@/lib/meetings/clientEmailGate";
 import { emailClientOfAbsence } from "@/lib/meetings/absenceClientEmail";
+import { signedGrilleRequired } from "@/lib/grille/enforce";
+import { standingReview } from "@/lib/sas/rules";
 
 const updateSchema = z.object({
   note: z.string().optional(),
@@ -57,6 +59,21 @@ export const PUT = withErrorHandler(
 
     const action = await prisma.action.findUnique({ where: { id } });
     if (!action) throw new NotFoundError("RDV introuvable");
+
+    // Proof instance: a meeting is confirmed only by a « validé » at the sas
+    // (POST /api/sas/meetings/[id]/review), never by flipping the status here;
+    // and a pending one is turned down there too, so the SDR gets the reason.
+    if (body.confirmationStatus !== undefined && body.confirmationStatus !== action.confirmationStatus && (await signedGrilleRequired())) {
+      if (body.confirmationStatus === "CONFIRMED") {
+        const reviews = await prisma.sasReview.findMany({ where: { actionId: id }, select: { round: true, attempt: true, verdict: true } });
+        if (standingReview(reviews)?.verdict !== "VALIDATED") {
+          return errorResponse("Ce RDV se confirme au sas : écoutez l'appel et jugez chaque critère de la grille.", 409);
+        }
+      }
+      if (body.confirmationStatus === "CANCELLED" && action.confirmationStatus === "PENDING") {
+        return errorResponse("Ce RDV attend le sas : décidez-y « non validé », avec le motif, l'extrait et un conseil pour le SDR.", 409);
+      }
+    }
 
     const previousCallbackDate = action.callbackDate;
     const actionUpdate: Record<string, unknown> = {};

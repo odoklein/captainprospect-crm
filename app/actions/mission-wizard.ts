@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { signedGrilleRequired } from "@/lib/grille/enforce";
 import { searchExploriumCompanies, getExploriumStats, ExploriumSearchFilters } from "@/lib/explorium";
 import { enrichmentQueue } from "@/lib/bullmq";
 import { Channel } from "@prisma/client";
@@ -69,6 +70,9 @@ export async function createMission(
     try {
         console.log("Creating mission + campaign...", missionData);
 
+        // A new mission has no grille yet: where one must be signed first, it starts as a draft.
+        const status = (await signedGrilleRequired()) ? "DRAFT" : missionData.status ?? "DRAFT";
+
         const result = await prisma.$transaction(async (tx) => {
             // 1. Create Mission
             const channels = missionData.channels?.length ? missionData.channels : [missionData.channel];
@@ -82,8 +86,8 @@ export async function createMission(
                     clientId: missionData.clientId,
                     startDate: new Date(missionData.startDate),
                     endDate: new Date(missionData.endDate),
-                    status: missionData.status ?? "DRAFT",
-                    isActive: (missionData.status ?? "DRAFT") === "ACTIVE",
+                    status,
+                    isActive: status === "ACTIVE",
                 },
             });
 

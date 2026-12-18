@@ -47,7 +47,7 @@ export function brandSender(address?: string, b: Brand = brand): string {
     return brandSenderOf(b, address ?? b.email.notificationsAddress);
 }
 
-/** `-//Suzalink CRM//RDV//FR` — iCalendar PRODID. */
+/** `-//Suzalink CRM//RDV//FR` — the iCalendar PRODID value; the caller writes `PRODID:` before it. */
 export function brandIcsProdId(kind = "RDV", b: Brand = brand): string {
     return brandIcsProdIdOf(b, kind);
 }

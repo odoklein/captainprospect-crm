@@ -8,6 +8,7 @@ import {
   validateRequest,
   withErrorHandler,
 } from "@/lib/api-utils";
+import { grilleForCall, signedGrilleRequired } from "@/lib/grille/enforce";
 
 const launchSchema = z.object({
   days: z.number().int().min(1).max(30).default(7),
@@ -31,11 +32,15 @@ export const POST = withErrorHandler(async (
   const visibleAt = new Date(startedAt);
   visibleAt.setDate(visibleAt.getDate() + days);
 
+  // « Pas de mission sans grille signée »: the launch phase is when the client reads and
+  // accepts the grille, so on an instance that requires one the launch starts without
+  // activating the mission; it is activated once the grille is in force (lib/grille/enforce).
+  const activate = !(await signedGrilleRequired()) || (await grilleForCall(id)) !== null;
+
   const mission = await prisma.mission.update({
     where: { id },
     data: {
-      status: "ACTIVE",
-      isActive: true,
+      ...(activate ? { status: "ACTIVE" as const, isActive: true } : {}),
       portalLaunchStartedAt: startedAt,
       portalVisibleAt: visibleAt,
     },

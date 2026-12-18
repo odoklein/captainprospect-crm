@@ -7,6 +7,7 @@ import { Button, ConfirmModal, useToast } from "@/components/ui";
 import { DayToggleChips, type DayOfWeek } from "./DayToggleChips";
 import { Calendar, Loader2, UserPlus, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 
 const FREQUENCY_OPTIONS = [
     { value: 1, label: "1 jour/semaine" },
@@ -71,7 +72,18 @@ interface MissionPlanFormProps {
     onPlanSaved?: () => void;
 }
 
-export function MissionPlanForm({
+/**
+ * Days per week, time slots and the SDRs planned on them: staffing. On an instance without
+ * the `staffing` feature its API (/api/mission-plans) answers 403, so the form is not drawn.
+ * (Not mounted anywhere today; the guard keeps it so if it comes back.)
+ */
+export function MissionPlanForm(props: MissionPlanFormProps) {
+    const staffing = useFeatureEnabled("staffing");
+    if (!staffing) return null;
+    return <MissionPlanFormBody {...props} />;
+}
+
+function MissionPlanFormBody({
     missionId,
     missionName,
     sdrAssignments,

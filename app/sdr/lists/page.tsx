@@ -31,6 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "@/components/ui/recipes";
 import { useBrand } from "@/lib/brand/client";
+import { useFeatureEnabled } from "@/lib/runtime-config/license";
 
 // ============================================
 // TYPES
@@ -105,6 +106,7 @@ export default function SDRListsPage() {
 
 function SDRListsInner() {
     const brand = useBrand();
+    const staffing = useFeatureEnabled("staffing");
     const router = useRouter();
     const pathname = usePathname();
     const sp = useSearchParams();
@@ -227,11 +229,17 @@ function SDRListsInner() {
             <EmptyState
                 icon={List}
                 title="Aucune liste pour aujourd'hui"
-                description="Vos listes apparaissent quand une mission figure à votre planning du jour. Vérifiez votre planning, puis demandez à votre manager de vous y placer."
+                description={
+                    staffing
+                        ? "Vos listes apparaissent quand une mission figure à votre planning du jour. Vérifiez votre planning, puis demandez à votre manager de vous y placer."
+                        : "Vos listes apparaissent quand vous êtes sur une mission en cours."
+                }
                 action={
-                    <ButtonLink href="/sdr/planning" variant="secondary" leftIcon={<Calendar className="size-4" absoluteStrokeWidth aria-hidden />}>
-                        Voir mon planning
-                    </ButtonLink>
+                    staffing ? (
+                        <ButtonLink href="/sdr/planning" variant="secondary" leftIcon={<Calendar className="size-4" absoluteStrokeWidth aria-hidden />}>
+                            Voir mon planning
+                        </ButtonLink>
+                    ) : undefined
                 }
             />
         );

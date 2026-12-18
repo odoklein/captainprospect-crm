@@ -51,6 +51,8 @@ import { useCallbacksDue } from "@/components/sdr/home/data";
 import { urgentTaskCount, useMyTasksFeed } from "@/components/sdr/MyTasksButton";
 import { useSdrPace } from "@/components/sdr/SdrPaceProvider";
 import { usePermissions } from "@/lib/permissions/PermissionProvider";
+import { isHrefOpen } from "@/lib/navigation/features";
+import { useLicenseFeatures } from "@/lib/runtime-config/license";
 import { cn } from "@/lib/utils";
 
 /** `permission`: the key of the page's SDR_NAV entry; `roles`: only these roles see it. */
@@ -147,14 +149,22 @@ export function useSdrRail(): RailGroup[] {
     const { hasPermission, isLoading, error } = usePermissions();
     const { data: session } = useSession();
     const role = session?.user?.role as string | undefined;
+    // The license is known from the first render (root layout), unlike the permissions: a page a
+    // switched-off feature closes (planning, calendar without staffing) never shows, not even briefly.
+    const features = useLicenseFeatures();
     return useMemo(() => {
         const known = !isLoading && !error;
         return SDR_RAIL.map((g) => {
-            const pages = g.pages.filter((p) => (!p.roles || (!!role && p.roles.includes(role))) && (!known || hasPermission(p.permission)));
+            const pages = g.pages.filter(
+                (p) =>
+                    isHrefOpen(p.href, features) &&
+                    (!p.roles || (!!role && p.roles.includes(role))) &&
+                    (!known || hasPermission(p.permission)),
+            );
             const href = pages.some((p) => p.href === g.href) ? g.href : pages[0]?.href ?? g.href;
             return { ...g, pages, href };
         }).filter((g) => g.pages.length > 0);
-    }, [hasPermission, isLoading, error, role]);
+    }, [hasPermission, isLoading, error, role, features]);
 }
 
 const RAIL_OPEN_KEY = "cp:sdr-rail-open";

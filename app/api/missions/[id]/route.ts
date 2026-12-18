@@ -17,6 +17,7 @@ import { fetchListCounts, getLegacyMissionInsights } from '@/lib/missions/insigh
 import { EMPTY_LIST_COUNTS } from '@/lib/missions/insights';
 import { denyMissionRead, MISSION_READ_ROLES } from './_access';
 import { computeListReadiness, defaultCampaignOf, summarizeReadiness, type ReadinessCampaign } from '@/lib/missions/readiness';
+import { assertGrilleSigned } from '@/lib/grille/enforce';
 
 // ============================================
 // SCHEMAS
@@ -238,6 +239,10 @@ export const PUT = withErrorHandler(async (
             )
         ) {
             return errorResponse('Transition de statut non autorisée', 403);
+        }
+        // « Pas de mission sans grille signée »: only on instances that require it (lib/grille/enforce).
+        if (data.status === 'ACTIVE' && currentMission.status !== 'ACTIVE') {
+            await assertGrilleSigned(id);
         }
     }
 
