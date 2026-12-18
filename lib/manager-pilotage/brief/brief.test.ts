@@ -231,3 +231,14 @@ test("aliases left in prose become names; quotes stay verbatim", () => {
     assert.equal(out.replay.text, "S1 dit bonjour");
     assert.equal(out.quotes[0].text, "A3");
 });
+
+test("brief model: gpt-4.1-mini by default, env first, DeepSeek-only agencies keep DeepSeek", async () => {
+    const { briefModel, BRIEF_DEFAULT_MODEL } = await import("./pick-model");
+    assert.equal(BRIEF_DEFAULT_MODEL, "gpt-4.1-mini");
+    assert.equal(briefModel("mission", {}), "gpt-4.1-mini");
+    assert.equal(briefModel("final", {}), "gpt-4.1-mini");
+    assert.equal(briefModel("mission", { PILOTAGE_BRIEF_MODEL: "gpt-5.5" }), "gpt-5.5");
+    assert.equal(briefModel("final", { PILOTAGE_BRIEF_DEEP_MODEL: "gpt-5.2" }), "gpt-5.2");
+    assert.equal(briefModel("mission", { OPENAI_ASSISTANT_MODEL: "deepseek-chat", OPENAI_ASSISTANT_DEEP_MODEL: "deepseek-reasoner" }), "deepseek-chat");
+    assert.equal(briefModel("final", { OPENAI_ASSISTANT_MODEL: "deepseek-chat", OPENAI_ASSISTANT_DEEP_MODEL: "deepseek-reasoner" }), "deepseek-reasoner");
+});

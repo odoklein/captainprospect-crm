@@ -16,7 +16,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/notifications";
-import { getAssistantModelConfig } from "@/lib/ai/agent/models";
 import { runtimeAppUrl } from "@/lib/runtime-config/env";
 import { addDaysToKey, keyToUtcDate, utcDateToKey } from "@/lib/planning/board-shared";
 import { parisKey, parisMidnight } from "../calendar";
@@ -26,6 +25,7 @@ import { callCompanies, collectFeedback, collectFigures, emptyFigures, readCalls
 import { allowedNumbers, assemble, mergeReads, newCounter, parseFinal, parseMissionRead, slackText, unalias, type FinalTexts } from "./compile";
 import { briefChatJsonWithFallback, briefGateway, emptyModelUsage, reportOutcome } from "./model";
 import { FINAL_SYSTEM, MISSION_SYSTEM, figuresLine, missionUser } from "./prompts";
+import { briefModel } from "./pick-model";
 import type { BriefSections, BriefStats, Figures, MissionRead } from "./types";
 
 export const ENABLED_KEY = "pilotage.brief.enabled";
@@ -189,8 +189,7 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
         let batchesFailed = 0;
         let batchesTotal = 0;
         if (kept.length && gw) {
-            const cfg = getAssistantModelConfig();
-            const model = process.env.PILOTAGE_BRIEF_MODEL?.trim() || cfg.primary;
+            const model = briefModel("mission");
             const jobs: { missionId: string; batch: ReadCall[]; index: number; of: number }[] = [];
             for (const [missionId, batches] of batchByMission(kept)) batches.forEach((batch, i) => jobs.push({ missionId, batch, index: i + 1, of: batches.length }));
             batchesTotal = jobs.length;
@@ -239,8 +238,7 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
         let final = EMPTY_FINAL;
         const anyRead = reads.size > 0;
         if (anyRead && gw) {
-            const cfg = getAssistantModelConfig();
-            const model = process.env.PILOTAGE_BRIEF_DEEP_MODEL?.trim() || cfg.deepModel;
+            const model = briefModel("final");
             try {
                 const raw = await briefChatJsonWithFallback(gw, { model, tier: "deep", system: FINAL_SYSTEM, user: finalUser({ readLabel, team, missionsIn, sdrsIn, missionAlias, sdrAlias, feedback: feedback.lines }) }, usage);
                 final = parseFinal(raw, { missions: missionByAlias, sdrs: sdrByAlias, allowed }, counter);
@@ -292,7 +290,7 @@ async function runBrief(id: string, win: BriefWindow, announce: boolean): Promis
                 sections: sections as unknown as Prisma.InputJsonValue,
                 stats: stats as unknown as Prisma.InputJsonValue,
                 slackText: slack,
-                model: getAssistantModelConfig().deepModel,
+                model: briefModel("final"),
                 taileeRunId: gw?.runId ?? null,
                 error: failed ? (gw ? `Aucune lecture de mission n’a abouti (${batchesFailed} sur ${batchesTotal}).` : "Aucune clé IA : TAILEE_API_KEY ou OPENAI_API_KEY.") : batchesFailed ? `${batchesFailed} lot(s) sur ${batchesTotal} non lus.` : null,
                 finishedAt: new Date(),
