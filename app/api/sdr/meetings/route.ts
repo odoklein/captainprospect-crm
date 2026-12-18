@@ -296,6 +296,7 @@ export async function GET(request: NextRequest) {
                 ...(movedHistory.get(meeting.id) ?? []).map((h): RdvHistoryEntry => ({
                     id: h.id,
                     kind: "rescheduled",
+                    outcome: h.outcome,
                     rdvDate: h.previousCallbackDate?.toISOString() ?? null,
                     bookingNote: null,
                     clientNote: h.clientNote,

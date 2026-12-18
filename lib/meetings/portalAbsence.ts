@@ -13,6 +13,8 @@ import {
 /** An absence as the client / commercial portals show it. */
 export interface PortalAbsenceEntry {
     id: string;
+    /** Feedback given on the old slot: NO_SHOW (absence) or an avis (POSITIVE, NEUTRAL, NEGATIVE). */
+    outcome: string | null;
     clientNote: string | null;
     reportedAt: string | null;
     previousCallbackDate: string | null;
@@ -22,6 +24,7 @@ export interface PortalAbsenceEntry {
 
 const toPortal = (e: RdvHistoryEntry): PortalAbsenceEntry => ({
     id: e.id,
+    outcome: e.outcome ?? null,
     clientNote: e.clientNote,
     reportedAt: e.reportedAt,
     previousCallbackDate: e.rdvDate,
@@ -70,6 +73,7 @@ export async function foldPortalAbsences<M extends ChainRow & { meetingFeedback?
             ...(archived.get(m.id) ?? []).map((h): RdvHistoryEntry => ({
                 id: h.id,
                 kind: "rescheduled",
+                outcome: h.outcome,
                 rdvDate: h.previousCallbackDate?.toISOString() ?? null,
                 bookingNote: null,
                 clientNote: h.clientNote,

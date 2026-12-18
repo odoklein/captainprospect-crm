@@ -8,8 +8,9 @@ import { NO_SHOW_REPORT_WINDOW_MS } from "@/lib/meetings/noShowWindow";
 // GET /api/cron/meeting-feedback-requests (hourly)
 // Once a confirmed RDV is over and the client has said nothing, mail them
 // (and the commercial it was booked for) a direct link to give their feedback,
-// while the 48 h no-show window is still open. Sent once per RDV: the portal
-// notification created alongside, keyed by the RDV id in its link, is the marker.
+// while the 48 h no-show window is still open. Sent once per RDV and per date:
+// the portal notification created alongside (RDV id in its link, created after
+// the date) is the marker, so a RDV moved to a new date is asked again.
 // ============================================
 
 export async function GET(request: NextRequest) {
@@ -49,7 +50,13 @@ export async function GET(request: NextRequest) {
             const clientId = m.campaign.mission.clientId;
             if (!clientId) continue;
             const link = `/client/portal/meetings?avis=${m.id}`;
-            const already = await prisma.notification.findFirst({ where: { link }, select: { id: true } });
+            // Once per date: a RDV moved to a new date (its old feedback archived)
+            // is asked again once the new date has passed. A request sent for the
+            // old date was created before the new date, so it does not count.
+            const already = await prisma.notification.findFirst({
+                where: { link, ...(m.callbackDate ? { createdAt: { gte: m.callbackDate } } : {}) },
+                select: { id: true },
+            });
             if (already) continue;
 
             const contactName = [m.contact?.firstName, m.contact?.lastName].filter(Boolean).join(" ") || "votre prospect";

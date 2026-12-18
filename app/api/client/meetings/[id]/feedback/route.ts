@@ -21,6 +21,7 @@ import {
 import { notifySdrOfAbsence } from '@/lib/meetings/absenceSdrAlert';
 import { emailClientOfAbsence } from '@/lib/meetings/absenceClientEmail';
 import { actorOf, currentMeetingStatus, recordMeetingChange } from '@/lib/meetings/lifecycle';
+import { assertPortalMeetingAccess, portalFeedbackSource } from '@/lib/client-portal/meeting-access.server';
 
 export const GET = withErrorHandler(async (
     request: NextRequest,
@@ -64,7 +65,8 @@ export const POST = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    const session = await requireRole(['CLIENT'], request);
+    // The client admin and the commercial the RDV is assigned to give feedback the same way.
+    const session = await requireRole(['CLIENT', 'COMMERCIAL'], request);
     const { id: actionId } = await params;
     const body = await request.json();
 
@@ -105,9 +107,8 @@ export const POST = withErrorHandler(async (
     }
 
     const clientUserIds = action.campaign.mission.client.users.map((u) => u.id);
-    if (!clientUserIds.includes(session.user.id)) {
-        throw new AuthError('Not authorized to provide feedback for this meeting');
-    }
+    await assertPortalMeetingAccess(session.user, action, clientUserIds, 'Non autorisé à donner un avis sur ce rendez-vous');
+    const source = portalFeedbackSource(session.user.role);
 
     if (outcome === 'NO_SHOW' && !hasMeetingStarted(action.callbackDate)) {
         throw new ValidationError(NO_SHOW_NOT_YET_MESSAGE);
@@ -126,18 +127,18 @@ export const POST = withErrorHandler(async (
             outcome,
             recontactRequested: recontact,
             clientNote: clientNote || null,
-            source: 'PORTAL_CLIENT',
+            source,
             reportedById: session.user.id,
         },
         update: {
             outcome,
             recontactRequested: recontact,
             clientNote: clientNote || null,
-            source: 'PORTAL_CLIENT',
+            source,
             reportedById: session.user.id,
         },
     });
-    await recordMeetingChange({ actionId, from: statusBefore, to: await currentMeetingStatus(actionId), actor: actorOf(session.user), reason: 'retour du client' });
+    await recordMeetingChange({ actionId, from: statusBefore, to: await currentMeetingStatus(actionId), actor: actorOf(session.user), reason: session.user.role === 'COMMERCIAL' ? 'retour du commercial' : 'retour du client' });
 
     const contact = await prisma.action.findUnique({
         where: { id: actionId },
@@ -160,7 +161,7 @@ export const POST = withErrorHandler(async (
         };
         if (outcome === "NO_SHOW") {
             notifyManagersClientSignal({ ...alertData, outcome, recontact, clientNote: clientNote || null }).catch(() => {});
-            void notifySdrOfAbsence(actionId, recontact, "client");
+            void notifySdrOfAbsence(actionId, recontact, session.user.role === "COMMERCIAL" ? "commercial" : "client");
             if (previous?.outcome !== 'NO_SHOW') void emailClientOfAbsence(actionId);
         } else {
             notifyManagersClientFeedback({ ...alertData, outcome, clientNote: clientNote || null }).catch(() => {});

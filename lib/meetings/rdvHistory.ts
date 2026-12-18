@@ -13,6 +13,8 @@
 export interface RdvHistoryEntry {
     id: string;
     kind: "rescheduled" | "replaced";
+    /** Feedback given on the old slot (NO_SHOW, POSITIVE, NEUTRAL, NEGATIVE); null when none was given. */
+    outcome?: string | null;
     /** The slot that was missed. */
     rdvDate: string | null;
     /** Note written when the old RDV was booked ("replaced" entries only). */
@@ -86,6 +88,7 @@ export function foldReplacedRdvs<M extends ChainRow>(
         const entry: RdvHistoryEntry = {
             id: m.id,
             kind: "replaced",
+            outcome: fb?.outcome ?? null,
             rdvDate: iso(m.callbackDate),
             bookingNote: m.note?.trim() || null,
             clientNote: fb?.clientNote?.trim() || null,
@@ -132,6 +135,7 @@ export function staleAbsenceEntry(m: {
     return {
         id: `stale-${m.id}`,
         kind: "rescheduled",
+        outcome: "NO_SHOW",
         rdvDate: null,
         bookingNote: null,
         clientNote: m.meetingFeedback?.clientNote?.trim() || null,

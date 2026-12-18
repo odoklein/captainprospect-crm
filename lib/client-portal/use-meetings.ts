@@ -4,10 +4,15 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useSession } from "next-auth/react";
 import type { ClientMeeting } from "./meetings";
 
-const meetingsQuery = (clientId: string) => ({
-    queryKey: ["client", "meetings", clientId],
+/**
+ * The client admin reads every RDV of the client; a commercial reads the RDV
+ * assigned to them (GET /api/commercial/meetings). Same list, same screens.
+ */
+const meetingsQuery = (owner: string) => ({
+    queryKey: ["client", "meetings", owner],
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ClientMeeting[]> => {
-        const res = await fetch(`/api/clients/${clientId}/meetings`, { signal });
+        const url = owner.startsWith("commercial:") ? "/api/commercial/meetings" : `/api/clients/${owner}/meetings`;
+        const res = await fetch(url, { signal });
         const json = await res.json().catch(() => null);
         if (!res.ok || !json?.success) throw new Error(json?.error ?? "Rendez-vous indisponibles");
         return json.data?.allMeetings ?? [];
@@ -17,7 +22,12 @@ const meetingsQuery = (clientId: string) => ({
     gcTime: 30 * 60_000,
 });
 
-const useClientId = () => (useSession().data?.user as { clientId?: string } | undefined)?.clientId;
+/** Whose list: the client id, or « commercial:<user id> » for a commercial. */
+const useClientId = () => {
+    const user = useSession().data?.user as { id?: string; role?: string; clientId?: string } | undefined;
+    if (user?.role === "COMMERCIAL") return user.id ? `commercial:${user.id}` : undefined;
+    return user?.clientId;
+};
 
 export function useClientMeetings() {
     const clientId = useClientId();

@@ -1,17 +1,21 @@
 import { prisma } from "@/lib/prisma";
 
 /**
- * A RDV flagged absent (NO_SHOW) that is moved to a new future date is a fresh
- * RDV again: it must come back under "À venir" without the old absence status
- * or the client's old comment. The absence is not erased though — it is
- * archived in MeetingFeedbackHistory (what the client wrote, when the absence
- * was reported, which slot was missed, when the RDV was replaced).
+ * A RDV moved to a new future date is a fresh RDV again: it comes back under
+ * "À venir" without the feedback given on the old date, and a new feedback is
+ * asked once the new date has passed (the « Mon avis » reminder and the
+ * feedback emails look for a past RDV with no MeetingFeedback).
+ *
+ * The old feedback is not erased: it is archived in MeetingFeedbackHistory
+ * (outcome, what the client or the commercial wrote, when it was given, the
+ * slot it was about, when the RDV was moved). This holds for an absence
+ * (NO_SHOW) as for an avis (POSITIVE, NEUTRAL, NEGATIVE).
  *
  * Fail-open: if the history table does not exist yet (migration unapplied) the
  * archive insert throws, nothing is deleted and the reschedule itself still
- * goes through — the RDV just keeps its "absent" status as before.
+ * goes through: the RDV just keeps its old feedback as before.
  */
-export async function resetAbsenceOnReschedule(opts: {
+export async function resetFeedbackOnReschedule(opts: {
     actionId: string;
     previousCallbackDate: Date | null;
     newCallbackDate: Date | null | undefined;
@@ -25,7 +29,7 @@ export async function resetAbsenceOnReschedule(opts: {
 
     try {
         const feedback = await prisma.meetingFeedback.findUnique({ where: { actionId } });
-        if (!feedback || feedback.outcome !== "NO_SHOW") return false;
+        if (!feedback) return false;
 
         await prisma.$transaction([
             prisma.meetingFeedbackHistory.create({
@@ -46,10 +50,13 @@ export async function resetAbsenceOnReschedule(opts: {
         ]);
         return true;
     } catch (err) {
-        console.warn(`[feedbackHistory] absence of ${actionId} not archived, left as is:`, err);
+        console.warn(`[feedbackHistory] feedback of ${actionId} not archived, left as is:`, err);
         return false;
     }
 }
+
+/** Former name, kept for the callers that only thought of absences: every feedback is archived now. */
+export const resetAbsenceOnReschedule = resetFeedbackOnReschedule;
 
 export interface AbsenceHistoryEntry {
     id: string;

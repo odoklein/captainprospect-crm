@@ -52,8 +52,10 @@ export interface ClientMeeting {
     company?: MeetingCompany | null;
     campaign: { id: string; name: string; mission: { id: string; name: string } };
     interlocuteur?: { id: string; firstName?: string | null; lastName?: string | null; title?: string | null } | null;
+    /** Feedback given on earlier dates of this RDV (absences and avis), archived when it was moved. */
     absenceHistory?: {
         id: string;
+        outcome?: string | null;
         clientNote?: string | null;
         reportedAt?: string | null;
         previousCallbackDate?: string | null;

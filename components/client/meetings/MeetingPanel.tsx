@@ -227,11 +227,11 @@ function MeetingSheet({ m, onMode }: { m: ClientMeeting; onMode: (mode: PanelMod
                 </Section>
 
                 {!!m.absenceHistory?.length && (
-                    <Section title="Absences précédentes">
+                    <Section title="Dates précédentes">
                         <ul className="space-y-2">
                             {m.absenceHistory.map((h) => (
                                 <li key={h.id} className={cn(BOARD_TILE, "p-3 text-[13px] text-ink-2")}>
-                                    <p className="font-medium text-ink">{h.previousCallbackDate ? `Absent le ${longDate(h.previousCallbackDate)}` : "Absent"}</p>
+                                    <p className="font-medium text-ink">{historyTitle(h)}</p>
                                     {h.newCallbackDate && <p>Nouvelle date : {longDate(h.newCallbackDate)}</p>}
                                     {h.clientNote && <p className="mt-1">« {h.clientNote} »</p>}
                                 </li>
@@ -242,6 +242,14 @@ function MeetingSheet({ m, onMode }: { m: ClientMeeting; onMode: (mode: PanelMod
             </div>
         </>
     );
+}
+
+/** « Absent le 12 décembre », « Avis positif, RDV du 12 décembre », « RDV du 12 décembre ». */
+function historyTitle(h: NonNullable<ClientMeeting["absenceHistory"]>[number]): string {
+    const day = h.previousCallbackDate ? longDate(h.previousCallbackDate) : null;
+    if (!h.outcome || h.outcome === "NO_SHOW") return day ? `Absent le ${day}` : "Absent";
+    const avis = `Avis ${(OUTCOME_LABEL[h.outcome] ?? h.outcome).toLowerCase()}`;
+    return day ? `${avis}, RDV du ${day}` : avis;
 }
 
 function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
@@ -421,8 +429,8 @@ function RescheduleForm({ m, back, onSaved }: FormProps & { onSaved: (change: Pa
             saving={saving}
             onSubmit={() => post("reschedule", { newDate: new Date(`${date}:00`).toISOString(), reason: reason.trim() || null }, () => {
                 toast.success("Nouvelle date enregistrée", "Votre équipe est prévenue.");
-                // An absence is archived with the old date: the meeting is simply « À venir » again.
-                onSaved({ callbackDate: new Date(`${date}:00`).toISOString(), ...(m.meetingFeedback?.outcome === "NO_SHOW" ? { meetingFeedback: null } : {}) });
+                // The feedback of the old date is archived: the meeting is « À venir » again and a new avis will be asked.
+                onSaved({ callbackDate: new Date(`${date}:00`).toISOString(), meetingFeedback: null });
             })}
         >
             <div className={cn(BOARD_TILE, "flex items-center gap-3 p-4")}>

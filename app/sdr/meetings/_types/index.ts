@@ -20,6 +20,8 @@ export interface MeetingFeedbackData {
 export interface RdvHistoryEntry {
     id: string;
     kind: "rescheduled" | "replaced";
+    /** Feedback given on the old slot; null or NO_SHOW reads as an absence. */
+    outcome?: string | null;
     rdvDate: string | null;
     bookingNote: string | null;
     clientNote: string | null;

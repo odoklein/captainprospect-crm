@@ -27,6 +27,8 @@ export interface ClientHomeViewProps {
     userName: string;
     /** « Rapport d'hier ». */
     actions?: ReactNode;
+    /** The portal's RDV page: the client admin's by default, /commercial/portal/meetings for a commercial. */
+    meetingsHref?: string;
 }
 
 const fr = (n: number) => n.toLocaleString("fr-FR");
@@ -40,7 +42,7 @@ const VERDICT_TONE: Partial<Record<PaceVerdict, "success" | "warning">> = {
     ended: "warning",
 };
 
-export function ClientHomeView({ letter, userName, actions }: ClientHomeViewProps) {
+export function ClientHomeView({ letter, userName, actions, meetingsHref = "/client/portal/meetings" }: ClientHomeViewProps) {
     const asOf = `Arrêté au ${letter.cutoffLabel}.`;
     const since = letter.sinceLabel ? `le ${letter.sinceLabel}` : "le lancement";
     const called = letter.funnel.find((s) => s.key === "called")?.count ?? 0;
@@ -62,7 +64,7 @@ export function ClientHomeView({ letter, userName, actions }: ClientHomeViewProp
             {/* The answer first: the month, then who is coming up. */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
                 <MonthCard month={letter.month} />
-                <NextMeetings meetings={letter.upcoming.slice(0, 3)} total={letter.upcomingTotal} />
+                <NextMeetings meetings={letter.upcoming.slice(0, 3)} total={letter.upcomingTotal} href={meetingsHref} />
             </div>
 
             <section aria-label="Chiffres clés de la campagne" className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", hasCost && "lg:grid-cols-3")}>
@@ -207,13 +209,13 @@ function meetingDay(iso: string): string {
     return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function NextMeetings({ meetings, total }: { meetings: LetterUpcomingMeeting[]; total: number }) {
+function NextMeetings({ meetings, total, href }: { meetings: LetterUpcomingMeeting[]; total: number; href: string }) {
     const prefetch = usePrefetchMeetings();
     return (
         <section aria-labelledby="letter-upcoming" className={cn(CARD, "flex flex-col")} onPointerEnter={prefetch} onFocus={prefetch}>
             <div className="flex items-center justify-between gap-4">
                 <h2 id="letter-upcoming" className="text-base font-semibold text-ink">Prochains rendez-vous</h2>
-                {total > 0 && <ButtonLink href="/client/portal/meetings" variant="link" size="sm">{total > meetings.length ? `Voir les ${total}` : "Tout voir"}</ButtonLink>}
+                {total > 0 && <ButtonLink href={href} variant="link" size="sm">{total > meetings.length ? `Voir les ${total}` : "Tout voir"}</ButtonLink>}
             </div>
             {meetings.length === 0 ? (
                 <EmptyState
@@ -228,7 +230,7 @@ function NextMeetings({ meetings, total }: { meetings: LetterUpcomingMeeting[]; 
                     {meetings.map((m) => (
                         <li key={m.id}>
                             <Link
-                                href={`/client/portal/meetings?rdv=${encodeURIComponent(m.id)}`}
+                                href={`${href}?rdv=${encodeURIComponent(m.id)}`}
                                 className={cn("group flex min-h-[56px] items-center gap-3 rounded-[10px] px-2 py-2 transition-colors hover:bg-surface-2", FOCUS_RING)}
                             >
                                 <span className="w-[6.5rem] shrink-0">

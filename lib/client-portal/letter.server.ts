@@ -119,7 +119,16 @@ function onboardingDealValue(data: unknown): string | null {
     return typeof value === "string" && value.trim() ? value.trim().slice(0, 120) : null;
 }
 
-export async function buildClientLetter(clientId: string, now: Date = new Date()): Promise<ClientLetter> {
+/**
+ * `forCommercial`: the commercial portal home. Same letter as the client admin's,
+ * except the upcoming RDV are the ones assigned to that commercial, and the
+ * invoiced amounts (cost per RDV) are left out.
+ */
+export async function buildClientLetter(
+    clientId: string,
+    now: Date = new Date(),
+    forCommercial?: { interlocuteurId: string },
+): Promise<ClientLetter> {
     const cutoff = snapshotCutoff(now);
     const week = letterWeek(cutoff);
     const month = monthOf(now);
@@ -163,7 +172,7 @@ export async function buildClientLetter(clientId: string, now: Date = new Date()
             },
             select: {
                 id: true, contactId: true, companyId: true, result: true, confirmationStatus: true,
-                confirmedAt: true, confirmationUpdatedAt: true, createdAt: true, callbackDate: true,
+                confirmedAt: true, confirmationUpdatedAt: true, createdAt: true, callbackDate: true, interlocuteurId: true,
                 meetingFeedback: { select: { outcome: true, createdAt: true, standByAt: true, outOfScopeAt: true } },
             },
         })
@@ -221,8 +230,11 @@ export async function buildClientLetter(clientId: string, now: Date = new Date()
     const roi = computeRoi({ meetings, cutoff, assumptions, invested });
 
     // ── Upcoming confirmed RDV ──
+    const mine = forCommercial
+        ? new Set(rawMeetings.filter((m) => m.interlocuteurId === forCommercial.interlocuteurId).map((m) => m.id))
+        : null;
     const upcomingAll = live
-        .filter((m) => m.callbackDate && m.callbackDate >= now)
+        .filter((m) => m.callbackDate && m.callbackDate >= now && (!mine || mine.has(m.id)))
         .sort((a, b) => (a.callbackDate as Date).getTime() - (b.callbackDate as Date).getTime());
     const details = upcomingAll.length
         ? await prisma.action.findMany({
@@ -275,12 +287,14 @@ export async function buildClientLetter(clientId: string, now: Date = new Date()
         dispositions: DISPOSITIONS.map((d) => ({ ...d, count: snapshot.dispositions[d.key] })),
         refusals: snapshot.refusals,
         weeks: allWeeks.slice(-MAX_WEEKS),
-        roi: {
-            ...roi,
-            invested: roi.invested?.amountHt ?? null,
-            investedLabel: roi.invested ? monthsLabel(roi.invested.from, roi.invested.to) : null,
-            heldOutsideInvoices: roi.invested ? roi.held - roi.heldInvoiced : 0,
-        },
+        roi: forCommercial
+            ? { ...roi, invested: null, investedLabel: null, costPerRdv: null, multiple: null, heldOutsideInvoices: 0 }
+            : {
+                ...roi,
+                invested: roi.invested?.amountHt ?? null,
+                investedLabel: roi.invested ? monthsLabel(roi.invested.from, roi.invested.to) : null,
+                heldOutsideInvoices: roi.invested ? roi.held - roi.heldInvoiced : 0,
+            },
         assumptions,
         upcoming,
         upcomingTotal: upcomingAll.length,

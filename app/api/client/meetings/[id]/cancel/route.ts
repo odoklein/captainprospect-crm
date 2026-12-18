@@ -15,12 +15,13 @@ import {
 } from "@/lib/constants/meetingCancellationReasons";
 import { notifyManagersClientCancel, sendRdvCancelledEmailNotification } from "@/lib/notifications";
 import { actorOf, currentMeetingStatus, recordMeetingChange } from "@/lib/meetings/lifecycle";
+import { assertPortalMeetingAccess } from "@/lib/client-portal/meeting-access.server";
 
 export const POST = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    const session = await requireRole(["CLIENT"], request);
+    const session = await requireRole(["CLIENT", "COMMERCIAL"], request);
     const { id: actionId } = await params;
 
     const body = await request.json().catch(() => ({}));
@@ -65,9 +66,7 @@ export const POST = withErrorHandler(async (
     }
 
     const clientUserIds = client.users.map((u) => u.id);
-    if (!clientUserIds.includes(session.user.id)) {
-        throw new AuthError("Non autorisé à annuler ce rendez-vous", 403);
-    }
+    await assertPortalMeetingAccess(session.user, action, clientUserIds, "Non autorisé à annuler ce rendez-vous");
 
     const statusBefore = await currentMeetingStatus(actionId);
     const updated = await prisma.action.update({
@@ -114,8 +113,9 @@ export const POST = withErrorHandler(async (
 
     // The commercial this RDV was assigned to learns it is off (and that it must
     // leave their agenda). Only them: the admin who cancelled does not need a mail
-    // about their own action. Gated by the pre-update CONFIRMED check above.
-    if (action.interlocuteurId) {
+    // about their own action, nor the commercial who cancelled it themself.
+    // Gated by the pre-update CONFIRMED check above.
+    if (action.interlocuteurId && session.user.role !== "COMMERCIAL") {
         void sendRdvCancelledEmailNotification(client.id, {
             contactFirstName: updated.contact?.firstName ?? null,
             contactLastName: updated.contact?.lastName ?? null,

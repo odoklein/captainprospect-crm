@@ -23,15 +23,18 @@ const CATEGORY_LABEL: Record<NonNullable<Meeting["meetingCategory"]>, string> = 
 const fmt = (iso: string) =>
     new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+const AVIS_LABEL: Record<string, string> = { POSITIVE: "Avis positif", NEUTRAL: "Avis neutre", NEGATIVE: "Avis négatif" };
+
 function HistoryItem({ entry }: { entry: RdvHistoryEntry }) {
+    const avis = entry.outcome ? AVIS_LABEL[entry.outcome] : undefined;
     return (
         <li className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
             <p className="text-xs font-bold text-slate-800">
-                Absent{entry.rdvDate ? ` au RDV du ${fmt(entry.rdvDate)}` : ""}
+                {avis ?? "Absent"}{entry.rdvDate ? ` au RDV du ${fmt(entry.rdvDate)}` : ""}
             </p>
             <p className="text-[11px] leading-relaxed text-slate-500">
-                {entry.reportedAt && <>Signalé le {fmt(entry.reportedAt)}<br /></>}
-                {entry.replacedAt && <>Replacé le {fmt(entry.replacedAt)}{entry.newDate ? ` → ${fmt(entry.newDate)}` : ""}</>}
+                {entry.reportedAt && <>{avis ? "Donné" : "Signalé"} le {fmt(entry.reportedAt)}<br /></>}
+                {entry.replacedAt && <>{avis ? "Déplacé" : "Replacé"} le {fmt(entry.replacedAt)}{entry.newDate ? ` → ${fmt(entry.newDate)}` : ""}</>}
             </p>
             {entry.bookingNote && (
                 <p className="whitespace-pre-wrap break-words text-xs text-slate-600">

@@ -8,14 +8,16 @@ import {
     AuthError,
     errorResponse,
 } from "@/lib/api-utils";
-import { resetAbsenceOnReschedule } from "@/lib/meetings/feedbackHistory";
+import { resetFeedbackOnReschedule } from "@/lib/meetings/feedbackHistory";
+import { assertPortalMeetingAccess, notifySdrOfReschedule } from "@/lib/client-portal/meeting-access.server";
 import { notifyManagersClientReschedule } from "@/lib/notifications";
 
 export const POST = withErrorHandler(async (
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) => {
-    const session = await requireRole(["CLIENT"], request);
+    // The client admin and the commercial the RDV is assigned to move it the same way.
+    const session = await requireRole(["CLIENT", "COMMERCIAL"], request);
     const { id: actionId } = await params;
 
     const body = await request.json().catch(() => ({}));
@@ -62,15 +64,20 @@ export const POST = withErrorHandler(async (
     }
 
     const clientUserIds = client.users.map((u) => u.id);
-    if (!clientUserIds.includes(session.user.id)) {
-        throw new AuthError("Non autorisé à replanifier ce rendez-vous", 403);
+    await assertPortalMeetingAccess(session.user, action, clientUserIds, "Non autorisé à replanifier ce rendez-vous");
+
+    if (action.result !== "MEETING_BOOKED") {
+        return errorResponse("Ce rendez-vous est annulé", 400);
+    }
+    if (parsed.getTime() <= Date.now()) {
+        return errorResponse("Choisissez une date à venir", 400);
     }
 
     // Just update callbackDate; we keep result = MEETING_BOOKED
     // Optionally append the client's reason to the note for internal context
     let nextNote = action.note ?? null;
     if (reason && String(reason).trim()) {
-        const tag = `[Client demande report] ${String(reason).trim()}`;
+        const tag = `[${session.user.role === "COMMERCIAL" ? "Commercial" : "Client"} demande report] ${String(reason).trim()}`;
         nextNote = nextNote ? `${nextNote}\n${tag}` : tag;
     }
 
@@ -101,8 +108,9 @@ export const POST = withErrorHandler(async (
         },
     });
 
-    // Absent RDV moved to a new date: back to "À venir", the absence archived.
-    const absenceReset = await resetAbsenceOnReschedule({
+    // RDV moved to a new date: the feedback given on the old date (absence or
+    // avis) is archived, and a new one is asked once the new date has passed.
+    const feedbackReset = await resetFeedbackOnReschedule({
         actionId,
         previousCallbackDate: action.callbackDate,
         newCallbackDate: parsed,
@@ -120,7 +128,13 @@ export const POST = withErrorHandler(async (
         newDate: parsed.toISOString(),
         reason: reason ?? null,
     }).catch(() => {});
+    const fmt = (d: Date | null) => d?.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" }) ?? null;
+    const from = fmt(action.callbackDate);
+    void notifySdrOfReschedule(actionId, {
+        title: `RDV déplacé : ${contactName}`,
+        message: `${companyName}${from ? `, du ${from}` : ""} au ${fmt(parsed)}${session.user.role === "COMMERCIAL" ? ", par le commercial" : ", par le client"}`,
+    });
 
-    return successResponse(absenceReset ? { ...updated, meetingFeedback: null } : updated);
+    return successResponse(feedbackReset ? { ...updated, meetingFeedback: null } : updated);
 });
 
