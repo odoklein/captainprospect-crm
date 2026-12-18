@@ -108,6 +108,10 @@ function splitName(full: string): { firstName: string; lastName: string } {
 export const GET = withErrorHandler(async (request: NextRequest) => {
     const session = await requireRole(['MANAGER', 'CLIENT'], request);
     const { searchParams } = new URL(request.url);
+    // Most screens call /api/clients without a limit and expect every client
+    // (pickers, the clients page). The shared default of 30 cut the list off
+    // and hid clients past the 30th by name. No limit given = all clients.
+    if (!searchParams.has('limit')) searchParams.set('limit', '5000');
     const { page, limit, skip } = getPaginationParams(searchParams);
     const workspace = session.user.role === 'MANAGER' && searchParams.get('view') === 'workspace';
 
